@@ -30,7 +30,10 @@ const url = `http://localhost:${server.address().port}/`;
 const browser = await chromium.launch({
   args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
 });
-const context = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true });
+// Slow frames slow the game itself, so it is played small and only grows for pictures.
+const SMALL = { width: 420, height: 240 };
+const LARGE = { width: 844, height: 390 };
+const context = await browser.newContext({ viewport: SMALL, hasTouch: true });
 const page = await context.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
@@ -42,7 +45,12 @@ const start = async () => {
 };
 const health = () => page.locator("#healthText").textContent();
 const redness = () => page.evaluate(() => Number(document.querySelector("#low").style.getPropertyValue("--low")));
-const picture = (name) => page.screenshot({ path: join(pictures, name + ".png") });
+const picture = async (name) => {
+  await page.setViewportSize(LARGE);
+  await page.waitForTimeout(1000);
+  await page.screenshot({ path: join(pictures, name + ".png") });
+  await page.setViewportSize(SMALL);
+};
 
 try {
   await page.goto(url);
@@ -69,6 +77,11 @@ try {
   await page.keyboard.press("Tab");
   await page.locator("#menu[open]").waitFor();
   await picture("menu");
+  // Every drawing the menu asks for is there.
+  for (const name of ["Skills", "Settings", "Controls", "Inventory"]) {
+    await page.locator("#tab-" + name).click();
+    await page.waitForFunction(() => [...document.querySelectorAll("#menu img")].every((i) => i.complete && i.naturalWidth > 0));
+  }
   const before = await health();
   await page.waitForTimeout(500);
   assert.equal(await health(), before);
@@ -104,7 +117,7 @@ try {
   // The menu's last word can come late on a slow machine; it must not drop the key.
   await page.keyboard.down("d");
   await page.evaluate(() => document.querySelector("#menu").dispatchEvent(new Event("close")));
-  await page.waitForFunction((h) => document.querySelector("#healthText").textContent !== h, before, { timeout: 20_000 });
+  await page.waitForFunction((h) => document.querySelector("#healthText").textContent !== h, before, { timeout: 90_000 });
   await page.keyboard.up("d");
   await picture("fight");
 
@@ -137,14 +150,9 @@ try {
 
   // Half healthy shows nothing. One blow from the mauler nearby turns the edges red.
   assert.equal(await redness(), 0);
-  // The mauler needs seven seconds of game time. Without a graphics card that is
-  // minutes at full size, because slow frames slow the game: so draw it small.
-  await page.setViewportSize({ width: 320, height: 160 });
   await page.keyboard.down("d");
   await page.waitForFunction(() => Number(document.querySelector("#low").style.getPropertyValue("--low")) > 0, null, { timeout: 90_000 });
   await page.keyboard.up("d");
-  await page.setViewportSize({ width: 844, height: 390 });
-  await page.waitForTimeout(1000);
   await picture("low-health");
   assert.deepEqual(errors, []);
   console.log("The browser game works, online and offline.");
