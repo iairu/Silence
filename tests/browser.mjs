@@ -137,9 +137,14 @@ try {
 
   // Half healthy shows nothing. One blow from the mauler nearby turns the edges red.
   assert.equal(await redness(), 0);
+  // The mauler needs seven seconds of game time. Without a graphics card that is
+  // minutes at full size, because slow frames slow the game: so draw it small.
+  await page.setViewportSize({ width: 320, height: 160 });
   await page.keyboard.down("d");
   await page.waitForFunction(() => Number(document.querySelector("#low").style.getPropertyValue("--low")) > 0, null, { timeout: 90_000 });
   await page.keyboard.up("d");
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.waitForTimeout(1000);
   await picture("low-health");
   assert.deepEqual(errors, []);
   console.log("The browser game works, online and offline.");
