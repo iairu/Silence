@@ -1,7 +1,8 @@
-use crate::combat::{SLAM_RADIUS, Shape};
+use crate::combat::{BOLT_RADIUS, SLAM_RADIUS, Shape, Zone};
 use crate::math::V2;
+use crate::world::BODY;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Foe {
     Boar,
     Spitter,
@@ -67,6 +68,26 @@ impl Foe {
             },
         }
     }
+
+    pub fn slam_radius(self) -> f32 {
+        if self == Foe::Warden { SLAM_RADIUS + 1.0 } else { SLAM_RADIUS }
+    }
+
+    /// The ground one of its attacks covers.
+    pub fn zone(self, shape: Shape) -> Zone {
+        match shape {
+            Shape::Rush => {
+                Zone { long: RUSH_SPEED * RUSH_TIME, reach: self.stats().size + BODY + 0.15 }
+            }
+            Shape::Bolt => Zone { long: 7.5, reach: BOLT_RADIUS + BODY },
+            Shape::Slam => Zone { long: 0.0, reach: self.slam_radius() + BODY },
+        }
+    }
+
+    /// Which way its bolts fly, turned from where it looks.
+    pub fn spread(self) -> &'static [f32] {
+        if self == Foe::Warden { &[-0.35, 0.0, 0.35] } else { &[0.0] }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -82,6 +103,8 @@ pub enum Mood {
     Rushing {
         t: f32,
         landed: bool,
+        /// Healers it already ran into.
+        grazed: [bool; 2],
     },
     Recover {
         t: f32,
@@ -134,12 +157,8 @@ impl Enemy {
         match self.next_shape() {
             Shape::Rush => 5.0,
             Shape::Bolt => 7.5,
-            Shape::Slam => self.slam_radius() * 0.75,
+            Shape::Slam => self.foe.slam_radius() * 0.75,
         }
-    }
-
-    pub fn slam_radius(&self) -> f32 {
-        if self.foe == Foe::Warden { SLAM_RADIUS + 1.0 } else { SLAM_RADIUS }
     }
 
     pub fn in_fight(&self) -> bool {

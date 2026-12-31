@@ -1,11 +1,16 @@
+/* Gaegu runs small, so it is drawn a little larger than it asks for. */
+@font-face { font-family: Gaegu; font-weight: 400; src: url(ui/gaegu-400.woff2); font-display: swap; size-adjust: 113%; }
+@font-face { font-family: Gaegu; font-weight: 700; src: url(ui/gaegu-700.woff2); font-display: swap; size-adjust: 113%; }
+
 :root {
+  --gap: -.14em; --font: Gaegu, ui-rounded, "Segoe UI", system-ui, sans-serif;
   --ink: #f7f4ea; --dim: #c9c5d6; --night: #14131c; --panel: #1e1c2a; --edge: #56516e;
   --health: #e2533f; --stamina: #e8b93c; --accent: #7fd6ff;
   --size: 1; font-size: calc(16px * var(--size));
-  font-family: ui-rounded, "Segoe UI", system-ui, sans-serif;
+  font-family: var(--font); font-weight: 700; word-spacing: var(--gap);
   color: var(--ink); background: var(--night);
 }
-:root.contrast { --dim: #fff; --edge: #fff; --panel: #000; --night: #000; --health: #ff6a55; --stamina: #ffd84a; }
+:root.contrast { --gap: 0; --font: ui-rounded, "Segoe UI", system-ui, sans-serif; font-weight: 400; --dim: #fff; --edge: #fff; --panel: #000; --night: #000; --health: #ff6a55; --stamina: #ffd84a; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; }
 body { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
@@ -57,6 +62,8 @@ button[aria-pressed=true], button[aria-selected=true] { background: var(--ink); 
 .corner svg { display: block; width: 100%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .corner .news::after { content: ""; position: absolute; right: -.1rem; top: -.1rem; width: .8rem; height: .8rem; border-radius: 50%; background: var(--stamina); border: 2px solid var(--night); }
 #near { position: absolute; left: 50%; bottom: 24%; transform: translateX(-50%); background: var(--ink); color: var(--night); text-shadow: none; }
+#over { position: absolute; inset: 0; display: grid; place-content: center; padding: 1.5rem 1.5rem 14vh; text-align: center; background: #0d0c14a0; pointer-events: none; } #over[hidden] { display: none; } #over h2 { margin: 0; font-size: clamp(2.6rem, 9vw, 5rem); line-height: 1; } #over p { margin: .6rem 0 0; font-size: 1.15rem; }
+.over #goal { display: none; } .over #near { bottom: 14% !important; white-space: nowrap; } .map #over { display: none; }
 #talk { position: absolute; left: 50%; bottom: calc(24% + 3.4rem); transform: translateX(-50%); margin: 0; width: max-content; max-width: min(30rem, 86vw); padding: .7rem 1.1rem; border-radius: 1rem; background: #0d0c14e0; text-align: center; font-size: 1.05rem; line-height: 1.4; }
 .spirit .stamina, .spirit #echoes, .spirit .pads { visibility: hidden; }
 .map #near, .map #talk, .map #touch, .map #numbers { display: none; }

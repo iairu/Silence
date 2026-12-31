@@ -37,7 +37,7 @@ const context = await browser.newContext({ viewport: SMALL, hasTouch: true });
 const page = await context.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
-page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+page.on("console", (m) => { if (m.type() === "error" || m.text().startsWith("%cERROR")) errors.push(m.text()); });
 
 const start = async () => {
   await page.locator("#play").click({ timeout: 90_000 });
@@ -103,6 +103,36 @@ try {
   await resting(3);
   await picture("abilities");
 
+  // Taking all red out with a curve takes it out of the picture; saving keeps it.
+  await page.keyboard.press("F2");
+  await page.locator("#debug button", { hasText: "Reset all curves" }).click();
+  await page.locator("#debug [data-line=r]").click();
+  await page.locator("#debug circle").last().focus();
+  for (let i = 0; i < 26; i++) await page.keyboard.press("Shift+ArrowDown");
+  await page.locator("#debug .save").click();
+  const reddest = async () => page.evaluate(async (png) => {
+    const image = await createImageBitmap(await (await fetch("data:image/png;base64," + png)).blob());
+    const c = new OffscreenCanvas(80, 80).getContext("2d");
+    c.drawImage(image, 0, 60, 60, 80, 0, 0, 60, 80);
+    return Math.max(...c.getImageData(0, 0, 60, 80).data.filter((_, i) => i % 4 === 0));
+  }, (await page.screenshot()).toString("base64"));
+  let red;
+  for (let i = 0; i < 20 && !((red = await reddest()) < 4); i++) await page.waitForTimeout(1000);
+  assert.ok(red < 4, `red is still ${red}`);
+  const kept = () => page.evaluate(() => JSON.parse(localStorage.getItem("untitled-rpg.settings")).curves.r);
+  assert.deepEqual(await kept(), [[0, 0], [255, 0]]);
+  await picture("curves");
+  await page.locator("#debug button", { hasText: "Reset all curves" }).click();
+  // Each blur keeps its own channel.
+  await page.getByRole("button", { name: "Vertical blur: Green" }).click();
+  await page.getByRole("slider", { name: "Horizontal blur size" }).fill("10");
+  await page.locator("#debug .save").click();
+  await page.keyboard.press("Escape");
+  await page.locator("#debug").waitFor({ state: "hidden" });
+  assert.deepEqual(await kept(), [[0, 0], [255, 255]]);
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("untitled-rpg.settings")).smear),
+    { down: { channel: "g", size: 4, opacity: 0.4 }, across: { channel: "b", size: 10, opacity: 0.4 } });
+
   // B opens the inventory, switches to it from another page, and closes it.
   const inventory = page.locator("#menu[open] #tab-Inventory[aria-selected=true]");
   await page.keyboard.press("b");
@@ -154,6 +184,22 @@ try {
   await page.waitForFunction(() => Number(document.querySelector("#low").style.getPropertyValue("--low")) > 0, null, { timeout: 90_000 });
   await page.keyboard.up("d");
   await picture("low-health");
+
+  // Falling with no healer left ends the game; F starts a new one.
+  await page.evaluate(() => {
+    const key = "untitled-rpg.save";
+    const save = JSON.parse(localStorage.getItem(key));
+    save.unseen.wounds = [1, 1];
+    localStorage.setItem(key, JSON.stringify({ ...save, spirit: { x: 7.8, y: 15.8 } }));
+  });
+  await page.reload();
+  await start();
+  await page.locator("#over").waitFor();
+  await page.locator("#near", { hasText: "Start a new game" }).waitFor({ timeout: 90_000 });
+  await picture("game-over");
+  await page.keyboard.press("f");
+  await page.locator("#over").waitFor({ state: "hidden" });
+  assert.match(await health(), /^100 /);
   assert.deepEqual(errors, []);
   console.log("The browser game works, online and offline.");
 } catch (e) {

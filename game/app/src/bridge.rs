@@ -3,6 +3,7 @@
 //! The page sends inputs, menu choices and settings in; it reads one small
 //! JSON picture of the player and a list of things that just happened.
 
+use crate::filter::Filter;
 use crate::look::Look;
 use rpg_core::math::v2;
 use rpg_core::world::Save;
@@ -15,6 +16,7 @@ pub struct Bridge {
     pub input: Input,
     pub commands: Vec<Command>,
     pub look: Option<Look>,
+    pub filter: Option<Filter>,
     pub speed: f32,
     pub paused: bool,
     pub start_from: Option<Save>,
@@ -102,6 +104,16 @@ pub fn set_look(
             pale: 0.0,
         })
     });
+}
+
+/// Colour curves and blurs for the whole picture: red, green and blue for each
+/// step from black to white, then the channel and size of the blur up and down
+/// and of the one left and right, then the opacity of both. Anything else is ignored.
+#[wasm_bindgen]
+pub fn set_filter(table: &[f32], blur: &[f32]) {
+    if let Some(filter) = Filter::read(table, blur) {
+        with(|b| b.filter = Some(filter));
+    }
 }
 
 #[wasm_bindgen]

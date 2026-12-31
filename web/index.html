@@ -34,6 +34,7 @@
     <button id="menuButton" type="button" aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
   </nav>
   <p id="talk" role="status" aria-live="polite" hidden></p>
+  <section id="over" role="alert" hidden><h2>Game over</h2><p>The last healer is dead. Nobody can lift you now.</p></section>
   <button id="near" type="button" hidden></button>
   <div id="feed" role="status" aria-live="polite"></div>
   <div id="numbers" aria-hidden="true"></div>
@@ -67,6 +68,7 @@
   <div id="page" role="tabpanel" tabindex="-1"></div>
   <button id="closeMenu" type="button" aria-label="Back to the game"></button>
 </dialog>
+<section id="debug" aria-label="Debug" hidden></section>
 <script type="module" src="main.js"></script>
 </body>
 </html>

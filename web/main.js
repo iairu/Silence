@@ -3,6 +3,7 @@ import init, * as game from "./game.js";
 import { settings, onChange } from "./settings.js";
 import * as input from "./input.js";
 import * as menu from "./menu.js";
+import * as debug from "./debug.js";
 import { play, wake } from "./sound.js";
 
 const SAVE = "untitled-rpg.save";
@@ -34,10 +35,13 @@ function apply() {
   root.classList.toggle("bars", settings.bars);
   root.classList.toggle("map", mapOpen);
   $("#mapButton").setAttribute("aria-pressed", mapOpen);
+  debug.send();
   pace();
 }
 
-const pace = () => game.set_pace(settings.speed, !playing || mapOpen || menu.isOpen() || document.hidden);
+/// Something lies over the game and takes the keys.
+const busy = () => menu.isOpen() || debug.isOpen();
+const pace = () => game.set_pace(settings.speed, !playing || mapOpen || busy() || document.hidden);
 
 /// The save on this device, or null. Some private windows refuse to answer.
 function stored() {
@@ -82,6 +86,8 @@ function happened(n) {
     }
     case "level": return say(`Level ${n.n}. You have a skill point`);
     case "rest": return say("Rested. The meadow is full again");
+    case "lost": return say("A healer has died");
+    case "began": meals = null; return say("A new game begins");
     case "fell": return say("You fell. Your things are safe");
     case "died": return n.text === "The Warden" ? say("The Warden is defeated") : null;
   }
@@ -104,7 +110,7 @@ function feel(v) {
   if (!was !== !low) setText($("#lowText"), low ? "Your health is low" : "");
 }
 (function beat() {
-  if (low && playing && !mapOpen && !menu.isOpen() && !document.hidden) play("beat");
+  if (low && playing && !mapOpen && !busy() && !document.hidden) play("beat");
   setTimeout(beat, 1200 - 600 * low);
 })();
 
@@ -161,6 +167,8 @@ function hud() {
   $("#talk").hidden = !v.talk;
   setText($("#talk"), v.talk ?? "");
   root.classList.toggle("spirit", v.spirit);
+  $("#over").hidden = !v.over;
+  root.classList.toggle("over", v.over);
   $("#near").hidden = !v.near;
   if (v.near) setText($("#near"), v.near);
   $("#boss").hidden = !v.boss;
@@ -173,7 +181,7 @@ function hud() {
 let shown = "";
 function frame() {
   requestAnimationFrame(frame);
-  if (playing && !menu.isOpen()) {
+  if (playing && !busy()) {
     const now = input.read();
     if (!mapOpen) game.set_input(...now);
   }
@@ -213,7 +221,17 @@ menu.setup({
   view: () => view,
   command: (c) => { game.command(JSON.stringify(c)); waiting = true; },
   closed: () => { pace(); if (playing) $("#game").focus(); },
+  debug: () => { menu.close(); openDebug(); },
+  playing: () => playing,
   wipe: () => { localStorage.removeItem(SAVE); location.reload(); },
+});
+
+const openDebug = () => { input.letGo(); debug.open(); pace(); };
+debug.setup({
+  filter: (table, blur) => game.set_filter(table, blur),
+  ready: () => playing && !menu.isOpen(),
+  open: openDebug,
+  closed: () => { pace(); $("#game").focus(); },
 });
 
 function setMap(open) {
@@ -223,11 +241,11 @@ function setMap(open) {
   apply();
   showGoal();
 }
-const openMenu = (tab) => { setMap(false); input.letGo(); menu.open(tab); pace(); };
+const openMenu = (tab) => { if (debug.isOpen()) debug.close(); setMap(false); input.letGo(); menu.open(tab); pace(); };
 input.on("menu", () => (menu.isOpen() ? menu.close() : playing && openMenu()));
 // B opens the inventory from anywhere in the game, and closes it again.
 addEventListener("keydown", (e) => {
-  if (e.code !== "KeyB" || e.repeat || e.ctrlKey || e.metaKey || e.altKey || !playing) return;
+  if (e.code !== "KeyB" || e.repeat || e.ctrlKey || e.metaKey || e.altKey || !playing || debug.isOpen()) return;
   e.preventDefault();
   if (menu.isOpen() && menu.at() === "Inventory") menu.close();
   else openMenu("Inventory");
@@ -235,7 +253,7 @@ addEventListener("keydown", (e) => {
 input.on("map", () => { if (!menu.isOpen()) setMap(!mapOpen); });
 addEventListener("keydown", (e) => { if (e.code === "Escape") setMap(false); });
 $("#game").addEventListener("pointerdown", () => setMap(false));
-input.listen($("#game"), () => playing && !menu.isOpen());
+input.listen($("#game"), () => playing && !busy());
 $("#menuButton").addEventListener("click", () => openMenu());
 $("#mapButton").addEventListener("click", () => setMap(!mapOpen));
 $("#near").addEventListener("click", () => input.tap("interact"));

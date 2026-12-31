@@ -3,6 +3,7 @@
 mod actors;
 mod bridge;
 mod brushwork;
+mod filter;
 mod look;
 mod recipes;
 mod stage;
@@ -47,7 +48,12 @@ fn run() {
             }),
             ..default()
         }))
-        .add_plugins((look::LookPlugin, stage::StagePlugin, actors::ActorsPlugin))
+        .add_plugins((
+            look::LookPlugin,
+            filter::FilterPlugin,
+            stage::StagePlugin,
+            actors::ActorsPlugin,
+        ))
         .add_systems(PreUpdate, advance)
         .add_systems(Last, tell_page)
         .run();
@@ -115,6 +121,9 @@ fn note(event: &Event, screen: &dyn Fn(V2) -> Value) -> Option<Value> {
         Event::Rested => json!({"k": "rest"}),
         Event::Lifted { .. } => json!({"k": "lifted"}),
         Event::Fell => json!({"k": "fell"}),
+        Event::Over => json!({"k": "over"}),
+        Event::Began => json!({"k": "began"}),
+        Event::HealerHurt { died, .. } => json!({"k": if *died { "lost" } else { "healerHurt" }}),
         Event::Cast { ability, .. } => json!({"k": "cast", "n": ability}),
         Event::NotReady { ability, left } => {
             json!({"k": "wait", "n": ability, "left": left.ceil()})
@@ -194,6 +203,7 @@ fn picture(w: &Rules) -> Value {
         // What the healer says. The price is never sent to the page.
         "talk": w.talk.as_ref().map(|t| t.now()),
         "spirit": b.spirit,
+        "over": w.over(),
         "abilities": ABILITIES.iter().zip(b.rests).map(|(a, left)| json!({
             "keys": a.keys, "name": a.name, "text": a.text, "rest": a.rest, "left": left.ceil(),
         })).collect::<Vec<_>>(),

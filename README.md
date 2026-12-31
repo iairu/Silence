@@ -20,7 +20,7 @@ Where to change something:
 
 - How hard the game is: `game/core/src/tuning.rs`
 - Enemies and their attack patterns: `game/core/src/enemy.rs`
-- Spirit healers, what they say and their hidden price: `game/core/src/healer.rs`
+- Spirit healers, what they say, their hidden price and their deaths: `game/core/src/healer.rs`
 - What the page shows, and when health is felt: `web/main.js`, `web/style.css`
 - The seven abilities: `game/core/src/abilities.rs`; their keys: `web/settings.js`
 - Weapons and echoes: `game/core/src/combat.rs`
@@ -28,6 +28,7 @@ Where to change something:
 - Things built out of strokes, edges included: `game/app/src/brushwork.rs`
 - The menu screens: `web/menu.js`, `web/menu.css`; their drawings in `web/ui` come from `scripts/interface.py`
 - Brush strokes cut from Ondrej's art: `scripts/strokes.py` (sheets) and `scripts/dabs.py` (single ones)
+- Colour curves and channel blur over the whole picture: `web/debug.js` (debug panel, F2), `game/app/src/filter.rs`
 - Blur masks and how they are drawn: `game/app/src/look.rs`, `game/app/src/blob.wesl`
 
 ## Run it

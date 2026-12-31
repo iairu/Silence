@@ -40,6 +40,10 @@ const sounds = {
   ready: () => tone("sine", 880, 1100, 0.18, 0.08),
   beat: () => { tone("sine", 70, 42, 0.14, 0.5); tone("sine", 62, 38, 0.16, 0.35, 0.2); },
   lifted: () => [330, 440, 660].forEach((f, i) => tone("sine", f, f, 0.6, 0.18, i * 0.15)),
+  healerHurt: () => tone("triangle", 420, 190, 0.3, 0.22),
+  lost: () => [392, 311, 233].forEach((f, i) => tone("sine", f, f * 0.97, 0.9, 0.2, i * 0.22)),
+  over: () => [220, 165, 110].forEach((f, i) => tone("sine", f, f * 0.94, 1.4, 0.3, i * 0.4)),
+  began: () => [330, 440].forEach((f, i) => tone("sine", f, f, 0.6, 0.18, i * 0.15)),
   fell: () => tone("sine", 300, 50, 0.8, 0.4),
 };
 

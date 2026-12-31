@@ -182,9 +182,10 @@ function options() {
     slider("Brush strokes", "strokes", 0, 2, 0.25),
     slider("Overlay colour", "rich", 0, 2, 0.25),
     slider("Blur radius", "blur", 0.4, 2.6, 0.2),
+    game.playing() ? el("div", { className: "setting" }, el("span", {}, "Debug: curves and blur (F2)"), button("Open", () => game.debug(), { "aria-label": "Open the debug panel" })) : null,
     el("h2", {}, "Progress"),
     el("div", { className: "setting" }, el("span", {}, "Progress is saved on this device."), wipe),
-  ];
+  ].filter(Boolean);
 }
 
 const NAMES = {
