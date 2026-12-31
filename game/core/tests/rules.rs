@@ -261,3 +261,18 @@ fn the_warden_can_be_beaten_by_parrying_but_not_by_mashing() {
     assert!(fight(true));
     assert!(!fight(false));
 }
+
+#[test]
+fn enemies_walk_around_what_stands_in_their_way() {
+    // Straight behind the tree in the south-east corner.
+    for (foe, seconds) in [(Foe::Mauler, 12), (Foe::Boar, 9)] {
+        let mut w = duel(foe);
+        w.body.at = v2(23.6, 15.8);
+        w.foes[0].at = v2(18.2, 11.17);
+        w.foes[0].home = w.foes[0].at;
+        for _ in 0..60 * seconds {
+            w.step(Input::default());
+        }
+        assert!(w.events.iter().any(|e| matches!(e, Event::Hurt { .. })), "{foe:?} got stuck");
+    }
+}

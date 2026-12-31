@@ -945,7 +945,13 @@ impl World {
         if gap.len() < room && !matches!(f.mood, Mood::Rushing { .. }) {
             f.at = target + gap.norm() * room;
         }
+        let step = stats.speed * STEP;
+        let was = f.at;
         f.at = keep_out(f.at, stats.size);
+        // Pushed straight back by a tree or a rock: go around it instead.
+        if f.mood == Mood::Chase && (f.at - was).dot(to.norm()) < -0.7 * step {
+            f.at = keep_out(f.at + v2(-to.y, to.x).norm() * step, stats.size);
+        }
     }
 
     /// The end of a windup: the attack happens.
