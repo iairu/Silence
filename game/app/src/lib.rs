@@ -11,6 +11,7 @@ use bevy::prelude::*;
 use bevy::window::WindowResolution;
 use bridge::with;
 use look::{Look, smooth};
+use rpg_core::abilities::ABILITIES;
 use rpg_core::items::{KINDS, RARITIES};
 use rpg_core::math::V2;
 use rpg_core::skills::{SKILLS, open};
@@ -76,10 +77,14 @@ fn advance(time: Res<Time>, mut game: ResMut<Game>, mut look: ResMut<Look>) {
             game.left_over -= STEP;
             game.rules.step(input);
             (input.dodge, input.interact, input.eat) = (false, false, false);
+            input.ability = None;
             stepped = true;
         }
         if stepped {
-            with(|b| (b.input.dodge, b.input.interact, b.input.eat) = (false, false, false));
+            with(|b| {
+                (b.input.dodge, b.input.interact, b.input.eat) = (false, false, false);
+                b.input.ability = None;
+            });
         }
     }
     game.events = std::mem::take(&mut game.rules.events);
@@ -110,6 +115,10 @@ fn note(event: &Event, screen: &dyn Fn(V2) -> Value) -> Option<Value> {
         Event::Rested => json!({"k": "rest"}),
         Event::Lifted { .. } => json!({"k": "lifted"}),
         Event::Fell => json!({"k": "fell"}),
+        Event::Cast { ability, .. } => json!({"k": "cast", "n": ability}),
+        Event::NotReady { ability, left } => {
+            json!({"k": "wait", "n": ability, "left": left.ceil()})
+        }
         Event::Ate => json!({"k": "eat"}),
         Event::Saved => return None,
     })
@@ -185,6 +194,9 @@ fn picture(w: &Rules) -> Value {
         // What the healer says. The price is never sent to the page.
         "talk": w.talk.as_ref().map(|t| t.now()),
         "spirit": b.spirit,
+        "abilities": ABILITIES.iter().zip(b.rests).map(|(a, left)| json!({
+            "keys": a.keys, "name": a.name, "text": a.text, "rest": a.rest, "left": left.ceil(),
+        })).collect::<Vec<_>>(),
         "boss": boss,
         "weapon": item(&h.weapon),
         "armor": h.armor.as_ref().map(item),

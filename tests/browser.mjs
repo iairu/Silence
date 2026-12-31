@@ -61,8 +61,8 @@ try {
   await page.keyboard.press("m");
   await page.locator("#mapButton[aria-pressed=false]").waitFor();
 
-  // Resting saves the game.
-  await page.keyboard.press("e");
+  // Resting saves the game. F interacts.
+  await page.keyboard.press("f");
   await page.waitForFunction(() => localStorage.getItem("untitled-rpg.save"));
 
   // The menu opens, pauses, and closes by keyboard alone.
@@ -75,6 +75,30 @@ try {
   await page.keyboard.press("Escape");
   await page.locator("#menu:not([open])").waitFor({ state: "attached" });
   await page.waitForTimeout(300);
+
+  // Every ability button answers, and Y and Z are the same one.
+  const resting = (n) => page.locator(`#spells button:nth-child(${n}).resting`).waitFor({ state: "attached" });
+  for (const [key, n] of [["q", 1], ["t", 4], ["g", 5], ["z", 6], ["x", 7]]) {
+    await page.keyboard.press(key);
+    await resting(n);
+  }
+  await page.keyboard.press("y");
+  await page.locator("#feed", { hasText: "Mend: ready in" }).waitFor();
+  await page.keyboard.press("e");
+  await page.locator("#feed", { hasText: "No echo to let go" }).waitFor();
+  await page.keyboard.press("r");
+  await resting(3);
+  await picture("abilities");
+
+  // B opens the inventory, switches to it from another page, and closes it.
+  const inventory = page.locator("#menu[open] #tab-Inventory[aria-selected=true]");
+  await page.keyboard.press("b");
+  await inventory.waitFor();
+  await page.locator("#tab-Skills").click();
+  await page.keyboard.press("b");
+  await inventory.waitFor();
+  await page.keyboard.press("b");
+  await page.locator("#menu:not([open])").waitFor({ state: "attached" });
 
   // Walking into the meadow gets you into a fight.
   // The menu's last word can come late on a slow machine; it must not drop the key.
@@ -103,7 +127,7 @@ try {
 
   // The healer talks, then lifts the player where they stand.
   assert.match(await health(), /^0 /);
-  await page.keyboard.press("e");
+  await page.keyboard.press("f");
   await page.locator("#talk").waitFor();
   await picture("healer");
   await page.locator("#near", { hasText: "Go on" }).click();

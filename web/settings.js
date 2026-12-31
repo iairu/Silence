@@ -3,7 +3,14 @@ const KEY = "untitled-rpg.settings";
 
 export const KEYS = {
   up: "KeyW", down: "KeyS", left: "KeyA", right: "KeyD", attack: "KeyJ", guard: "KeyK",
-  dodge: "Space", sprint: "ShiftLeft", interact: "KeyE", eat: "KeyQ", map: "KeyM", menu: "Tab",
+  dodge: "Space", sprint: "ShiftLeft", eat: "KeyC", map: "KeyM", menu: "Tab",
+};
+
+/// These never change, whatever the other keys are set to. Y and Z trade places
+/// between keyboard layouts, so both do the same.
+export const FIXED = {
+  KeyB: "inventory", KeyF: "interact", KeyQ: "ability0", KeyE: "ability1", KeyR: "ability2", KeyT: "ability3",
+  KeyG: "ability4", KeyY: "ability5", KeyZ: "ability5", KeyX: "ability6",
 };
 
 const start = {
@@ -19,7 +26,10 @@ function read() {
 const saved = read();
 export const settings = { ...start, ...saved, keys: { ...KEYS } };
 // Only keys that still do something are taken over.
-for (const k of Object.keys(KEYS)) settings.keys[k] = saved.keys?.[k] ?? KEYS[k];
+for (const k of Object.keys(KEYS)) {
+  const key = saved.keys?.[k];
+  settings.keys[k] = key && !FIXED[key] ? key : KEYS[k];
+}
 
 const listeners = [];
 export const onChange = (f) => listeners.push(f);

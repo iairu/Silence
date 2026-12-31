@@ -1,3 +1,4 @@
+use rpg_core::abilities::*;
 use rpg_core::combat::{Shape, moves};
 use rpg_core::enemy::{Foe, Mood};
 use rpg_core::healer::{HEALERS, Unseen};
@@ -275,4 +276,60 @@ fn enemies_walk_around_what_stands_in_their_way() {
         }
         assert!(w.events.iter().any(|e| matches!(e, Event::Hurt { .. })), "{foe:?} got stuck");
     }
+}
+
+fn press(w: &mut World, ability: usize) -> Vec<Event> {
+    w.events.clear();
+    w.step(Input { ability: Some(ability), ..Default::default() });
+    std::mem::take(&mut w.events)
+}
+
+#[test]
+fn every_ability_does_something_and_then_rests() {
+    for (i, ability) in ABILITIES.iter().enumerate() {
+        let mut w = duel(Foe::Mauler);
+        w.body.health = 50.0;
+        w.body.echoes.push(rpg_core::player::Echo { shape: Shape::Slam, left: 9.0 });
+        assert!(
+            press(&mut w, i).iter().any(|e| matches!(e, Event::Cast { .. })),
+            "{}",
+            ability.name
+        );
+        for _ in 0..45 {
+            w.step(Input::default());
+        }
+        let hurt = w.foes.first().is_none_or(|f| f.health < f.max_health);
+        match i {
+            SPIN | LET_GO | LEAP | CHORUS => assert!(hurt, "{} hurts", ability.name),
+            SHOUT => assert!(matches!(w.foes[0].mood, Mood::Staggered { .. })),
+            WARD => assert!(w.body.ward > 0.0),
+            _ => assert!(w.body.health > 60.0),
+        }
+        assert_eq!(w.body.echoes.len(), (i != LET_GO) as usize, "{} and echoes", ability.name);
+        assert!(!press(&mut w, i).iter().any(|e| matches!(e, Event::Cast { .. })), "rests");
+    }
+}
+
+#[test]
+fn a_ward_parries_one_blow_and_stores_its_echo() {
+    let mut w = duel(Foe::Mauler);
+    w.foes[0].mood = Mood::Windup { shape: Shape::Slam, t: 0.5 };
+    let health = w.body.health;
+    press(&mut w, WARD);
+    for _ in 0..60 {
+        w.step(Input::default());
+    }
+    assert_eq!((w.body.health, w.body.echoes.len(), w.body.ward), (health, 1, 0.0));
+}
+
+#[test]
+fn nothing_reaches_a_leaping_player() {
+    let mut w = duel(Foe::Mauler);
+    w.foes[0].mood = Mood::Windup { shape: Shape::Slam, t: 0.7 };
+    let health = w.body.health;
+    press(&mut w, LEAP);
+    for _ in 0..25 {
+        w.step(Input::default());
+    }
+    assert_eq!(w.body.health, health);
 }

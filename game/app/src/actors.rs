@@ -8,6 +8,7 @@ use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 use rpg_core::Event;
+use rpg_core::abilities::{CAST_TIME, LEAP_TIME, MEND, SPIN, SPIN_REACH, SPIN_TIME, WARD};
 use rpg_core::combat::{Shape, moves};
 use rpg_core::enemy::{Enemy, Foe, Mood};
 use rpg_core::healer::HEALERS;
@@ -90,6 +91,7 @@ struct Cast {
     shots: HashMap<u32, Entity>,
     loot: HashMap<u32, Entity>,
     echoes: Vec<(Shape, Entity)>,
+    ward: Option<Entity>,
     chests: Vec<(Entity, Entity)>,
     /// The body that turns, and the light only spirits see.
     healers: Vec<(Entity, Entity)>,
@@ -360,6 +362,21 @@ fn draw_player(
             (turn, raise) = (1.1, 0.4);
             squash = Vec3::new(1.06, 0.92, 1.0);
         }
+        Act::Spin { t } => {
+            lean = Quat::from_rotation_y(-TAU * (t / SPIN_TIME).min(1.0));
+            (turn, raise) = (0.2, 0.0);
+        }
+        Act::Leap { t, .. } => {
+            let k = (t / LEAP_TIME).min(1.0);
+            lift = 2.2 * (PI * k).sin();
+            lean = Quat::from_rotation_x(0.5 * k);
+            (turn, raise) = (0.2, 2.4 - 2.6 * k * k);
+        }
+        Act::Cast { t } => {
+            let k = (PI * (t / CAST_TIME).min(1.0)).sin();
+            squash = Vec3::new(1.0 - 0.08 * k, 1.0 + 0.14 * k, 1.0 - 0.08 * k);
+            (turn, raise) = (0.2, 0.4 + 1.8 * k);
+        }
         Act::Hurt { .. } => lean = Quat::from_rotation_x(-0.35),
         Act::Free => {}
     }
@@ -406,6 +423,14 @@ fn draw_echoes(
     mut transforms: Query<&mut Transform>,
 ) {
     let b = &game.rules.body;
+    // A ward lies around the feet for as long as it holds.
+    let ward = *cast.ward.get_or_insert_with(|| {
+        commands.spawn((kit.flat(&kit.disc, &kit.glow), Transform::default(), Secret)).id()
+    });
+    if let Ok(mut m) = transforms.get_mut(ward) {
+        let wide = 1.1 * (b.ward * 4.0).min(1.0);
+        *m = on_ground(b.at, 0.1, 0.0, Vec2::splat(wide.max(0.001)));
+    }
     if !cast.echoes.iter().map(|e| e.0).eq(b.echoes.iter().map(|e| e.shape)) {
         for (_, e) in cast.echoes.drain(..) {
             commands.entity(e).despawn();
@@ -975,6 +1000,12 @@ fn start_effects(mut commands: Commands, kit: Res<Kit>, game: Res<Game>) {
             }
             Event::Died { at, .. } => put(&kit.disc, false, *at, PI, 0.9, 0.05, 0.3),
             Event::Lifted { at } => put(&kit.ring, false, *at, 0.0, 3.0, 0.4, 0.5),
+            Event::Cast { ability: SPIN, at } => {
+                put(&kit.ring, false, *at, 0.0, SPIN_REACH * 0.4, SPIN_REACH, 0.25)
+            }
+            Event::Cast { ability: WARD | MEND, at } => {
+                put(&kit.ring, false, *at, 0.0, 2.2, 0.5, 0.4)
+            }
             Event::LevelUp { .. } => put(&kit.ring, false, b.at, 0.0, 0.5, 5.0, 0.7),
             _ => {}
         }

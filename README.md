@@ -22,6 +22,7 @@ Where to change something:
 - Enemies and their attack patterns: `game/core/src/enemy.rs`
 - Spirit healers, what they say and their hidden price: `game/core/src/healer.rs`
 - What the page shows, and when health is felt: `web/main.js`, `web/style.css`
+- The seven abilities: `game/core/src/abilities.rs`; their keys: `web/settings.js`
 - Weapons and echoes: `game/core/src/combat.rs`
 - Gradient maps, patterns and blend modes of each thing: `game/app/src/recipes.rs`
 - Things built out of strokes, edges included: `game/app/src/brushwork.rs`

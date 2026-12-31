@@ -1,6 +1,7 @@
 //! The rules of the game. No graphics, no browser, no clock: the same inputs
 //! always give the same result, so every rule here can be tested on its own.
 
+pub mod abilities;
 pub mod combat;
 pub mod enemy;
 pub mod healer;

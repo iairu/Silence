@@ -1,11 +1,11 @@
 // The menu: gear, skills, settings, controls.
-import { settings, change, KEYS } from "./settings.js";
+import { settings, change, KEYS, FIXED } from "./settings.js";
 
-const TABS = ["Gear", "Skills", "Settings", "Controls"];
+const TABS = ["Inventory", "Skills", "Settings", "Controls"];
 const dialog = document.querySelector("#menu");
 const tabs = dialog.querySelector(".tabs");
 const page = document.querySelector("#page");
-let tab = "Gear";
+let tab = "Inventory";
 let game;
 
 /// Makes an element. Text always goes in as text, never as markup.
@@ -36,6 +36,7 @@ export function setup(api) {
   dialog.addEventListener("close", () => game.closed());
 }
 
+export const at = () => tab;
 export const isOpen = () => dialog.open;
 export const close = () => dialog.close();
 
@@ -62,7 +63,7 @@ export function draw() {
   const top = page.scrollTop;
   const buttons = () => [...page.querySelectorAll("button, input")];
   const at = buttons().indexOf(document.activeElement);
-  page.replaceChildren(...{ Gear: gear, Skills: skills, Settings: options, Controls: controls }[tab]());
+  page.replaceChildren(...{ Inventory: gear, Skills: skills, Settings: options, Controls: controls }[tab]());
   page.scrollTop = top;
   if (at >= 0) (buttons()[at] ?? buttons().at(-1) ?? page).focus();
 }
@@ -108,6 +109,10 @@ function skills() {
     el("div", { className: "setting" },
       el("strong", {}, `${v.points} points to spend`),
       button("Take all points back", () => send({ do: "forget_all" }))),
+    el("h2", {}, "Abilities"),
+    el("div", { className: "items" }, ...v.abilities.map((a) => el("div", { className: "item" },
+      el("strong", {}, `${a.keys}: ${a.name}`), el("small", {}, a.text), el("small", {}, `Ready again after ${a.rest} s`)))),
+    el("h2", {}, "Skill points"),
     el("p", {}, "You gain a point with every level. Taking points back is always free."),
     ...branches.flatMap((b) => [
       el("h2", {}, b),
@@ -166,7 +171,7 @@ function options() {
 
 const NAMES = {
   up: "Up", down: "Down", left: "Left", right: "Right", attack: "Attack, hold for a heavy one",
-  guard: "Guard, just in time to parry", dodge: "Dodge", sprint: "Sprint", interact: "Use",
+  guard: "Guard, just in time to parry", dodge: "Dodge", sprint: "Sprint",
   eat: "Eat", map: "Map", menu: "Menu",
 };
 
@@ -177,7 +182,7 @@ function controls() {
       const take = (e) => {
         e.preventDefault();
         e.stopImmediatePropagation();
-        if (e.code !== "Escape") {
+        if (e.code !== "Escape" && !FIXED[e.code]) {
           const keys = { ...settings.keys };
           // A key does one thing: whoever had it gets the old key instead.
           const other = Object.keys(keys).find((k) => keys[k] === e.code);
@@ -193,8 +198,10 @@ function controls() {
   };
   return [
     el("p", {}, "Mouse: left attacks, right guards. Arrow keys also move. Without a mouse, attacks turn to the nearest enemy."),
-    el("p", {}, "Gamepad: X attack, left shoulder guard, B dodge, right shoulder sprint, A use, Y eat, back button map."),
+    el("p", {}, "Gamepad: X attack, left shoulder guard, B dodge, right shoulder sprint, A use, Y eat, back button map. Directional pad: four abilities, three more while holding the right shoulder."),
     el("p", {}, "Touch: drag the stick past its edge to sprint."),
+    ...[["Inventory", "B"], ["Interact", "F"], ["Abilities, explained under Skills", "Q, E, R, T, G, Y or Z, X"]].map(([name, key]) => el("div", { className: "setting" },
+      el("span", {}, name), el("span", {}, key))),
     ...Object.keys(NAMES).map(row),
     button("Reset keys", () => { change({ keys: { ...KEYS } }); draw(); }),
   ];

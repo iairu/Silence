@@ -102,12 +102,40 @@ impl Default for Hero {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Act {
     Free,
-    Light { t: f32, landed: bool, wide: bool },
-    Charging { t: f32 },
-    Heavy { t: f32, landed: bool },
-    Dodge { t: f32, dir: V2 },
-    Guard { t: f32, parry: bool },
-    Hurt { t: f32 },
+    Light {
+        t: f32,
+        landed: bool,
+        wide: bool,
+    },
+    Charging {
+        t: f32,
+    },
+    Heavy {
+        t: f32,
+        landed: bool,
+    },
+    Dodge {
+        t: f32,
+        dir: V2,
+    },
+    Guard {
+        t: f32,
+        parry: bool,
+    },
+    Hurt {
+        t: f32,
+    },
+    Spin {
+        t: f32,
+    },
+    /// Through the air, out of reach.
+    Leap {
+        t: f32,
+        dir: V2,
+    },
+    Cast {
+        t: f32,
+    },
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -135,6 +163,10 @@ pub struct Body {
     pub fight: f32,
     /// Fallen, and walking the meadow unseen until someone or the fire helps.
     pub spirit: bool,
+    /// Seconds until each ability is ready again.
+    pub rests: [f32; crate::abilities::COUNT],
+    /// Seconds in which the next blow is parried by itself.
+    pub ward: f32,
 }
 
 impl Body {
@@ -154,6 +186,8 @@ impl Body {
             healing: 0.0,
             fight: 0.0,
             spirit: false,
+            rests: [0.0; crate::abilities::COUNT],
+            ward: 0.0,
         }
     }
 }

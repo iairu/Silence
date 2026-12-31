@@ -48,8 +48,10 @@ function store(text) {
   try { localStorage.setItem(SAVE, text); } catch { say("Progress can't be saved in this window"); }
 }
 
-function say(text) {
+function say(text, kind = "") {
+  if (kind) $(`#feed [data-kind="${kind}"]`)?.remove();
   const line = document.createElement("div");
+  line.dataset.kind = kind;
   line.textContent = text;
   $("#feed").append(line);
   if ($("#feed").children.length > 4) $("#feed").firstChild.remove();
@@ -74,6 +76,10 @@ function happened(n) {
     case "hurt": navigator.vibrate?.(40); return float(n.at, "−" + n.n, "hurt");
     case "parry": navigator.vibrate?.(20); return float(n.at, "Parry: " + n.text, "word");
     case "got": return say("Found " + n.text);
+    case "wait": {
+      const a = view.abilities[n.n];
+      return say(n.left ? `${a.name}: ready in ${n.left} s` : a.name === "Let go" ? "No echo to let go" : "Too tired", "wait");
+    }
     case "level": return say(`Level ${n.n}. You have a skill point`);
     case "rest": return say("Rested. The meadow is full again");
     case "fell": return say("You fell. Your things are safe");
@@ -102,10 +108,32 @@ function feel(v) {
   setTimeout(beat, 1200 - 600 * low);
 })();
 
+/// Ability buttons, for touch and for players who want bars. Built once.
+let resting = [];
+function spells(v) {
+  const box = $("#spells");
+  if (!box.children.length) {
+    box.append(...v.abilities.map((a, i) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.append(Object.assign(document.createElement("b"), { textContent: a.keys }), a.name);
+      b.addEventListener("click", () => { input.tap("ability" + i); $("#game").focus(); });
+      return b;
+    }));
+  }
+  v.abilities.forEach((a, i) => {
+    box.children[i].classList.toggle("resting", a.left > 0);
+    // Nothing on the screen says so, so a quiet sound does.
+    if (resting[i] && !a.left && a.rest > 5) play("ready");
+    resting[i] = a.left > 0;
+  });
+}
+
 let meals = null;
 function hud() {
   const v = view;
   feel(v);
+  spells(v);
   if (meals !== null && v.meals < meals) say(v.meals ? `Meals left: ${v.meals}` : "That was your last meal");
   meals = v.meals;
   $("#menuButton").classList.toggle("news", v.points > 0);
@@ -197,6 +225,13 @@ function setMap(open) {
 }
 const openMenu = (tab) => { setMap(false); input.letGo(); menu.open(tab); pace(); };
 input.on("menu", () => (menu.isOpen() ? menu.close() : playing && openMenu()));
+// B opens the inventory from anywhere in the game, and closes it again.
+addEventListener("keydown", (e) => {
+  if (e.code !== "KeyB" || e.repeat || e.ctrlKey || e.metaKey || e.altKey || !playing) return;
+  e.preventDefault();
+  if (menu.isOpen() && menu.at() === "Inventory") menu.close();
+  else openMenu("Inventory");
+});
 input.on("map", () => { if (!menu.isOpen()) setMap(!mapOpen); });
 addEventListener("keydown", (e) => { if (e.code === "Escape") setMap(false); });
 $("#game").addEventListener("pointerdown", () => setMap(false));
@@ -207,6 +242,11 @@ $("#near").addEventListener("click", () => input.tap("interact"));
 $("#play").addEventListener("click", begin);
 $("#titleSettings").addEventListener("click", () => openMenu("Settings"));
 document.addEventListener("visibilitychange", () => { input.letGo(); pace(); });
+
+$("#spellsButton").addEventListener("click", () => {
+  const open = root.classList.toggle("spells");
+  $("#spellsButton").setAttribute("aria-expanded", open);
+});
 
 // Touch controls appear with the first touch and leave with the first key.
 const touching = (yes) => { $("#touch").hidden = !yes; };

@@ -1,4 +1,5 @@
 use crate::STEP;
+use crate::abilities::{CAST_TIME, SPIN_TIME};
 use crate::combat::*;
 use crate::enemy::*;
 use crate::healer::*;
@@ -73,6 +74,8 @@ pub struct Input {
     pub dodge: bool,
     pub interact: bool,
     pub eat: bool,
+    /// Which ability button went down on this step.
+    pub ability: Option<usize>,
 }
 
 /// Choices made in the menus.
@@ -135,6 +138,15 @@ pub enum Event {
         at: V2,
     },
     Ate,
+    Cast {
+        ability: usize,
+        at: V2,
+    },
+    /// Still resting for `left` seconds, or 0 when something else is missing.
+    NotReady {
+        ability: usize,
+        left: f32,
+    },
     Saved,
 }
 
@@ -418,7 +430,7 @@ impl World {
         }
     }
 
-    fn spend(&mut self, stamina: f32) -> bool {
+    pub(crate) fn spend(&mut self, stamina: f32) -> bool {
         if self.body.stamina < stamina {
             return false;
         }
@@ -437,6 +449,8 @@ impl World {
         let max_health = self.hero.max_health();
         let b = &mut self.body;
         b.primed = (b.primed - STEP).max(0.0);
+        b.ward = (b.ward - STEP).max(0.0);
+        b.rests.iter_mut().for_each(|r| *r = (*r - STEP).max(0.0));
         b.parry_rest = (b.parry_rest - STEP).max(0.0);
         b.fight = (b.fight - STEP).max(0.0);
         b.stamina_rest = (b.stamina_rest - STEP).max(0.0);
@@ -468,7 +482,8 @@ impl World {
         }
 
         // A dodge or a guard cancels anything but another dodge or a hit taken.
-        let locked = matches!(self.body.act, Act::Dodge { .. } | Act::Hurt { .. });
+        let locked =
+            matches!(self.body.act, Act::Dodge { .. } | Act::Hurt { .. } | Act::Leap { .. });
         if input.dodge && !locked {
             let cost = if self.hero.knows("light_feet") { 15.0 } else { 25.0 };
             if self.spend(cost) {
@@ -481,8 +496,29 @@ impl World {
             self.body.act = Act::Guard { t: 0.0, parry };
         }
 
+        if let Some(i) = input.ability {
+            // Leaps go where you walk; the rest turns to the enemy.
+            let walk = i == crate::abilities::LEAP && input.mv.len() > 0.1;
+            let aim = if walk { input.mv.norm() } else { self.aim(&input) };
+            self.use_ability(i, aim);
+        }
+
         let mut slow = 1.0;
         match self.body.act {
+            Act::Spin { t } => {
+                slow = 0.4;
+                let t = t + STEP;
+                self.body.act = if t < SPIN_TIME { Act::Spin { t } } else { Act::Free };
+            }
+            Act::Cast { t } => {
+                slow = 0.6;
+                let t = t + STEP;
+                self.body.act = if t < CAST_TIME { Act::Cast { t } } else { Act::Free };
+            }
+            Act::Leap { t, dir } => {
+                slow = 0.0;
+                self.body.act = self.leap(t, dir);
+            }
             Act::Free => {
                 if pressed {
                     self.body.facing = self.aim(&input);
@@ -525,7 +561,7 @@ impl World {
                 if !landed && t >= 0.12 {
                     landed = true;
                     self.strike(m.heavy_mult, m.heavy_reach, m.arc * 1.2, true);
-                    self.release();
+                    self.release(usize::MAX);
                 }
                 self.body.act = if t < 0.45 { Act::Heavy { t, landed } } else { Act::Free };
             }
@@ -631,9 +667,10 @@ impl World {
         self.bury();
     }
 
-    /// Lets out every stored echo.
-    fn release(&mut self) {
-        let shapes: Vec<Shape> = self.body.echoes.drain(..).map(|e| e.shape).collect();
+    /// Lets out stored echoes, oldest first.
+    pub(crate) fn release(&mut self, most: usize) {
+        let count = most.min(self.body.echoes.len());
+        let shapes: Vec<Shape> = self.body.echoes.drain(..count).map(|e| e.shape).collect();
         if shapes.is_empty() {
             return;
         }
@@ -695,7 +732,7 @@ impl World {
         });
     }
 
-    fn hit_foe(&mut self, i: usize, damage: f32, heavy: bool, push: f32) {
+    pub(crate) fn hit_foe(&mut self, i: usize, damage: f32, heavy: bool, push: f32) {
         let spread = 0.95 + 0.1 * self.rng.unit();
         let f = &mut self.foes[i];
         let mut d = damage * spread;
@@ -724,7 +761,7 @@ impl World {
     }
 
     /// Removes the defeated and hands out what they carried.
-    fn bury(&mut self) {
+    pub(crate) fn bury(&mut self) {
         let mut i = 0;
         while i < self.foes.len() {
             if self.foes[i].health > 0.0 {
@@ -1013,14 +1050,17 @@ impl World {
             window *= 1.4;
         }
         let mut through = self.tuning.enemy_damage * self.hero.softness();
+        let warded = self.body.ward > 0.0;
         match self.body.act {
+            Act::Leap { .. } => return,
             Act::Dodge { t, .. } if t < DODGE_SAFE => {
                 if self.hero.has(Trait::SlipEcho) {
                     self.store_echo(shape);
                 }
                 return;
             }
-            Act::Guard { t, parry } if parry && t <= window => {
+            act if warded || matches!(act, Act::Guard { t, parry: true } if t <= window) => {
+                self.body.ward = 0.0;
                 self.goals.parries += 1;
                 self.store_echo(shape);
                 self.body.primed = PRIMED;

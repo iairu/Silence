@@ -1,8 +1,9 @@
 // Keyboard, mouse, touch and gamepad, all turned into the same few signals.
-import { settings } from "./settings.js";
+import { settings, FIXED } from "./settings.js";
 
 // The same bits as in bridge.rs.
 const BIT = { attack: 1, guard: 2, sprint: 4, dodge: 8, interact: 16, eat: 32 };
+for (let i = 0; i < 7; i++) BIT["ability" + i] = 64 << i;
 const ARROWS = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
 
 const down = new Set();
@@ -28,7 +29,7 @@ export function letGo() {
   pressed = 0;
 }
 
-const named = (code) => ARROWS[code] ?? Object.keys(settings.keys).find((k) => settings.keys[k] === code);
+const named = (code) => FIXED[code] ?? ARROWS[code] ?? Object.keys(settings.keys).find((k) => settings.keys[k] === code);
 
 export function listen(canvas, isPlaying) {
   addEventListener("keydown", (e) => {
@@ -109,16 +110,19 @@ function gamepad() {
   const is = (i) => p.buttons[i]?.pressed ?? false;
   const held = (is(2) || is(7) ? BIT.attack : 0) | (is(4) || is(6) ? BIT.guard : 0) | (is(5) || is(10) ? BIT.sprint : 0);
   const taps = (is(1) ? BIT.dodge : 0) | (is(0) ? BIT.interact : 0) | (is(3) ? BIT.eat : 0);
-  const extra = (is(9) ? 1 << 8 : 0) | (is(8) ? 1 << 9 : 0);
-  const now = held | taps | extra;
+  const extra = (is(9) ? 1 << 20 : 0) | (is(8) ? 1 << 21 : 0);
+  // Directional pad: four abilities, and three more with the right shoulder held.
+  const pad = [12, 15, 13, 14].findIndex(is);
+  const ability = pad < 0 ? 0 : is(5) ? (pad < 3 ? 64 << (4 + pad) : 0) : 64 << pad;
+  const now = held | taps | extra | ability;
   const fresh = now & ~padWas;
   padWas = now;
-  if (fresh & (1 << 8)) actions.menu?.();
-  if (fresh & (1 << 9)) actions.map?.();
+  if (fresh & (1 << 20)) actions.menu?.();
+  if (fresh & (1 << 21)) actions.map?.();
   const [x, y, ax, ay] = p.axes;
   if (Math.hypot(ax, ay) > 0.4) aim = [ax, ay];
   else if (fresh) aim = null;
-  return { mv: Math.hypot(x, y) > 0.2 ? [x, y] : [0, 0], held, fresh: fresh & 63 };
+  return { mv: Math.hypot(x, y) > 0.2 ? [x, y] : [0, 0], held, fresh: fresh & 0x1fff };
 }
 
 /// Everything held or pressed since the last call.
