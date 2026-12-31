@@ -24,7 +24,7 @@ function fit() {
 
 function apply() {
   fit();
-  game.set_look(settings.flat, settings.blend, settings.blur, settings.contrast, settings.calm);
+  game.set_look(settings.flat, settings.mix, settings.step, settings.blur, settings.contrast, settings.calm);
   root.classList.toggle("contrast", settings.contrast);
   root.classList.toggle("calm", settings.calm);
   root.classList.toggle("mirror", settings.mirror);
@@ -145,7 +145,7 @@ let waiting = false;
 menu.setup({
   view: () => view,
   command: (c) => { game.command(JSON.stringify(c)); waiting = true; },
-  closed: () => { input.letGo(); pace(); if (playing) $("#game").focus(); },
+  closed: () => { pace(); if (playing) $("#game").focus(); },
   wipe: () => { localStorage.removeItem(SAVE); location.reload(); },
 });
 

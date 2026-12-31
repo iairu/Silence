@@ -71,12 +71,13 @@ pub fn command(json: &str) -> Result<(), JsError> {
 }
 
 #[wasm_bindgen]
-pub fn set_look(flat: bool, blend: u32, blur: f32, contrast: bool, calm: bool) {
+pub fn set_look(flat: bool, blend: u32, step: u32, blur: f32, contrast: bool, calm: bool) {
     with(|b| {
         b.look = Some(Look {
             flat_goal: flat as u32 as f32,
             flat: 0.0,
-            blend: blend.min(2),
+            blend: blend.min(3),
+            step: step.min(2),
             blur: if blur.is_finite() { blur.clamp(0.3, 3.0) } else { 1.0 },
             contrast,
             calm,

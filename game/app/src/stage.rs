@@ -222,7 +222,7 @@ fn build(
     // Sun shafts for the browser. Bevy's own volumetric light needs WebGPU,
     // which not every phone has, so these are soft additive sheets.
     let soft = images.add(soft_sheet());
-    let shaft = meshes.add(Plane3d::new(Vec3::Z, Vec2::new(1.6, 9.0)));
+    let shaft = meshes.add(Plane3d::new(Vec3::Z, Vec2::new(1.6, 7.2)));
     for i in 0..7 {
         let x = -20.0 + i as f32 * 7.0;
         let z = -3.0 + 9.0 * (i as f32 * 1.9).sin();

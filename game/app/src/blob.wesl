@@ -1,10 +1,11 @@
 // The look of the game, in four steps:
-//   1. Gaussian-blurred noise masks, cut sharp by a curve, make blob shapes.
-//   2. The shapes are laid over each other as grey layers with a difference
-//      or exclusion blend.
+//   1. Gaussian-blurred noise is bent into patterns and cut by a curve.
+//   2. Three such layers go over each other, each with its own blend mode.
 //   3. PBR lighting turns the grey layers into light and shadow.
-//   4. A gradient map, one per kind of object, turns the result into colour.
+//   4. A gradient map, one per kind of object, turns the result into colour,
+//      and colour blends add the accent and the sun.
 //      Sunlight brings the colour out; shadow takes it away.
+// What each kind of object uses is written in recipes.rs.
 import bevy_pbr::render::{
     forward_io::{VertexOutput, FragmentOutput},
     mesh_view_bindings::globals,
@@ -13,15 +14,15 @@ import bevy_pbr::render::{
 };
 
 struct Blob {
-    // The gradient map: colours for dark, middle and light tones.
-    dark: vec4<f32>,
-    mid: vec4<f32>,
-    light: vec4<f32>,
-    // x: mask scale, y: blend mode, z: flatness (1 = 2D), w: rim strength
+    // x: pattern + 8 * blend mode, y: amount, z: where the curve cuts, w: softness
+    layers: array<vec4<f32>, 3>,
+    // x: row in the gradient picture, y: 1 shows only masks, 2 only greys
+    map: vec4<f32>,
+    // x: mask scale, y: blend for all (0 = own), z: flatness (1 = 2D), w: rim strength
     look: vec4<f32>,
-    // x: base tone, y: wide layer, z: narrow layer, w: glow
+    // x: base tone, y: accent, w: glow
     tone: vec4<f32>,
-    // x: 1 for the environment (masks follow the world), y: relief,
+    // x: 0 actor, 1 scenery, 2 ground, y: relief,
     // z: 1 for high contrast, w: 0 to hold the sun shafts still
     more: vec4<f32>,
 };
@@ -29,28 +30,68 @@ struct Blob {
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> blob: Blob;
 @group(constants::MATERIAL_BIND_GROUP) @binding(101) var masks: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(102) var masks_sampler: sampler;
+@group(constants::MATERIAL_BIND_GROUP) @binding(103) var gradients: texture_2d<f32>;
 
-// The curve: everything soft in a blurred mask becomes a clean edge.
-fn cut(m: f32, at: f32) -> f32 {
-    let w = max(fwidth(m), 0.004);
-    return smoothstep(at - w, at + w, m);
+// Blend modes as in a paint program. They work on greys and on colours.
+fn blend(mode: i32, a: vec3<f32>, b: vec3<f32>) -> vec3<f32> {
+    switch mode {
+        case 1: { return a * b; }                                    // multiply
+        case 2: { return a + b - a * b; }                            // screen
+        case 3: {                                                    // overlay
+            return select(1.0 - 2.0 * (1.0 - a) * (1.0 - b), 2.0 * a * b, a < vec3(0.5));
+        }
+        case 4: { return (1.0 - 2.0 * b) * a * a + 2.0 * b * a; }    // soft light
+        case 5: { return abs(a - b); }                               // difference
+        case 6: { return a + b - 2.0 * a * b; }                      // exclusion
+        case 7: { return min(a / max(1.0 - b, vec3(0.25)), vec3(1.0)); } // dodge
+        default: { return a; }
+    }
 }
 
-fn blend(under: f32, over: f32) -> f32 {
-    if blob.look.y < 0.5 {
-        return under * (1.0 - over);             // plain
-    } else if blob.look.y < 1.5 {
-        return abs(under - over);                // difference
+struct Patterns {
+    wide: f32,
+    middle: f32,
+    narrow: f32,
+    brushed: f32,
+    up: f32,
+};
+
+fn pattern(which: i32, p: Patterns) -> f32 {
+    switch which {
+        case 0: { return p.wide; }
+        case 1: { return p.middle; }
+        case 2: { return p.narrow; }
+        case 3: { return 1.0 - smoothstep(0.0, 0.16, abs(p.wide - p.middle)); }
+        case 4: { return 0.5 + 0.5 * sin(p.up * 26.0 + (p.wide - 0.5) * 14.0); }
+        case 5: { return p.brushed; }
+        default: { return p.up; }
     }
-    return under + over - 2.0 * under * over;    // exclusion
+}
+
+// Lays one layer over the tone. The curve turns a soft pattern into an edge.
+fn lay(under: f32, layer: vec4<f32>, p: Patterns, near: f32) -> f32 {
+    let code = i32(layer.x + 0.5);
+    let which = code % 8;
+    let m = pattern(which, p);
+    let w = max(fwidth(m), 0.004) + layer.w;
+    let over = smoothstep(layer.z - w, layer.z + w, m);
+    if blob.map.y > 0.5 && blob.map.y < 1.5 {
+        return abs(under - over * 0.5);
+    }
+    var mode = code / 8;
+    if blob.look.y > 0.5 {
+        mode = 4 + i32(blob.look.y + 0.5);
+        if mode > 6 { mode = 0; }
+    }
+    // Fine marks fade out with distance, so far ground keeps only big shapes.
+    let amount = layer.y * select(1.0, near, which == 2);
+    return mix(under, blend(mode, vec3(under), vec3(over)).x, amount);
 }
 
 fn gradient(tone: f32) -> vec3<f32> {
-    let t = clamp(tone, 0.0, 1.0);
-    if t < 0.5 {
-        return mix(blob.dark.rgb, blob.mid.rgb, t * 2.0);
-    }
-    return mix(blob.mid.rgb, blob.light.rgb, t * 2.0 - 1.0);
+    // Stay half a dot inside the row, or its two ends would mix.
+    let u = clamp(tone, 0.0, 1.0) * (255.0 / 256.0) + 0.5 / 256.0;
+    return textureSampleLevel(gradients, masks_sampler, vec2(u, blob.map.x), 0.0).rgb;
 }
 
 fn grey(c: vec3<f32>) -> f32 {
@@ -71,55 +112,90 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let flat = blob.look.z;
 
     var uv = in.uv;
-    if blob.more.x > 0.5 {
+    var up = 1.0 - in.uv.y;
+    if blob.more.x > 1.5 {
         uv = in.world_position.xz;
+        up = 0.5;
+    } else if blob.more.x > 0.5 {
+        // Scenery never turns, so the pattern can face the camera's side.
+        // Undo the fold first, or it would slide while the view changes.
+        let n = normalize(in.world_normal);
+        let c = cos(flat * 1.5708);
+        let s = sin(flat * 1.5708);
+        let stood = vec3(n.x, c * n.y - s * n.z, s * n.y + c * n.z);
+        uv = vec2(stood.x, (stood.y - stood.z) * 0.707);
+        up = stood.y * 0.5 + 0.5;
     }
     uv = uv * blob.look.x;
+    var p: Patterns;
     // Red holds the widest blur, green the middle one, blue the narrowest.
-    let big = textureSample(masks, masks_sampler, uv).r;
-    let mid = textureSample(masks, masks_sampler, uv * 1.9 + vec2(0.31, 0.17)).g;
-    let fine = textureSample(masks, masks_sampler, uv * 3.1 + vec2(0.73, 0.58)).b;
+    p.wide = textureSample(masks, masks_sampler, uv).r;
+    p.middle = textureSample(masks, masks_sampler, uv * 1.9 + vec2(0.31, 0.17)).g;
+    p.narrow = textureSample(masks, masks_sampler, uv * 3.1 + vec2(0.73, 0.58)).b;
+    p.brushed = textureSample(masks, masks_sampler, uv * vec2(6.0, 0.7) + vec2(0.11, 0.43)).b;
+    p.up = up;
 
-    // Fine marks fade out with distance, so far ground keeps only big shapes.
     let near = 1.0 - smoothstep(26.0, 44.0, length(in.world_position.xz));
-    let m_big = cut(big, 0.55);
-    let m_mid = cut(mid, 0.6);
-    let m_fine = cut(fine, 0.76) * near;
-
-    let quiet = 1.0 - 0.75 * blob.more.z * blob.more.x;
-    var tone = blob.tone.x;
-    tone = blend(tone, blob.tone.y * m_big * quiet);
-    tone = blend(tone, blob.tone.z * m_mid * quiet);
-    tone = blend(tone, blob.tone.z * 0.5 * m_fine * quiet);
+    // Patterns finer than the screen's dots would only flicker, so they fade.
+    let dot_size = max(length(dpdx(uv)), length(dpdy(uv)));
+    let seen = 1.0 - 0.8 * smoothstep(0.005, 0.016, dot_size);
+    // High contrast keeps the scenery quiet.
+    let quiet = seen * (1.0 - 0.75 * blob.more.z * step(0.5, blob.more.x));
+    let masks_only = blob.map.y > 0.5 && blob.map.y < 1.5;
+    var tone = select(blob.tone.x, 0.0, masks_only);
+    for (var i = 0; i < 3; i++) {
+        var layer = blob.layers[i];
+        layer.y *= quiet;
+        tone = lay(tone, layer, p, near);
+    }
+    let first = blob.layers[0];
+    let shape = smoothstep(first.z - first.w - 0.02, first.z + first.w + 0.02,
+        pattern(i32(first.x + 0.5) % 8, p));
 
     // Relief: the soft mask, before the cut, is also the height.
-    let height = big + mid * 0.5;
+    let height = p.wide + p.middle * 0.5;
     let px = dpdx(in.world_position.xyz);
     let py = dpdy(in.world_position.xyz);
     let g = px * dpdx(height) / max(dot(px, px), 1e-6) + py * dpdy(height) / max(dot(py, py), 1e-6);
-    pbr.N = normalize(pbr.N - g * blob.more.y * (1.0 - flat));
+    pbr.N = normalize(pbr.N - g * blob.more.y * seen * (1.0 - flat));
 
     pbr.material.base_color = vec4(vec3(tone), 1.0);
     pbr.material.perceptual_roughness = clamp(
-        pbr.material.perceptual_roughness - 0.25 * m_mid + 0.1 * m_big, 0.15, 1.0);
+        pbr.material.perceptual_roughness - 0.25 * shape, 0.15, 1.0);
 
     let sun = shafts(in.world_position.xyz);
     let lit = grey(apply_pbr_lighting(pbr).rgb);
     // How much light arrives, apart from how pale the surface is.
-    let light = mix(clamp(lit / max(tone, 0.05), 0.0, 1.4), 0.8, flat);
-    let shown = tone * light * (1.0 + 0.22 * sun);
+    // In 2D the shadows are gone, so a soft light from the top left shapes things.
+    let side = dot(normalize(in.world_normal), vec3(-0.45, 0.77, -0.45));
+    let light = mix(clamp(lit / max(tone, 0.05), 0.0, 1.4), 0.5 + 0.42 * side, flat);
 
+    var out: FragmentOutput;
+    if blob.map.y > 0.5 {
+        let plain = select(tone * light, tone, masks_only);
+        out.color = main_pass_post_lighting_processing(pbr, vec4(vec3(plain), 1.0));
+        return out;
+    }
+
+    let shown = clamp(tone * light, 0.0, 1.0);
     var color = gradient(shown);
+    // The other end of the same gradient, laid over the first shape.
+    color = mix(color, blend(6, color, gradient(1.0 - shown)), blob.tone.y * shape * quiet);
     // Colour comes alive in the sun and drains away in the shade.
-    let life = mix(0.3, 1.0, smoothstep(0.3, 0.85, light)) + 0.3 * sun * smoothstep(0.4, 0.8, light);
+    let open = smoothstep(0.3, 0.85, light);
+    // Scenery is nearly grey until a sunbeam reaches it.
+    let full = select(1.0, 0.5, blob.more.x > 0.5);
+    let life = full * mix(0.35, 1.0, open) + 0.45 * sun * open;
     color = max(mix(vec3(grey(color)), color, life), vec3(0.0));
-    color += blob.light.rgb * blob.tone.w * 0.35;
+    // Shade is multiplied with cold blue, sunbeams are dodged in with gold.
+    color = mix(blend(1, color, vec3(0.62, 0.72, 1.0)), color, open);
+    color = mix(color, blend(7, color, vec3(0.42, 0.30, 0.08)), sun * open);
+    color += gradient(0.85) * blob.tone.w * 0.35;
 
     // A dark rim keeps characters readable against any ground.
     let rim = 1.0 - abs(dot(normalize(pbr.world_normal), pbr.V));
     color *= 1.0 - blob.look.w * smoothstep(0.62, 0.72, rim);
 
-    var out: FragmentOutput;
     out.color = main_pass_post_lighting_processing(pbr, vec4(color, 1.0));
     return out;
 }

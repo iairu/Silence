@@ -21,7 +21,8 @@ Where to change something:
 - How hard the game is: `game/core/src/tuning.rs`
 - Enemies and their attack patterns: `game/core/src/enemy.rs`
 - Weapons and echoes: `game/core/src/combat.rs`
-- Colours, gradient maps, blur and blend modes: `game/app/src/look.rs`
+- Gradient maps, patterns and blend modes of each thing: `game/app/src/recipes.rs`
+- Blur masks and how they are drawn: `game/app/src/look.rs`, `game/app/src/blob.wesl`
 
 ## Run it
 

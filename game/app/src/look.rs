@@ -1,5 +1,6 @@
 //! The blob material and the blurred masks it cuts its shapes from.
 
+use crate::recipes::{Place, RECIPES};
 use bevy::asset::{RenderAssetUsages, embedded_asset};
 use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
 use bevy::pbr::{ExtendedMaterial, MaterialExtension};
@@ -14,11 +15,9 @@ pub type BlobMaterial = ExtendedMaterial<StandardMaterial, Blob>;
 #[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]
 pub struct Blob {
     #[uniform(100)]
-    pub dark: LinearRgba,
+    pub layers: [Vec4; 3],
     #[uniform(100)]
-    pub mid: LinearRgba,
-    #[uniform(100)]
-    pub light: LinearRgba,
+    pub map: Vec4,
     #[uniform(100)]
     pub look: Vec4,
     #[uniform(100)]
@@ -28,6 +27,8 @@ pub struct Blob {
     #[texture(101)]
     #[sampler(102)]
     pub masks: Handle<Image>,
+    #[texture(103)]
+    pub gradients: Handle<Image>,
 }
 
 impl MaterialExtension for Blob {
@@ -43,8 +44,11 @@ pub struct Look {
     pub flat_goal: f32,
     /// Where it is now.
     pub flat: f32,
-    /// 0 plain, 1 difference, 2 exclusion.
+    /// 0 each thing's own blends, 1 all difference, 2 all exclusion, 3 none.
     pub blend: u32,
+    /// How far the picture is worked out: 0 all of it, 1 only the cut masks,
+    /// 2 the blended greys before the gradient map.
+    pub step: u32,
     /// Multiplies every blur radius.
     pub blur: f32,
     pub contrast: bool,
@@ -53,7 +57,15 @@ pub struct Look {
 
 impl Default for Look {
     fn default() -> Self {
-        Look { flat_goal: 0.0, flat: 0.0, blend: 1, blur: 1.0, contrast: false, calm: false }
+        Look {
+            flat_goal: 0.0,
+            flat: 0.0,
+            blend: 0,
+            step: 0,
+            blur: 1.0,
+            contrast: false,
+            calm: false,
+        }
     }
 }
 
@@ -63,53 +75,6 @@ pub struct Paint {
     pub masks: Handle<Image>,
     by_name: HashMap<&'static str, Handle<BlobMaterial>>,
 }
-
-/// One kind of surface: its gradient map, its layers and its PBR numbers.
-struct Recipe {
-    name: &'static str,
-    /// Gradient map from dark over middle to light tones.
-    map: [[u8; 3]; 3],
-    /// Base tone, wide layer, narrow layer, glow.
-    tone: [f32; 4],
-    scale: f32,
-    rough: f32,
-    metal: f32,
-    /// Part of the environment: near-monochrome, masks follow the world.
-    world: bool,
-}
-
-const fn thing(name: &'static str, map: [[u8; 3]; 3], tone: [f32; 4], scale: f32) -> Recipe {
-    Recipe { name, map, tone, scale, rough: 0.75, metal: 0.0, world: false }
-}
-
-const fn world(name: &'static str, map: [[u8; 3]; 3], tone: [f32; 4], scale: f32) -> Recipe {
-    Recipe { name, map, tone, scale, rough: 0.95, metal: 0.0, world: true }
-}
-
-/// The environment stays close to grey with a hint of green or violet.
-/// Colour belongs to the things you act on, each kind with its own map.
-#[rustfmt::skip]
-const RECIPES: [Recipe; 19] = [
-    world("ground", [[34, 38, 44], [118, 128, 116], [214, 218, 196]], [0.66, 0.16, 0.06, 0.0], 0.03),
-    world("far", [[60, 66, 78], [138, 146, 148], [214, 218, 210]], [0.60, 0.14, 0.05, 0.0], 0.018),
-    world("sand", [[52, 48, 50], [150, 142, 128], [232, 224, 202]], [0.78, 0.18, 0.12, 0.0], 0.09),
-    world("leaf", [[22, 32, 38], [84, 106, 98], [184, 204, 172]], [0.56, 0.24, 0.16, 0.0], 0.12),
-    world("bark", [[28, 24, 32], [92, 82, 84], [178, 166, 154]], [0.48, 0.20, 0.14, 0.0], 0.20),
-    world("rock", [[34, 34, 46], [120, 120, 130], [220, 220, 222]], [0.62, 0.24, 0.14, 0.0], 0.14),
-    thing("cloth", [[16, 18, 66], [46, 92, 200], [150, 214, 255]], [0.58, 0.18, 0.12, 0.0], 0.5),
-    thing("skin", [[92, 38, 48], [226, 152, 120], [255, 226, 196]], [0.72, 0.06, 0.04, 0.0], 0.3),
-    Recipe { rough: 0.3, metal: 0.6, ..thing("steel", [[30, 34, 62], [138, 152, 186], [250, 252, 255]], [0.85, 0.22, 0.16, 0.0], 0.4) },
-    thing("wood", [[46, 20, 26], [156, 92, 52], [244, 196, 128]], [0.55, 0.20, 0.14, 0.0], 0.7),
-    thing("boar", [[58, 10, 26], [196, 74, 40], [255, 190, 110]], [0.58, 0.20, 0.14, 0.0], 0.6),
-    thing("spitter", [[40, 10, 70], [160, 60, 176], [255, 176, 226]], [0.58, 0.22, 0.16, 0.0], 0.6),
-    thing("mauler", [[62, 30, 8], [206, 140, 30], [255, 232, 130]], [0.60, 0.22, 0.14, 0.0], 0.5),
-    thing("warden", [[30, 4, 36], [168, 26, 62], [255, 140, 120]], [0.56, 0.24, 0.18, 0.0], 0.4),
-    thing("dark", [[12, 10, 22], [48, 42, 66], [130, 122, 156]], [0.36, 0.10, 0.08, 0.0], 0.4),
-    thing("bone", [[84, 62, 72], [220, 204, 178], [255, 252, 238]], [0.80, 0.12, 0.08, 0.0], 0.4),
-    thing("fire", [[190, 30, 10], [255, 130, 20], [255, 236, 130]], [0.80, 0.30, 0.20, 0.7], 0.6),
-    thing("wave", [[20, 60, 190], [60, 190, 255], [220, 255, 255]], [0.80, 0.30, 0.20, 0.6], 0.5),
-    thing("seeker", [[90, 20, 190], [180, 110, 255], [246, 226, 255]], [0.80, 0.30, 0.20, 0.6], 0.5),
-];
 
 /// How dark the rim around characters is.
 const RIM: f32 = 0.55;
@@ -176,6 +141,31 @@ fn mask_image(blur: f32) -> Image {
     image
 }
 
+/// All gradient maps in one picture, one row each.
+fn gradient_image() -> Image {
+    const WIDE: usize = 256;
+    let color = |c: u32| Color::srgb_u8((c >> 16) as u8, (c >> 8) as u8, c as u8).to_linear();
+    let mut data = Vec::with_capacity(WIDE * RECIPES.len() * 4);
+    for r in &RECIPES {
+        for x in 0..WIDE {
+            let t = x as f32 / (WIDE - 1) as f32;
+            let next = r.map.iter().position(|s| s.0 >= t).unwrap_or(r.map.len() - 1).max(1);
+            let (from, to) = (r.map[next - 1], r.map[next]);
+            let share = ((t - from.0) / (to.0 - from.0)).clamp(0.0, 1.0);
+            data.extend(Srgba::from(color(from.1).mix(&color(to.1), share)).to_u8_array());
+        }
+    }
+    let size =
+        Extent3d { width: WIDE as u32, height: RECIPES.len() as u32, depth_or_array_layers: 1 };
+    Image::new(
+        size,
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    )
+}
+
 impl Paint {
     pub fn get(&self, name: &str) -> Handle<BlobMaterial> {
         self.by_name[name].clone()
@@ -183,23 +173,37 @@ impl Paint {
 
     pub fn mix(images: &mut Assets<Image>, materials: &mut Assets<BlobMaterial>) -> Paint {
         let masks = images.add(mask_image(1.0));
-        let color = |c: [u8; 3]| Color::srgb_u8(c[0], c[1], c[2]).to_linear();
+        let gradients = images.add(gradient_image());
         let by_name = RECIPES
             .iter()
-            .map(|r| {
+            .enumerate()
+            .map(|(row, r)| {
                 let base = StandardMaterial {
                     perceptual_roughness: r.rough,
                     metallic: r.metal,
                     ..default()
                 };
+                let place = match r.place {
+                    Place::Actor => 0.0,
+                    Place::Scenery => 1.0,
+                    Place::Ground => 2.0,
+                };
                 let extension = Blob {
-                    dark: color(r.map[0]),
-                    mid: color(r.map[1]),
-                    light: color(r.map[2]),
-                    look: Vec4::new(r.scale, 1.0, 0.0, if r.world { 0.0 } else { RIM }),
-                    tone: r.tone.into(),
-                    more: if r.world { Vec4::new(1.0, 0.5, 0.0, 1.0) } else { Vec4::W },
+                    layers: r.layers.each_ref().map(|l| {
+                        let code = l.pattern as u32 + 8 * l.mode as u32;
+                        Vec4::new(code as f32, l.amount, l.cut, l.soft)
+                    }),
+                    map: Vec4::new((row as f32 + 0.5) / RECIPES.len() as f32, 0.0, 0.0, 0.0),
+                    look: Vec4::new(r.scale, 0.0, 0.0, if place > 0.0 { 0.0 } else { RIM }),
+                    tone: Vec4::new(r.base, r.accent, 0.0, r.glow),
+                    more: Vec4::new(
+                        place,
+                        if r.place == Place::Ground { 0.5 } else { 0.1 },
+                        0.0,
+                        1.0,
+                    ),
                     masks: masks.clone(),
+                    gradients: gradients.clone(),
                 };
                 (r.name, materials.add(BlobMaterial { base, extension }))
             })
@@ -237,6 +241,7 @@ fn follow_look(
             let blob = &mut m.extension;
             blob.look.y = look.blend as f32;
             blob.look.z = flat;
+            blob.map.y = look.step as f32;
             if blob.look.w > 0.0 {
                 blob.look.w = if look.contrast { 0.95 } else { RIM };
             }

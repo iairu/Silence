@@ -3,6 +3,7 @@
 mod actors;
 mod bridge;
 mod look;
+mod recipes;
 mod stage;
 
 use bevy::prelude::*;

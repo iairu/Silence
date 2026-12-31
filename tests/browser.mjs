@@ -70,8 +70,10 @@ try {
   await page.waitForTimeout(300);
 
   // Walking into the meadow gets you into a fight.
+  // The menu's last word can come late on a slow machine; it must not drop the key.
   await page.keyboard.down("d");
-  await page.waitForFunction((h) => document.querySelector("#healthText").textContent !== h, before, { timeout: 60_000 });
+  await page.evaluate(() => document.querySelector("#menu").dispatchEvent(new Event("close")));
+  await page.waitForFunction((h) => document.querySelector("#healthText").textContent !== h, before, { timeout: 20_000 });
   await page.keyboard.up("d");
   await picture("fight");
 
