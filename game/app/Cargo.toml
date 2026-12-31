@@ -17,7 +17,7 @@ bevy_water = { version = "0.20", default-features = false }
 [dependencies.bevy]
 version = "0.20"
 default-features = false
-features = ["std", "async_executor", "bevy_log", "bevy_pbr", "bevy_winit", "web", "webgl2"]
+features = ["std", "async_executor", "bevy_log", "bevy_pbr", "bevy_winit", "web", "webgl2", "png"]
 
 [lints.clippy]
 # Bevy passes everything a system needs as arguments.

@@ -24,7 +24,8 @@ function fit() {
 
 function apply() {
   fit();
-  game.set_look(settings.flat, settings.mix, settings.step, settings.blur, settings.contrast, settings.calm);
+  const s = settings;
+  game.set_look(s.flat, s.mix, s.step, s.strokes, s.rich, s.blur, s.contrast, s.calm);
   root.classList.toggle("contrast", settings.contrast);
   root.classList.toggle("calm", settings.calm);
   root.classList.toggle("mirror", settings.mirror);

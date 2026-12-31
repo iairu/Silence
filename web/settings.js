@@ -7,7 +7,7 @@ export const KEYS = {
 };
 
 const start = {
-  flat: false, mix: 0, step: 0, blur: 1, contrast: matchMedia("(prefers-contrast: more)").matches,
+  flat: false, mix: 0, step: 0, strokes: 1, rich: 1, blur: 1, contrast: matchMedia("(prefers-contrast: more)").matches,
   calm: matchMedia("(prefers-reduced-motion: reduce)").matches, speed: 1, volume: 0.5, size: 1,
   mirror: false, sharp: false, keys: { ...KEYS },
 };

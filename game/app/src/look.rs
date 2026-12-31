@@ -2,7 +2,10 @@
 
 use crate::recipes::{Place, RECIPES};
 use bevy::asset::{RenderAssetUsages, embedded_asset};
-use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
+use bevy::image::{
+    CompressedImageFormats, ImageAddressMode, ImageFilterMode, ImageFormat, ImageSampler,
+    ImageSamplerDescriptor, ImageType,
+};
 use bevy::pbr::{ExtendedMaterial, MaterialExtension};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
@@ -15,7 +18,9 @@ pub type BlobMaterial = ExtendedMaterial<StandardMaterial, Blob>;
 #[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]
 pub struct Blob {
     #[uniform(100)]
-    pub layers: [Vec4; 3],
+    pub layers: [Vec4; 4],
+    #[uniform(100)]
+    pub brush: Vec4,
     #[uniform(100)]
     pub map: Vec4,
     #[uniform(100)]
@@ -29,6 +34,8 @@ pub struct Blob {
     pub masks: Handle<Image>,
     #[texture(103)]
     pub gradients: Handle<Image>,
+    #[texture(104)]
+    pub strokes: Handle<Image>,
 }
 
 impl MaterialExtension for Blob {
@@ -49,6 +56,9 @@ pub struct Look {
     /// How far the picture is worked out: 0 all of it, 1 only the cut masks,
     /// 2 the blended greys before the gradient map.
     pub step: u32,
+    /// How strong the brush strokes and the saturating overlay are: 1 as designed.
+    pub strokes: f32,
+    pub rich: f32,
     /// Multiplies every blur radius.
     pub blur: f32,
     pub contrast: bool,
@@ -62,6 +72,8 @@ impl Default for Look {
             flat: 0.0,
             blend: 0,
             step: 0,
+            strokes: 1.0,
+            rich: 1.0,
             blur: 1.0,
             contrast: false,
             calm: false,
@@ -166,6 +178,19 @@ fn gradient_image() -> Image {
     )
 }
 
+/// Four kinds of brush strokes, one in each channel.
+fn stroke_image() -> Image {
+    Image::from_buffer(
+        include_bytes!("../assets/strokes.png"),
+        ImageType::Format(ImageFormat::Png),
+        CompressedImageFormats::NONE,
+        false,
+        ImageSampler::Default,
+        RenderAssetUsages::RENDER_WORLD,
+    )
+    .expect("strokes.png is part of the game")
+}
+
 impl Paint {
     pub fn get(&self, name: &str) -> Handle<BlobMaterial> {
         self.by_name[name].clone()
@@ -174,6 +199,7 @@ impl Paint {
     pub fn mix(images: &mut Assets<Image>, materials: &mut Assets<BlobMaterial>) -> Paint {
         let masks = images.add(mask_image(1.0));
         let gradients = images.add(gradient_image());
+        let strokes = images.add(stroke_image());
         let by_name = RECIPES
             .iter()
             .enumerate()
@@ -193,6 +219,12 @@ impl Paint {
                         let code = l.pattern as u32 + 8 * l.mode as u32;
                         Vec4::new(code as f32, l.amount, l.cut, l.soft)
                     }),
+                    brush: Vec4::new(
+                        r.brush.stroke as u32 as f32,
+                        r.brush.amount,
+                        r.brush.scale,
+                        r.rich,
+                    ),
                     map: Vec4::new((row as f32 + 0.5) / RECIPES.len() as f32, 0.0, 0.0, 0.0),
                     look: Vec4::new(r.scale, 0.0, 0.0, if place > 0.0 { 0.0 } else { RIM }),
                     tone: Vec4::new(r.base, r.accent, 0.0, r.glow),
@@ -204,6 +236,7 @@ impl Paint {
                     ),
                     masks: masks.clone(),
                     gradients: gradients.clone(),
+                    strokes: strokes.clone(),
                 };
                 (r.name, materials.add(BlobMaterial { base, extension }))
             })
@@ -241,7 +274,7 @@ fn follow_look(
             let blob = &mut m.extension;
             blob.look.y = look.blend as f32;
             blob.look.z = flat;
-            blob.map.y = look.step as f32;
+            (blob.map.y, blob.map.z, blob.map.w) = (look.step as f32, look.strokes, look.rich);
             if blob.look.w > 0.0 {
                 blob.look.w = if look.contrast { 0.95 } else { RIM };
             }

@@ -1,9 +1,9 @@
 // The look of the game, in four steps:
 //   1. Gaussian-blurred noise is bent into patterns and cut by a curve.
-//   2. Three such layers go over each other, each with its own blend mode.
+//   2. Four such layers go over each other, each with its own blend mode.
 //   3. PBR lighting turns the grey layers into light and shadow.
 //   4. A gradient map, one per kind of object, turns the result into colour,
-//      and colour blends add the accent and the sun.
+//      and colour blends add the accent, brush strokes and the sun.
 //      Sunlight brings the colour out; shadow takes it away.
 // What each kind of object uses is written in recipes.rs.
 import bevy_pbr::render::{
@@ -15,8 +15,11 @@ import bevy_pbr::render::{
 
 struct Blob {
     // x: pattern + 8 * blend mode, y: amount, z: where the curve cuts, w: softness
-    layers: array<vec4<f32>, 3>,
-    // x: row in the gradient picture, y: 1 shows only masks, 2 only greys
+    layers: array<vec4<f32>, 4>,
+    // x: which stroke, y: amount, z: scale, w: saturating overlay
+    brush: vec4<f32>,
+    // x: row in the gradient picture, y: 1 shows only masks, 2 only greys,
+    // z: strength of all strokes, w: strength of all overlays
     map: vec4<f32>,
     // x: mask scale, y: blend for all (0 = own), z: flatness (1 = 2D), w: rim strength
     look: vec4<f32>,
@@ -31,6 +34,7 @@ struct Blob {
 @group(constants::MATERIAL_BIND_GROUP) @binding(101) var masks: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(102) var masks_sampler: sampler;
 @group(constants::MATERIAL_BIND_GROUP) @binding(103) var gradients: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(104) var strokes: texture_2d<f32>;
 
 // Blend modes as in a paint program. They work on greys and on colours.
 fn blend(mode: i32, a: vec3<f32>, b: vec3<f32>) -> vec3<f32> {
@@ -88,6 +92,15 @@ fn lay(under: f32, layer: vec4<f32>, p: Patterns, near: f32) -> f32 {
     return mix(under, blend(mode, vec3(under), vec3(over)).x, amount);
 }
 
+// How much ink a brush stroke leaves here, from 0 to 1.
+fn ink(uv: vec2<f32>, turn: f32) -> f32 {
+    // Two sizes, one lying across, take turns so the strokes never repeat in rows.
+    let one = textureSample(strokes, masks_sampler, uv);
+    let two = textureSample(strokes, masks_sampler, vec2(uv.x * 0.8 + uv.y * 0.3, uv.y * 0.8 - uv.x * 0.3) + 0.37);
+    let four = mix(one, two, turn);
+    return 1.0 - smoothstep(0.10, 0.68, four[i32(blob.brush.x + 0.5)]);
+}
+
 fn gradient(tone: f32) -> vec3<f32> {
     // Stay half a dot inside the row, or its two ends would mix.
     let u = clamp(tone, 0.0, 1.0) * (255.0 / 256.0) + 0.5 / 256.0;
@@ -126,6 +139,9 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         uv = vec2(stood.x, (stood.y - stood.z) * 0.707);
         up = stood.y * 0.5 + 0.5;
     }
+    // A sheet of texture runs around a thing twice as far as up it.
+    let around = select(vec2(1.0), vec2(2.0, 1.0), blob.more.x < 0.5);
+    let painted = uv * around * blob.brush.z;
     uv = uv * blob.look.x;
     var p: Patterns;
     // Red holds the widest blur, green the middle one, blue the narrowest.
@@ -141,9 +157,10 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let seen = 1.0 - 0.8 * smoothstep(0.005, 0.016, dot_size);
     // High contrast keeps the scenery quiet.
     let quiet = seen * (1.0 - 0.75 * blob.more.z * step(0.5, blob.more.x));
+    let quiet_ink = 1.0 - 0.75 * blob.more.z * step(0.5, blob.more.x);
     let masks_only = blob.map.y > 0.5 && blob.map.y < 1.5;
     var tone = select(blob.tone.x, 0.0, masks_only);
-    for (var i = 0; i < 3; i++) {
+    for (var i = 0; i < 4; i++) {
         var layer = blob.layers[i];
         layer.y *= quiet;
         tone = lay(tone, layer, p, near);
@@ -184,9 +201,18 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     // Colour comes alive in the sun and drains away in the shade.
     let open = smoothstep(0.3, 0.85, light);
     // Scenery is nearly grey until a sunbeam reaches it.
-    let full = select(1.0, 0.5, blob.more.x > 0.5);
+    let full = select(1.0, 0.6, blob.more.x > 0.5);
     let life = full * mix(0.35, 1.0, open) + 0.45 * sun * open;
     color = max(mix(vec3(grey(color)), color, life), vec3(0.0));
+    // Overlay: a purer version of the colour over itself, in soft pools of light.
+    let pure = clamp(mix(vec3(grey(color)), color, 1.9), vec3(0.0), vec3(1.0));
+    let pool = smoothstep(0.35, 0.65, p.wide) * 0.6 + 0.4;
+    color = mix(color, blend(3, color, pure), clamp(blob.brush.w * blob.map.w * pool * open, 0.0, 1.0));
+    // Multiply: strokes in the thing's own dark ink, never plain black.
+    let stroke_dot = max(length(dpdx(painted)), length(dpdy(painted)));
+    let wet = ink(painted, smoothstep(0.47, 0.53, p.wide)) * (1.0 - 0.85 * smoothstep(0.012, 0.04, stroke_dot));
+    let dye = mix(vec3(0.25), gradient(0.3), 0.75);
+    color = mix(color, blend(1, color, dye), clamp(wet * blob.brush.y * blob.map.z * quiet_ink, 0.0, 1.0));
     // Shade is multiplied with cold blue, sunbeams are dodged in with gold.
     color = mix(blend(1, color, vec3(0.62, 0.72, 1.0)), color, open);
     color = mix(color, blend(7, color, vec3(0.42, 0.30, 0.08)), sun * open);
