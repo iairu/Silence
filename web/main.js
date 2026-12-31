@@ -86,6 +86,8 @@ function happened(n) {
     }
     case "level": return say(`Level ${n.n}. You have a skill point`);
     case "rest": return say("Rested. The meadow is full again");
+    case "lost": return say("A healer has died");
+    case "began": meals = null; return say("A new game begins");
     case "fell": return say("You fell. Your things are safe");
     case "died": return n.text === "The Warden" ? say("The Warden is defeated") : null;
   }
@@ -165,6 +167,8 @@ function hud() {
   $("#talk").hidden = !v.talk;
   setText($("#talk"), v.talk ?? "");
   root.classList.toggle("spirit", v.spirit);
+  $("#over").hidden = !v.over;
+  root.classList.toggle("over", v.over);
   $("#near").hidden = !v.near;
   if (v.near) setText($("#near"), v.near);
   $("#boss").hidden = !v.boss;

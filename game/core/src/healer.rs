@@ -5,6 +5,10 @@
 //! healer lifts you is free. Every time after that, one more of the things
 //! healers tell you turns from true to false. Walking back to the fire
 //! yourself sets one of them right again. Players find out by listening.
+//!
+//! No enemy ever aims at a healer, but an attack aimed at the player also hurts
+//! a healer who stands in it. Healers do not come back, and falling with none
+//! left ends the game. Nothing counts them on the screen.
 
 use crate::math::{V2, v2};
 use serde::{Deserialize, Serialize};
@@ -46,17 +50,26 @@ const GREETING: [[&str; 3]; 2] = [
     ],
 ];
 
-const CHAT: [[&str; 3]; 2] = [
+const CHAT: [[&str; 4]; 2] = [
     [
         "Someone I lifted three times swears I told them things I never said.",
         "Those who walk back to the fire on their own feet sleep better. I don't ask why.",
         "Somebody has to carry the difference. Not me, dear.",
+        "Fight over there, would you? I bruise.",
     ],
     [
         "I say the same words to everyone. They don't always arrive the same.",
         "The first time is a kindness. After that, listen to yourself closely.",
         "If you doubt me, try it with your own hands. I would.",
+        "Mind where you stand. What swings at you goes a little further.",
     ],
+];
+
+const WOUNDED: &str = "It wasn't looking at me, you know. It was looking at you.";
+/// Said by the last one alive.
+const LAST: [&str; 2] = [
+    "It's quieter on the other side today. I don't like it.",
+    "Be careful out there. I mean it differently now.",
 ];
 
 /// What the world remembers and never shows.
@@ -67,16 +80,39 @@ pub struct Unseen {
     /// How often each healer has lifted the player.
     pub lifted: [usize; 2],
     pub chats: [usize; 2],
+    /// How badly each healer is hurt, from 0 to 1, where they die.
+    #[serde(default)]
+    pub wounds: [f32; 2],
 }
 
 impl Unseen {
     /// What healer `who` says now, line by line.
     pub fn words(&self, who: usize, fallen: bool) -> Vec<&'static str> {
         if !fallen {
-            return vec![CHAT[who][self.chats[who] % 3]];
+            let n = self.chats[who];
+            return vec![if !self.lives(1 - who) {
+                LAST[n % 2]
+            } else if self.wounds[who] > 0.0 {
+                WOUNDED
+            } else {
+                CHAT[who][n % 4]
+            }];
         }
         let topic = self.lifted.iter().sum::<usize>() % ADVICE.len();
         vec![GREETING[who][self.lifted[who].min(2)], ADVICE[topic][(topic < self.lies) as usize]]
+    }
+
+    pub fn lives(&self, who: usize) -> bool {
+        self.wounds[who] < 1.0
+    }
+
+    pub fn anyone(&self) -> bool {
+        (0..HEALERS.len()).any(|who| self.lives(who))
+    }
+
+    /// The living recover while the player rests. The dead stay dead.
+    pub fn mend(&mut self) {
+        self.wounds.iter_mut().filter(|w| **w < 1.0).for_each(|w| *w = 0.0);
     }
 
     pub fn lift(&mut self, who: usize) {

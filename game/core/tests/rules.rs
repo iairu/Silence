@@ -146,6 +146,85 @@ fn no_enemy_can_see_a_healer() {
     }
 }
 
+/// One attack on the player with a healer standing `side` from its middle.
+fn blow_near_healer(foe: Foe, shape: Shape, side: f32) -> World {
+    let mut w = duel(foe);
+    let ahead = if shape == Shape::Slam { 1.5 } else { 2.5 };
+    w.foes[0].at = HEALERS[0] + v2(ahead, side);
+    w.foes[0].home = w.foes[0].at;
+    w.body.at = w.foes[0].at + v2(-ahead - 1.6, 0.0);
+    w.body.health = 1e4;
+    w.foes[0].facing = v2(-1.0, 0.0);
+    w.foes[0].mood = Mood::Windup { shape, t: w.foes[0].windup(shape) - 0.01 };
+    for _ in 0..45 {
+        w.step(Input::default());
+    }
+    w
+}
+
+#[test]
+fn an_attack_on_the_player_also_hurts_a_healer_in_its_way() {
+    for (foe, shape) in
+        [(Foe::Boar, Shape::Rush), (Foe::Spitter, Shape::Bolt), (Foe::Mauler, Shape::Slam)]
+    {
+        let wound = blow_near_healer(foe, shape, 0.0).unseen.wounds;
+        assert!(wound[0] > 0.1 && wound[0] < 0.6 && wound[1] == 0.0, "{foe:?} {wound:?}");
+        let far = foe.zone(shape).reach + 0.1;
+        assert_eq!(blow_near_healer(foe, shape, far).unseen.wounds, [0.0; 2], "{foe:?}");
+    }
+    // Resting mends the living, not the dead.
+    let mut w = World::new(1);
+    w.unseen.wounds = [0.5, 1.0];
+    w.step(Input { interact: true, ..Default::default() });
+    assert_eq!(w.unseen.wounds, [0.0, 1.0]);
+}
+
+#[test]
+fn enemies_leave_healers_alone() {
+    let mut w = World::new(1);
+    for f in &mut w.foes {
+        f.at = HEALERS[0] + v2(1.5, 0.0);
+        f.home = f.at;
+    }
+    for _ in 0..600 {
+        w.step(Input::default());
+    }
+    assert!(w.foes.iter().all(|f| f.mood == Mood::Idle));
+    assert_eq!(w.unseen.wounds, [0.0; 2]);
+}
+
+#[test]
+fn falling_without_a_healer_left_ends_the_game() {
+    let fall = |wounds| {
+        let mut w = duel(Foe::Mauler);
+        w.unseen.wounds = wounds;
+        w.hero.level = 5;
+        w.body.health = 1.0;
+        for _ in 0..240 {
+            w.step(Input::default());
+        }
+        w
+    };
+    let one = fall([1.0, 0.9]);
+    assert!(one.body.spirit && !one.over() && one.events.contains(&Event::Fell));
+
+    let w = fall([1.0, 1.0]);
+    assert!(w.over() && w.events.contains(&Event::Over) && !w.events.contains(&Event::Fell));
+    // A reload changes nothing, and the fire no longer helps.
+    let text = serde_json::to_string(&w.save()).unwrap();
+    let mut w = World::from_save(serde_json::from_str(&text).unwrap());
+    w.body.at = CAMP + v2(1.5, 0.0);
+    w.step(Input { interact: true, ..Default::default() });
+    assert!(w.over() && w.nearby().is_none());
+    for _ in 0..100 {
+        w.step(Input::default());
+    }
+    assert_eq!(w.nearby(), Some("Start a new game"));
+    w.step(Input { interact: true, ..Default::default() });
+    assert!(!w.body.spirit && w.hero.level == 1 && w.unseen.anyone());
+    assert_eq!(w.body.health, w.hero.max_health());
+}
+
 #[test]
 fn leaning_on_healers_turns_their_advice_and_the_fire_sets_it_right() {
     let mut w = World::new(1);

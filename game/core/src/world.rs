@@ -56,6 +56,10 @@ const FOES: [(Foe, V2); 10] = [
     (Foe::Warden, v2(15.0, -10.5)),
 ];
 
+/// Seconds before a finished game can be started again, so that nobody skips
+/// past the end by accident.
+const OVER_WAIT: f32 = 1.5;
+
 const CHESTS: [(V2, Kind, Rarity); 2] = [
     (v2(-16.5, -8.0), Kind::Greatsword, Rarity::Uncommon),
     (v2(18.5, 10.5), Kind::Bow, Rarity::Uncommon),
@@ -133,6 +137,15 @@ pub enum Event {
     Rested,
     /// The player became a spirit where they stood.
     Fell,
+    /// The player fell with no healer left. The game is over.
+    Over,
+    /// The player started again from the beginning.
+    Began,
+    /// An attack meant for the player reached a healer.
+    HealerHurt {
+        who: usize,
+        died: bool,
+    },
     /// A healer stood the player up again.
     Lifted {
         at: V2,
@@ -201,6 +214,8 @@ pub struct World {
     pub rng: Rng,
     pub unseen: Unseen,
     pub talk: Option<Talk>,
+    /// Seconds since the game ended.
+    ended: f32,
     next_id: u32,
     guard_was: bool,
     attack_was: bool,
@@ -232,6 +247,7 @@ impl World {
             rng: s.rng,
             unseen: s.unseen,
             talk: None,
+            ended: 0.0,
             next_id: s.next_id,
             guard_was: false,
             attack_was: false,
@@ -289,7 +305,14 @@ impl World {
     /// The one thing to try next.
     pub fn goal(&self) -> &'static str {
         if self.body.spirit {
-            return "Find a healer, south of the pond or far north, or walk back to the fire";
+            return match [0, 1].map(|who| self.unseen.lives(who)) {
+                [true, true] => {
+                    "Find a healer, south of the pond or far north, or walk back to the fire"
+                }
+                [true, false] => "Find the healer south of the pond, or walk back to the fire",
+                [false, true] => "Find the healer far north, or walk back to the fire",
+                [false, false] => "No healer is left to lift you",
+            };
         }
         let g = &self.goals;
         if g.kills == 0 {
@@ -312,6 +335,9 @@ impl World {
     /// What the interact button would do here.
     pub fn nearby(&self) -> Option<&'static str> {
         let fallen = self.body.spirit;
+        if self.over() {
+            return (self.ended >= OVER_WAIT).then_some("Start a new game");
+        }
         if let Some(t) = &self.talk {
             return Some(match (t.last(), fallen) {
                 (false, _) => "Go on",
@@ -333,8 +359,15 @@ impl World {
             .then_some("Open the chest")
     }
 
+    /// The living healer within reach.
     fn healer(&self) -> Option<usize> {
-        HEALERS.iter().position(|h| h.dist(self.body.at) < 2.2)
+        let near = |who: &usize| HEALERS[*who].dist(self.body.at) < 2.2;
+        (0..HEALERS.len()).filter(near).find(|who| self.unseen.lives(*who))
+    }
+
+    /// Fallen, with nobody left who could help.
+    pub fn over(&self) -> bool {
+        self.body.spirit && !self.unseen.anyone()
     }
 
     pub fn command(&mut self, c: Command) {
@@ -387,7 +420,12 @@ impl World {
     // ---- one step -------------------------------------------------------
 
     pub fn step(&mut self, input: Input) {
-        if self.body.spirit {
+        if self.over() {
+            self.ended += STEP;
+            if input.interact && self.ended >= OVER_WAIT {
+                self.begin_again();
+            }
+        } else if self.body.spirit {
             self.move_spirit(input);
         } else {
             self.move_player(input);
@@ -855,7 +893,14 @@ impl World {
         self.body = Body { facing: self.body.facing, ..Body::new(self.body.at, health.ceil()) };
     }
 
-    /// Falling takes nothing away. Enemies lose interest and recover, and
+    fn begin_again(&mut self) {
+        // The numbering goes on, so nothing new is taken for something old.
+        let (rng, next_id) = (self.rng.clone(), self.next_id);
+        *self = World::from_save(Save { rng, next_id, ..World::new(1).save() });
+        self.events.extend([Event::Began, Event::Saved]);
+    }
+
+    /// Falling takes nothing away while a healer lives. Enemies lose interest and recover, and
     /// those already defeated stay so until the player rests.
     fn fall(&mut self) {
         self.stand_up(0.0);
@@ -867,7 +912,7 @@ impl World {
             f.step = 0;
             f.health = f.max_health;
         }
-        self.events.push(Event::Fell);
+        self.events.push(if self.over() { Event::Over } else { Event::Fell });
         self.events.push(Event::Saved);
     }
 
@@ -877,6 +922,7 @@ impl World {
         self.body.healing = 0.0;
         self.body.fight = 0.0;
         self.hero.meals = self.hero.max_meals();
+        self.unseen.mend();
         self.fill();
         self.events.push(Event::Saved);
     }
@@ -953,23 +999,30 @@ impl World {
                     self.land(i, shape);
                 }
             }
-            Mood::Rushing { t, landed } => {
+            Mood::Rushing { t, landed, mut grazed } => {
                 f.at += f.facing * (RUSH_SPEED * STEP);
                 let t = t + STEP;
+                let mut zone = f.foe.zone(Shape::Rush);
+                // Only what is left of the charge counts.
+                zone.long = (RUSH_SPEED * (RUSH_TIME - t)).max(0.0);
+                let (at, facing) = (f.at, f.facing);
+                let met = [0, 1].map(|who| !grazed[who] && HEALERS[who].dist(at) < zone.reach);
+                grazed = [0, 1].map(|who| grazed[who] || met[who]);
                 f.mood = if t < RUSH_TIME {
-                    Mood::Rushing { t, landed }
+                    Mood::Rushing { t, landed, grazed }
                 } else {
                     Mood::Recover { t: 0.9 }
                 };
-                let mut zone = f.foe.zone(Shape::Rush);
+                let mut parried = false;
                 if !landed && dist < zone.reach {
                     if let Mood::Rushing { landed, .. } = &mut f.mood {
                         *landed = true;
                     }
-                    // Only what is left of the charge counts.
-                    zone.long = (RUSH_SPEED * (RUSH_TIME - t)).max(0.0);
-                    let off = zone.off(f.at, f.facing, target);
-                    self.hit_player(stats.damage, off, Shape::Rush, Some(i));
+                    let off = zone.off(at, facing, target);
+                    parried = self.hit_player(stats.damage, off, Shape::Rush, Some(i));
+                }
+                for who in (0..2).filter(|who| met[*who] && !parried) {
+                    self.hit_healer(who, stats.damage, zone.off(at, facing, HEALERS[who]));
                 }
             }
             Mood::Recover { t } => {
@@ -1004,7 +1057,9 @@ impl World {
         let damage = foe.stats().damage;
         self.foes[i].mood = Mood::Recover { t: if enraged { 0.6 } else { 1.0 } };
         match shape {
-            Shape::Rush => self.foes[i].mood = Mood::Rushing { t: 0.0, landed: false },
+            Shape::Rush => {
+                self.foes[i].mood = Mood::Rushing { t: 0.0, landed: false, grazed: [false; 2] }
+            }
             Shape::Bolt => {
                 for turn in foe.spread() {
                     let dir = V2::from_angle(facing.angle() + turn);
@@ -1028,8 +1083,9 @@ impl World {
                 let zone = foe.zone(shape);
                 self.events.push(Event::Ring { at, radius: zone.reach, friendly: false });
                 let off = zone.off(at, facing, self.body.at);
-                if off < 1.0 {
-                    self.hit_player(damage, off, shape, Some(i));
+                let parried = off < 1.0 && self.hit_player(damage, off, shape, Some(i));
+                for who in (0..2).filter(|_| !parried) {
+                    self.hit_healer(who, damage, zone.off(at, facing, HEALERS[who]));
                 }
             }
         }
@@ -1043,12 +1099,13 @@ impl World {
     }
 
     /// An enemy attack reaches the player, `off` the way from its middle to
-    /// its edge. Parries work from every side.
-    fn hit_player(&mut self, damage: f32, off: f32, shape: Shape, by: Option<usize>) {
+    /// its edge. Parries work from every side, and stop the attack for everyone:
+    /// then this is true.
+    fn hit_player(&mut self, damage: f32, off: f32, shape: Shape, by: Option<usize>) -> bool {
         let damage = damage * self.tuning.middle * strength(off);
         // The outermost edge is as good as a miss.
         if self.body.spirit || damage < 0.5 {
-            return;
+            return false;
         }
         self.body.fight = 4.0;
         let at = self.body.at;
@@ -1059,12 +1116,12 @@ impl World {
         let mut through = self.tuning.enemy_damage * self.hero.softness();
         let warded = self.body.ward > 0.0;
         match self.body.act {
-            Act::Leap { .. } => return,
+            Act::Leap { .. } => return false,
             Act::Dodge { t, .. } if t < DODGE_SAFE => {
                 if self.hero.has(Trait::SlipEcho) {
                     self.store_echo(shape);
                 }
-                return;
+                return false;
             }
             act if warded || matches!(act, Act::Guard { t, parry: true } if t <= window) => {
                 self.body.ward = 0.0;
@@ -1080,7 +1137,7 @@ impl World {
                     self.foes[i].mood = Mood::Staggered { t };
                 }
                 self.events.push(Event::Parried { at, shape });
-                return;
+                return true;
             }
             Act::Guard { .. } if self.hero.moves().blocks && self.body.stamina > 5.0 => {
                 through *= 0.3;
@@ -1099,6 +1156,23 @@ impl World {
         if self.body.health <= 0.0 {
             self.fall();
         }
+        false
+    }
+
+    /// The same attack reaches a healer. Enemies only ever aim at the player.
+    fn hit_healer(&mut self, who: usize, damage: f32, off: f32) {
+        let t = &self.tuning;
+        let damage = damage * t.middle * strength(off) * t.enemy_damage;
+        if damage < 0.5 || !self.unseen.lives(who) {
+            return;
+        }
+        let wound = &mut self.unseen.wounds[who];
+        *wound = (*wound + damage / t.healer_health).min(1.0);
+        let died = *wound >= 1.0;
+        if self.talk.as_ref().is_some_and(|t| t.who == who) {
+            self.talk = None;
+        }
+        self.events.extend([Event::HealerHurt { who, died }, Event::Saved]);
     }
 
     // ---- everything in the air and on the ground ------------------------
@@ -1135,6 +1209,13 @@ impl World {
                     self.hit_player(s.damage, off, Shape::Bolt, None);
                     return false;
                 }
+                for (who, at) in HEALERS.into_iter().enumerate() {
+                    if at.dist(s.at) < reach && self.unseen.lives(who) {
+                        let off = Zone { long: reach, reach }.off(s.at, s.vel.norm(), at);
+                        self.hit_healer(who, s.damage, off);
+                        return false;
+                    }
+                }
                 return true;
             }
             for i in 0..self.foes.len() {
@@ -1154,7 +1235,7 @@ impl World {
             true
         });
         // Falling clears the air, so drop hostile shots that outlived a reset.
-        if self.events.contains(&Event::Fell) {
+        if self.body.spirit {
             shots.clear();
         }
         shots.append(&mut self.shots);

@@ -184,6 +184,22 @@ try {
   await page.waitForFunction(() => Number(document.querySelector("#low").style.getPropertyValue("--low")) > 0, null, { timeout: 90_000 });
   await page.keyboard.up("d");
   await picture("low-health");
+
+  // Falling with no healer left ends the game; F starts a new one.
+  await page.evaluate(() => {
+    const key = "untitled-rpg.save";
+    const save = JSON.parse(localStorage.getItem(key));
+    save.unseen.wounds = [1, 1];
+    localStorage.setItem(key, JSON.stringify({ ...save, spirit: { x: 7.8, y: 15.8 } }));
+  });
+  await page.reload();
+  await start();
+  await page.locator("#over").waitFor();
+  await page.locator("#near", { hasText: "Start a new game" }).waitFor({ timeout: 90_000 });
+  await picture("game-over");
+  await page.keyboard.press("f");
+  await page.locator("#over").waitFor({ state: "hidden" });
+  assert.match(await health(), /^100 /);
   assert.deepEqual(errors, []);
   console.log("The browser game works, online and offline.");
 } catch (e) {

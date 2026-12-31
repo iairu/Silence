@@ -577,24 +577,45 @@ fn draw_healers(
     mut look: ResMut<Look>,
     cast: Res<Cast>,
     mut parts: Query<(&mut Transform, &mut Visibility)>,
+    mut flinch: Local<[f32; 2]>,
 ) {
     let b = &game.rules.body;
+    for e in &game.events {
+        if let Event::HealerHurt { who, .. } = e {
+            flinch[*who] = 1.0;
+        }
+    }
     let goal = b.spirit as u32 as f32;
     if look.pale != goal {
         let step = if look.calm { 1.0 } else { time.delta_secs() * 1.8 };
         look.pale += (goal - look.pale).clamp(-step, step);
     }
     let ease = 1.0 - (-6.0 * time.delta_secs()).exp();
-    for (&at, &(body, light)) in HEALERS.iter().zip(&cast.healers) {
+    for (who, (&at, &(body, light))) in HEALERS.iter().zip(&cast.healers).enumerate() {
+        let lives = game.rules.unseen.lives(who);
+        flinch[who] = (flinch[who] - time.delta_secs() * 3.0).max(0.0);
         if let Ok((mut m, mut v)) = parts.get_mut(body) {
             let known = look.flat < 0.3 || b.spirit;
             v.set_if_neq(if known { Visibility::Inherited } else { Visibility::Hidden });
             let near = at.dist(b.at) < 6.0;
             let face = if near { yaw((b.at - at).norm()) } else { Quat::IDENTITY };
-            m.rotation = m.rotation.slerp(face, ease);
+            // The hurt stoop, and the dead lie where they stood.
+            let (pose, up) = if lives {
+                let stoop = 0.3 * game.rules.unseen.wounds[who];
+                let sway = if look.calm { 0.0 } else { flinch[who] * (flinch[who] * 18.0).sin() };
+                (face * Quat::from_rotation_x(stoop) * Quat::from_rotation_z(0.2 * sway), 0.0)
+            } else {
+                (Quat::from_rotation_z(-1.45), 0.45)
+            };
+            m.rotation = m.rotation.slerp(pose, ease);
+            m.translation.y += (up - m.translation.y) * ease;
         }
         if let Ok((_, mut v)) = parts.get_mut(light) {
-            v.set_if_neq(if b.spirit { Visibility::Inherited } else { Visibility::Hidden });
+            v.set_if_neq(if b.spirit && lives {
+                Visibility::Inherited
+            } else {
+                Visibility::Hidden
+            });
         }
     }
 }
@@ -1055,6 +1076,9 @@ fn start_effects(mut commands: Commands, kit: Res<Kit>, game: Res<Game>) {
                 }
             }
             Event::Died { at, .. } => put(&kit.disc, &kit.glow, *at, PI, 0.9, 0.05, 0.3),
+            Event::HealerHurt { who, .. } => {
+                put(&kit.ring, &kit.warn_soft, HEALERS[*who], 0.0, 0.5, 1.8, 0.3)
+            }
             Event::Lifted { at } => put(&kit.ring, &kit.glow, *at, 0.0, 3.0, 0.4, 0.5),
             Event::Cast { ability: SPIN, at } => {
                 put(&kit.ring, &kit.glow, *at, 0.0, SPIN_REACH * 0.4, SPIN_REACH, 0.25)

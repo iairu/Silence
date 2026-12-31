@@ -20,7 +20,7 @@ Where to change something:
 
 - How hard the game is: `game/core/src/tuning.rs`
 - Enemies and their attack patterns: `game/core/src/enemy.rs`
-- Spirit healers, what they say and their hidden price: `game/core/src/healer.rs`
+- Spirit healers, what they say, their hidden price and their deaths: `game/core/src/healer.rs`
 - What the page shows, and when health is felt: `web/main.js`, `web/style.css`
 - The seven abilities: `game/core/src/abilities.rs`; their keys: `web/settings.js`
 - Weapons and echoes: `game/core/src/combat.rs`

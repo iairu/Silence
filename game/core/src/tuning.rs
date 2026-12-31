@@ -13,6 +13,8 @@ pub struct Tuning {
     pub parry_window: f32,
     /// Share of full health after a healer has lifted the player.
     pub lifted_health: f32,
+    /// How much a healer can take before they die.
+    pub healer_health: f32,
     /// Chance that an ordinary enemy drops an item.
     pub loot_chance: f32,
 }
@@ -23,5 +25,6 @@ pub const NORMAL: Tuning = Tuning {
     middle: 1.3,
     parry_window: 0.2,
     lifted_health: 0.5,
+    healer_health: 70.0,
     loot_chance: 0.3,
 };

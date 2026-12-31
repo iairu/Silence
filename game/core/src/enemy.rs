@@ -103,6 +103,8 @@ pub enum Mood {
     Rushing {
         t: f32,
         landed: bool,
+        /// Healers it already ran into.
+        grazed: [bool; 2],
     },
     Recover {
         t: f32,
