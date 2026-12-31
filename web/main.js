@@ -3,7 +3,7 @@ import init, * as game from "./game.js";
 import { settings, onChange } from "./settings.js";
 import * as input from "./input.js";
 import * as menu from "./menu.js";
-import * as curves from "./curves.js";
+import * as debug from "./debug.js";
 import { play, wake } from "./sound.js";
 
 const SAVE = "untitled-rpg.save";
@@ -35,12 +35,12 @@ function apply() {
   root.classList.toggle("bars", settings.bars);
   root.classList.toggle("map", mapOpen);
   $("#mapButton").setAttribute("aria-pressed", mapOpen);
-  curves.send();
+  debug.send();
   pace();
 }
 
 /// Something lies over the game and takes the keys.
-const busy = () => menu.isOpen() || curves.isOpen();
+const busy = () => menu.isOpen() || debug.isOpen();
 const pace = () => game.set_pace(settings.speed, !playing || mapOpen || busy() || document.hidden);
 
 /// The save on this device, or null. Some private windows refuse to answer.
@@ -217,16 +217,16 @@ menu.setup({
   view: () => view,
   command: (c) => { game.command(JSON.stringify(c)); waiting = true; },
   closed: () => { pace(); if (playing) $("#game").focus(); },
-  curves: () => { menu.close(); openCurves(); },
+  debug: () => { menu.close(); openDebug(); },
   playing: () => playing,
   wipe: () => { localStorage.removeItem(SAVE); location.reload(); },
 });
 
-const openCurves = () => { input.letGo(); curves.open(); pace(); };
-curves.setup({
-  curves: (table) => game.set_curves(table),
+const openDebug = () => { input.letGo(); debug.open(); pace(); };
+debug.setup({
+  filter: (table, blur) => game.set_filter(table, blur),
   ready: () => playing && !menu.isOpen(),
-  open: openCurves,
+  open: openDebug,
   closed: () => { pace(); $("#game").focus(); },
 });
 
@@ -237,11 +237,11 @@ function setMap(open) {
   apply();
   showGoal();
 }
-const openMenu = (tab) => { if (curves.isOpen()) curves.close(); setMap(false); input.letGo(); menu.open(tab); pace(); };
+const openMenu = (tab) => { if (debug.isOpen()) debug.close(); setMap(false); input.letGo(); menu.open(tab); pace(); };
 input.on("menu", () => (menu.isOpen() ? menu.close() : playing && openMenu()));
 // B opens the inventory from anywhere in the game, and closes it again.
 addEventListener("keydown", (e) => {
-  if (e.code !== "KeyB" || e.repeat || e.ctrlKey || e.metaKey || e.altKey || !playing || curves.isOpen()) return;
+  if (e.code !== "KeyB" || e.repeat || e.ctrlKey || e.metaKey || e.altKey || !playing || debug.isOpen()) return;
   e.preventDefault();
   if (menu.isOpen() && menu.at() === "Inventory") menu.close();
   else openMenu("Inventory");

@@ -16,7 +16,8 @@ export const FIXED = {
 const start = {
   bars: false, base: 0, step: 0, strokes: 1, rich: 1, blur: 1, contrast: matchMedia("(prefers-contrast: more)").matches,
   calm: matchMedia("(prefers-reduced-motion: reduce)").matches, speed: 1, volume: 0.5, size: 1,
-  curves: null, mirror: false, sharp: false, keys: { ...KEYS },
+  // One channel (r, g or b) blurred only up and down, one only left and right.
+  curves: null, smear: { down: { channel: "r", size: 4 }, across: { channel: "b", size: 4 } }, mirror: false, sharp: false, keys: { ...KEYS },
 };
 
 function read() {

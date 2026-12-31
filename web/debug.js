@@ -1,18 +1,21 @@
-// The debug panel with colour curves for the whole picture.
+// The debug panel: colour curves and channel blurs over the whole picture.
 //
 // A curve is a list of points [in, out], each from 0 to 255. Red, green and
 // blue go through their own curve first, then all three through the combined one.
+// The blurs come before the curves: one channel only up and down, one only left and right.
 import { settings, change } from "./settings.js";
 import { el } from "./menu.js";
 
-const STEPS = 64; // the same number as in curves.rs
+const STEPS = 64; // the same number as in filter.rs
 const NAMES = { all: "Combined", r: "Red", g: "Green", b: "Blue" };
 const straight = () => ({ all: [[0, 0], [255, 255]], r: [[0, 0], [255, 255]], g: [[0, 0], [255, 255]], b: [[0, 0], [255, 255]] });
+const LAYERS = { down: "Vertical blur", across: "Horizontal blur" };
 const copy = (c) => JSON.parse(JSON.stringify(c));
 const clamp = (v, low, high) => Math.min(high, Math.max(low, v));
 
-const panel = document.querySelector("#curves");
+const panel = document.querySelector("#debug");
 let draft;
+let smear;
 let line = "all";
 let game;
 
@@ -37,29 +40,35 @@ function bend(points) {
   };
 }
 
-/// Hands curves to the game: the unsaved ones while the panel is open.
+/// Hands everything to the game: the unsaved ones while the panel is open.
 export function send() {
   const now = draft ?? settings.curves ?? straight();
   const all = bend(now.all);
   const own = ["r", "g", "b"].map((k) => bend(now[k]));
   const table = new Float32Array(STEPS * 3);
   for (let i = 0; i < STEPS; i++) own.forEach((f, k) => { table[i * 3 + k] = all(f(i / (STEPS - 1) * 255)) / 255; });
-  game.curves(table);
+  const blur = Object.keys(LAYERS).flatMap((k) => {
+    const s = (smear ?? settings.smear)[k];
+    // Players who ask for high contrast get a sharp picture.
+    return ["rgb".indexOf(s.channel), settings.contrast ? 0 : s.size];
+  });
+  game.filter(table, new Float32Array(blur));
 }
 
 export const isOpen = () => !panel.hidden;
 
 export function open() {
   draft = copy(settings.curves ?? straight());
+  smear = copy(settings.smear);
   line = "all";
   panel.hidden = false;
   draw();
   panel.querySelector("[data-line=all]").focus();
 }
 
-/// Closing without saving goes back to the saved curves.
+/// Closing without saving goes back to what was saved.
 export function close() {
-  draft = null;
+  draft = smear = null;
   panel.hidden = true;
   send();
   game.closed();
@@ -88,7 +97,7 @@ function remove(i) {
 }
 
 function save() {
-  change({ curves: copy(draft) });
+  change({ curves: copy(draft), smear: copy(smear) });
   note.textContent = "Saved for the whole game.";
 }
 
@@ -101,20 +110,39 @@ function draw() {
   graph.addEventListener("pointerdown", grab);
   graph.addEventListener("keydown", nudge);
   note = el("p", { role: "status" });
-  values = el("textarea", { readOnly: true, rows: 2, spellcheck: false, "aria-label": "Values of all four curves" });
+  values = el("textarea", { readOnly: true, rows: 2, spellcheck: false, "aria-label": "Values of all curves and blurs" });
   values.addEventListener("focus", () => values.select());
   panel.replaceChildren(
-    el("header", {}, el("strong", {}, "Curves"), button("Save", save, { className: "save" }), button("Close", close)),
+    el("header", {}, el("strong", {}, "Debug"), button("Save", save, { className: "save" }), button("Close", close)),
     note,
     el("div", { className: "row", role: "group", "aria-label": "Curve" }, ...Object.entries(NAMES).map(([k, name]) =>
       button(name, () => { line = k; draw(); panel.querySelector(`[data-line=${k}]`).focus(); }, { "aria-pressed": k === line, "data-line": k }))),
     graph,
     el("div", { className: "row" },
       button("Reset this curve", () => { draft[line] = straight()[line]; changed(); }),
-      button("Reset all", () => { draft = straight(); changed(); })),
+      button("Reset all curves", () => { draft = straight(); changed(); })),
     el("p", {}, "Tap the graph to add a point and drag it. Drag a point far outside to remove it. Arrow keys move a chosen point, Delete removes it."),
+    ...Object.keys(LAYERS).map(layer),
     el("label", {}, "Values, to copy", values));
   changed();
+}
+
+/// The settings of one blur: its channel, and how far it reaches.
+function layer(k) {
+  const name = LAYERS[k];
+  const size = el("span", {}, "");
+  const range = el("input", { type: "range", min: 0, max: 24, step: 0.5, "aria-label": name + " size" });
+  const picks = ["r", "g", "b"].map((c) => button(NAMES[c], () => { smear[k].channel = c; show(); }, { "aria-label": `${name}: ${NAMES[c]}` }));
+  const show = () => {
+    range.value = smear[k].size;
+    size.textContent = smear[k].size || "Off";
+    picks.forEach((b, i) => b.setAttribute("aria-pressed", "rgb"[i] === smear[k].channel));
+    told();
+  };
+  range.addEventListener("input", () => { smear[k].size = Number(range.value); show(); });
+  show();
+  return el("div", { className: "blur", role: "group", "aria-label": name },
+    el("div", { className: "row" }, el("strong", {}, name), size), el("div", { className: "row" }, ...picks), range);
 }
 
 function changed(focus = -1) {
@@ -131,8 +159,14 @@ function changed(focus = -1) {
       "aria-label": `Point ${i + 1} of ${draft[line].length}: ${x} becomes ${y}`,
     })));
   if (focus >= 0) graph.querySelector(`[data-i="${focus}"]`)?.focus();
-  values.value = JSON.stringify(draft);
-  note.textContent = values.value === JSON.stringify(settings.curves ?? straight()) ? "Nothing to save." : "Not saved yet.";
+  told();
+}
+
+/// Shows the new values, on the game too, and whether they are saved.
+function told() {
+  values.value = JSON.stringify({ curves: draft, blur: smear });
+  const saved = JSON.stringify({ curves: settings.curves ?? straight(), blur: settings.smear });
+  note.textContent = values.value === saved ? "Nothing to save." : "Not saved yet.";
   send();
 }
 

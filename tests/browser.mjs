@@ -105,10 +105,10 @@ try {
 
   // Taking all red out with a curve takes it out of the picture; saving keeps it.
   await page.keyboard.press("F2");
-  await page.locator("#curves [data-line=r]").click();
-  await page.locator("#curves circle").last().focus();
+  await page.locator("#debug [data-line=r]").click();
+  await page.locator("#debug circle").last().focus();
   for (let i = 0; i < 26; i++) await page.keyboard.press("Shift+ArrowDown");
-  await page.locator("#curves .save").click();
+  await page.locator("#debug .save").click();
   const reddest = async () => page.evaluate(async (png) => {
     const image = await createImageBitmap(await (await fetch("data:image/png;base64," + png)).blob());
     const c = new OffscreenCanvas(80, 80).getContext("2d");
@@ -121,11 +121,16 @@ try {
   const kept = () => page.evaluate(() => JSON.parse(localStorage.getItem("untitled-rpg.settings")).curves.r);
   assert.deepEqual(await kept(), [[0, 0], [255, 0]]);
   await picture("curves");
-  await page.locator("#curves button", { hasText: "Reset all" }).click();
-  await page.locator("#curves .save").click();
+  await page.locator("#debug button", { hasText: "Reset all curves" }).click();
+  // Each blur keeps its own channel.
+  await page.getByRole("button", { name: "Vertical blur: Green" }).click();
+  await page.getByRole("slider", { name: "Horizontal blur size" }).fill("10");
+  await page.locator("#debug .save").click();
   await page.keyboard.press("Escape");
-  await page.locator("#curves").waitFor({ state: "hidden" });
+  await page.locator("#debug").waitFor({ state: "hidden" });
   assert.deepEqual(await kept(), [[0, 0], [255, 255]]);
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("untitled-rpg.settings")).smear),
+    { down: { channel: "g", size: 4 }, across: { channel: "b", size: 10 } });
 
   // B opens the inventory, switches to it from another page, and closes it.
   const inventory = page.locator("#menu[open] #tab-Inventory[aria-selected=true]");

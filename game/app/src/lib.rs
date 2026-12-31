@@ -3,7 +3,7 @@
 mod actors;
 mod bridge;
 mod brushwork;
-mod curves;
+mod filter;
 mod look;
 mod recipes;
 mod stage;
@@ -50,7 +50,7 @@ fn run() {
         }))
         .add_plugins((
             look::LookPlugin,
-            curves::CurvesPlugin,
+            filter::FilterPlugin,
             stage::StagePlugin,
             actors::ActorsPlugin,
         ))
