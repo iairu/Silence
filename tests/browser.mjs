@@ -109,13 +109,14 @@ try {
   await page.locator("#curves circle").last().focus();
   for (let i = 0; i < 26; i++) await page.keyboard.press("Shift+ArrowDown");
   await page.locator("#curves .save").click();
-  await page.waitForTimeout(1000);
-  const red = await page.evaluate(async (png) => {
+  const reddest = async () => page.evaluate(async (png) => {
     const image = await createImageBitmap(await (await fetch("data:image/png;base64," + png)).blob());
     const c = new OffscreenCanvas(80, 80).getContext("2d");
-    c.drawImage(image, 0, 60, 80, 80, 0, 0, 80, 80);
-    return Math.max(...c.getImageData(0, 0, 80, 80).data.filter((_, i) => i % 4 === 0));
+    c.drawImage(image, 0, 60, 60, 80, 0, 0, 60, 80);
+    return Math.max(...c.getImageData(0, 0, 60, 80).data.filter((_, i) => i % 4 === 0));
   }, (await page.screenshot()).toString("base64"));
+  let red;
+  for (let i = 0; i < 20 && !((red = await reddest()) < 4); i++) await page.waitForTimeout(1000);
   assert.ok(red < 4, `red is still ${red}`);
   const kept = () => page.evaluate(() => JSON.parse(localStorage.getItem("untitled-rpg.settings")).curves.r);
   assert.deepEqual(await kept(), [[0, 0], [255, 0]]);

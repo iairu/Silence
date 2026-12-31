@@ -1,11 +1,16 @@
+/* Gaegu runs small, so it is drawn a little larger than it asks for. */
+@font-face { font-family: Gaegu; font-weight: 400; src: url(ui/gaegu-400.woff2); font-display: swap; size-adjust: 113%; }
+@font-face { font-family: Gaegu; font-weight: 700; src: url(ui/gaegu-700.woff2); font-display: swap; size-adjust: 113%; }
+
 :root {
+  --gap: -.14em; --font: Gaegu, ui-rounded, "Segoe UI", system-ui, sans-serif;
   --ink: #f7f4ea; --dim: #c9c5d6; --night: #14131c; --panel: #1e1c2a; --edge: #56516e;
   --health: #e2533f; --stamina: #e8b93c; --accent: #7fd6ff;
   --size: 1; font-size: calc(16px * var(--size));
-  font-family: ui-rounded, "Segoe UI", system-ui, sans-serif;
+  font-family: var(--font); font-weight: 700; word-spacing: var(--gap);
   color: var(--ink); background: var(--night);
 }
-:root.contrast { --dim: #fff; --edge: #fff; --panel: #000; --night: #000; --health: #ff6a55; --stamina: #ffd84a; }
+:root.contrast { --gap: 0; --font: ui-rounded, "Segoe UI", system-ui, sans-serif; font-weight: 400; --dim: #fff; --edge: #fff; --panel: #000; --night: #000; --health: #ff6a55; --stamina: #ffd84a; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; }
 body { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
