@@ -3,11 +3,11 @@ const KEY = "untitled-rpg.settings";
 
 export const KEYS = {
   up: "KeyW", down: "KeyS", left: "KeyA", right: "KeyD", attack: "KeyJ", guard: "KeyK",
-  dodge: "Space", sprint: "ShiftLeft", interact: "KeyE", eat: "KeyQ", view: "KeyV", menu: "Tab",
+  dodge: "Space", sprint: "ShiftLeft", interact: "KeyE", eat: "KeyQ", map: "KeyM", menu: "Tab",
 };
 
 const start = {
-  flat: false, base: 0, step: 0, strokes: 1, rich: 1, blur: 1, contrast: matchMedia("(prefers-contrast: more)").matches,
+  bars: false, base: 0, step: 0, strokes: 1, rich: 1, blur: 1, contrast: matchMedia("(prefers-contrast: more)").matches,
   calm: matchMedia("(prefers-reduced-motion: reduce)").matches, speed: 1, volume: 0.5, size: 1,
   mirror: false, sharp: false, keys: { ...KEYS },
 };
@@ -17,7 +17,9 @@ function read() {
 }
 
 const saved = read();
-export const settings = { ...start, ...saved, keys: { ...KEYS, ...saved.keys } };
+export const settings = { ...start, ...saved, keys: { ...KEYS } };
+// Only keys that still do something are taken over.
+for (const k of Object.keys(KEYS)) settings.keys[k] = saved.keys?.[k] ?? KEYS[k];
 
 const listeners = [];
 export const onChange = (f) => listeners.push(f);

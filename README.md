@@ -1,6 +1,6 @@
 # The Untitled RPG
 
-A small action RPG that folds between 2D and 2.5D while you play. It runs in the
+A small action RPG in 2.5D, drawn in brush strokes. Only the map is 2D. It runs in the
 browser, on phones too, and works offline once installed.
 
 **The idea to test:** a parry stores an *echo* of the attack you stopped. Your next
@@ -21,6 +21,7 @@ Where to change something:
 - How hard the game is: `game/core/src/tuning.rs`
 - Enemies and their attack patterns: `game/core/src/enemy.rs`
 - Spirit healers, what they say and their hidden price: `game/core/src/healer.rs`
+- What the page shows, and when health is felt: `web/main.js`, `web/style.css`
 - Weapons and echoes: `game/core/src/combat.rs`
 - Gradient maps, patterns and blend modes of each thing: `game/app/src/recipes.rs`
 - Things built out of strokes, edges included: `game/app/src/brushwork.rs`

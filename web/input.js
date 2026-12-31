@@ -49,8 +49,8 @@ export function listen(canvas, isPlaying) {
   const point = (e) => {
     const r = canvas.getBoundingClientRect();
     const x = e.clientX - r.left - r.width / 2;
-    // The ground is foreshortened in 2.5D; undo that.
-    const y = (e.clientY - r.top - r.height / 2) / (settings.flat ? 1 : 0.74);
+    // The ground is foreshortened; undo that.
+    const y = (e.clientY - r.top - r.height / 2) / 0.74;
     aim = [x, y];
   };
   canvas.addEventListener("pointermove", (e) => { if (e.pointerType === "mouse") point(e); });
@@ -114,7 +114,7 @@ function gamepad() {
   const fresh = now & ~padWas;
   padWas = now;
   if (fresh & (1 << 8)) actions.menu?.();
-  if (fresh & (1 << 9)) actions.view?.();
+  if (fresh & (1 << 9)) actions.map?.();
   const [x, y, ax, ay] = p.axes;
   if (Math.hypot(ax, ay) > 0.4) aim = [ax, ay];
   else if (fresh) aim = null;

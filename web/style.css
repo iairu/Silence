@@ -26,6 +26,14 @@ button[aria-pressed=true], button[aria-selected=true] { background: var(--ink); 
   padding: max(.8rem, env(safe-area-inset-top)) max(.8rem, env(safe-area-inset-right)) max(.8rem, env(safe-area-inset-bottom)) max(.8rem, env(safe-area-inset-left)); }
 #hud button { pointer-events: auto; }
 #hud > * { text-shadow: 0 1px 3px #000, 0 0 2px #000; }
+/* Bars and numbers are there only for players who ask for them. */
+:root:not(.bars) :is(.vitals, #boss, #numbers) { display: none; }
+.unseen { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+#low { --low: 0; position: fixed; inset: 0; pointer-events: none; opacity: calc(var(--low) * .55 + min(var(--low) * 20, 1) * .45);
+  background: radial-gradient(ellipse at center, transparent 46%, #a3101066 74%, #6d0009f2 108%); transition: opacity .4s; }
+#low::after { content: ""; position: absolute; inset: 0; background: inherit; animation: pulse 1s ease-in-out infinite alternate; }
+.calm #low::after { animation: none; opacity: .4; } .map #low { display: none; }
+@keyframes pulse { from { opacity: 0; } to { opacity: .8; } }
 .vitals { position: absolute; width: min(15rem, 44vw); }
 .bar { position: relative; height: .6rem; margin-bottom: .3rem; border-radius: .6rem; background: #0d0c14cc; border: 2px solid #0d0c14; overflow: hidden; }
 .bar i { position: absolute; inset: 0; transform-origin: left; background: var(--health); }
@@ -37,15 +45,22 @@ button[aria-pressed=true], button[aria-selected=true] { background: var(--ink); 
 #echoes span { padding: .1rem .6rem; border: 2px dashed var(--dim); border-radius: 1rem; font-size: .8rem; background: #0d0c1499; }
 #echoes .full { border-style: solid; background: #1d5f86; border-color: var(--accent); }
 #echoes.primed .full { background: var(--ink); color: var(--night); text-shadow: none; }
-#goal { position: absolute; left: 50%; top: max(.8rem, env(safe-area-inset-top)); transform: translateX(-50%); margin: 0; max-width: 34vw; text-align: center; font-size: .95rem; padding: .3rem .9rem; border-radius: 1rem; background: #0d0c1499; }
+#goal { position: absolute; left: 50%; top: max(.8rem, env(safe-area-inset-top)); transform: translateX(-50%); margin: 0; max-width: 34vw; text-align: center; font-size: .95rem; padding: .3rem .9rem; border-radius: 1rem; background: #0d0c1499; opacity: 0; transition: opacity .6s; }
+#goal.shown, .map #goal { opacity: 1; }
 #boss { position: absolute; left: 50%; bottom: 1.4rem; transform: translateX(-50%); width: min(30rem, 70vw); text-align: center; }
 #boss .bar { height: .9rem; }
 #hud:has(#touch:not([hidden])) #boss { bottom: 5.5rem; }
+.bars #feed { top: 9.5rem; }
 .corner { position: absolute; right: max(.8rem, env(safe-area-inset-right)); display: flex; gap: .5rem; }
+.corner button { position: relative; width: 2.75rem; padding: .5rem; border-radius: 50%; opacity: .6; }
+.corner button:is(:hover, :focus-visible, [aria-pressed=true], .news), .contrast .corner button { opacity: 1; }
+.corner svg { display: block; width: 100%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.corner .news::after { content: ""; position: absolute; right: -.1rem; top: -.1rem; width: .8rem; height: .8rem; border-radius: 50%; background: var(--stamina); border: 2px solid var(--night); }
 #near { position: absolute; left: 50%; bottom: 24%; transform: translateX(-50%); background: var(--ink); color: var(--night); text-shadow: none; }
 #talk { position: absolute; left: 50%; bottom: calc(24% + 3.4rem); transform: translateX(-50%); margin: 0; width: max-content; max-width: min(30rem, 86vw); padding: .7rem 1.1rem; border-radius: 1rem; background: #0d0c14e0; text-align: center; font-size: 1.05rem; line-height: 1.4; }
 .spirit .stamina, .spirit #echoes, .spirit .pads { visibility: hidden; }
-#feed { position: absolute; left: max(.8rem, env(safe-area-inset-left)); top: 9.5rem; display: grid; gap: .2rem; font-size: .9rem; }
+.map #near, .map #talk, .map #touch, .map #numbers { display: none; }
+#feed { position: absolute; left: max(.8rem, env(safe-area-inset-left)); top: 1rem; display: grid; gap: .2rem; font-size: .9rem; }
 #numbers span { position: fixed; font-weight: 800; font-size: 1.1rem; translate: -50% -50%; animation: rise .7s ease-out forwards; }
 #numbers .heavy { font-size: 1.6rem; } #numbers .hurt { color: #ffb3a6; } #numbers .word { color: var(--accent); font-size: 1.3rem; }
 @keyframes rise { to { transform: translateY(-2.6rem); opacity: 0; } }
@@ -78,4 +93,4 @@ h2 { font-size: 1.1rem; margin: 1rem 0 .4rem; } #page p { margin: .3rem 0; color
 .known { border-color: var(--accent); }
 .setting { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding: .5rem 0; border-bottom: 1px solid var(--panel); }
 .setting .row { gap: .4rem; flex-wrap: wrap; } input[type=range] { width: 12rem; min-height: 2.75rem; accent-color: var(--accent); }
-@media (max-width: 40rem) { .vitals { width: 36vw; } .corner { gap: .3rem; } .corner button { padding: .4rem .7rem; } #goal { top: 9.4rem; left: auto; right: .8rem; transform: none; text-align: right; max-width: 46vw; } #hud:has(#touch:not([hidden])) #boss { bottom: 12rem; } #near { bottom: 34%; } #talk { bottom: calc(34% + 3.4rem); } }
+@media (max-width: 40rem) { .vitals { width: 36vw; } #goal { top: 4.4rem; max-width: 80vw; width: max-content; } #hud:has(#touch:not([hidden])) #boss { bottom: 12rem; } #near { bottom: 34%; } #talk { bottom: calc(34% + 3.4rem); } }

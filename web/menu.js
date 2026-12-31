@@ -82,6 +82,7 @@ function gear() {
   if (!v) return [el("p", {}, "Start the game first.")];
   const worn = [v.weapon, v.armor, v.charm].filter(Boolean);
   return [
+    el("p", {}, `Level ${v.level}, ${Math.floor(v.xp * 100)}% of the way to the next. Meals: ${v.meals}. Next: ${v.goal}.`),
     el("h2", {}, "Wearing"),
     el("div", { className: "items" }, ...worn.map((i) => card(i, v))),
     el("h2", {}, `Bag (${v.bag.length} of 24)`),
@@ -143,7 +144,7 @@ function options() {
     draw();
   });
   return [
-    choice("View", "flat", [["2.5D", false], ["2D", true]]),
+    choice("Bars and numbers", "bars", yesNo),
     choice("Game speed", "speed", [["Full", 1], ["85%", 0.85], ["70%", 0.7], ["50%", 0.5]]),
     choice("Text size", "size", [["Normal", 1], ["Large", 1.25], ["Largest", 1.5]]),
     choice("High contrast", "contrast", yesNo),
@@ -166,7 +167,7 @@ function options() {
 const NAMES = {
   up: "Up", down: "Down", left: "Left", right: "Right", attack: "Attack, hold for a heavy one",
   guard: "Guard, just in time to parry", dodge: "Dodge", sprint: "Sprint", interact: "Use",
-  eat: "Eat", view: "Switch 2D and 2.5D", menu: "Menu",
+  eat: "Eat", map: "Map", menu: "Menu",
 };
 
 function controls() {
@@ -192,7 +193,7 @@ function controls() {
   };
   return [
     el("p", {}, "Mouse: left attacks, right guards. Arrow keys also move. Without a mouse, attacks turn to the nearest enemy."),
-    el("p", {}, "Gamepad: X attack, left shoulder guard, B dodge, right shoulder sprint, A use, Y eat."),
+    el("p", {}, "Gamepad: X attack, left shoulder guard, B dodge, right shoulder sprint, A use, Y eat, back button map."),
     el("p", {}, "Touch: drag the stick past its edge to sprint."),
     ...Object.keys(NAMES).map(row),
     button("Reset keys", () => { change({ keys: { ...KEYS } }); draw(); }),

@@ -1,7 +1,7 @@
 {
   "name": "The Untitled RPG",
   "short_name": "Untitled RPG",
-  "description": "A small action RPG that folds between 2D and 2.5D while you play.",
+  "description": "A small action RPG in 2.5D, drawn in brush strokes.",
   "id": "./",
   "start_url": "./",
   "scope": "./",

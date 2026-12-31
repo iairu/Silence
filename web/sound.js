@@ -35,6 +35,7 @@ const sounds = {
   eat: () => tone("sine", 400, 520, 0.15, 0.2),
   level: () => [523, 659, 784, 1046].forEach((f, i) => tone("triangle", f, f, 0.3, 0.25, i * 0.09)),
   rest: () => [392, 523, 659].forEach((f, i) => tone("sine", f, f, 0.5, 0.2, i * 0.12)),
+  beat: () => { tone("sine", 70, 42, 0.14, 0.5); tone("sine", 62, 38, 0.16, 0.35, 0.2); },
   lifted: () => [330, 440, 660].forEach((f, i) => tone("sine", f, f, 0.6, 0.18, i * 0.15)),
   fell: () => tone("sine", 300, 50, 0.8, 0.4),
 };

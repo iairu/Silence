@@ -1,6 +1,6 @@
 // Starts the game and keeps the page around it up to date.
 import init, * as game from "./game.js";
-import { settings, change, onChange } from "./settings.js";
+import { settings, onChange } from "./settings.js";
 import * as input from "./input.js";
 import * as menu from "./menu.js";
 import { play, wake } from "./sound.js";
@@ -10,6 +10,7 @@ const $ = (s) => document.querySelector(s);
 const root = document.documentElement;
 let playing = false;
 let view = null;
+let mapOpen = false;
 
 const setText = (e, text) => { if (e.textContent !== text) e.textContent = text; };
 
@@ -25,16 +26,18 @@ function fit() {
 function apply() {
   fit();
   const s = settings;
-  game.set_look(s.flat, s.base, s.step, s.strokes, s.rich, s.blur, s.contrast, s.calm);
+  game.set_look(mapOpen, s.base, s.step, s.strokes, s.rich, s.blur, s.contrast, s.calm, s.bars);
   root.classList.toggle("contrast", settings.contrast);
   root.classList.toggle("calm", settings.calm);
   root.classList.toggle("mirror", settings.mirror);
   root.style.setProperty("--size", settings.size);
-  setText($("#viewButton"), settings.flat ? "View: 2D" : "View: 2.5D");
+  root.classList.toggle("bars", settings.bars);
+  root.classList.toggle("map", mapOpen);
+  $("#mapButton").setAttribute("aria-pressed", mapOpen);
   pace();
 }
 
-const pace = () => game.set_pace(settings.speed, !playing || menu.isOpen() || document.hidden);
+const pace = () => game.set_pace(settings.speed, !playing || mapOpen || menu.isOpen() || document.hidden);
 
 /// The save on this device, or null. Some private windows refuse to answer.
 function stored() {
@@ -78,8 +81,36 @@ function happened(n) {
   }
 }
 
+/// The next goal shows for a moment, then leaves the picture alone.
+let goalTimer;
+function showGoal() {
+  $("#goal").classList.add("shown");
+  clearTimeout(goalTimer);
+  goalTimer = setTimeout(() => $("#goal").classList.remove("shown"), 7000);
+}
+
+/// Health is never shown, only felt: the edges redden once it runs low.
+let low = 0;
+function feel(v) {
+  const was = low;
+  low = v.spirit ? 0 : Math.min(1, Math.max(0, 1 - v.health / v.maxHealth / 0.4));
+  $("#low").style.setProperty("--low", low.toFixed(2));
+  if (!was !== !low) setText($("#lowText"), low ? "Your health is low" : "");
+}
+(function beat() {
+  if (low && playing && !mapOpen && !menu.isOpen() && !document.hidden) play("beat");
+  setTimeout(beat, 1200 - 600 * low);
+})();
+
+let meals = null;
 function hud() {
   const v = view;
+  feel(v);
+  if (meals !== null && v.meals < meals) say(v.meals ? `Meals left: ${v.meals}` : "That was your last meal");
+  meals = v.meals;
+  $("#menuButton").classList.toggle("news", v.points > 0);
+  $("#menuButton").setAttribute("aria-label", v.points ? "Menu, skill points to spend" : "Menu");
+  if ($("#goal").textContent !== v.goal) showGoal();
   $(".health i").style.transform = `scaleX(${Math.max(0, v.health / v.maxHealth)})`;
   setText($("#healthText"), `${Math.max(0, v.health)} / ${v.maxHealth}`);
   $(".stamina i").style.transform = `scaleX(${Math.max(0, v.stamina / 100)})`;
@@ -114,7 +145,10 @@ function hud() {
 let shown = "";
 function frame() {
   requestAnimationFrame(frame);
-  if (playing && !menu.isOpen()) game.set_input(...input.read());
+  if (playing && !menu.isOpen()) {
+    const now = input.read();
+    if (!mapOpen) game.set_input(...now);
+  }
   for (const n of JSON.parse(game.take_notes())) happened(n);
   const save = game.take_save();
   if (save) store(save);
@@ -141,6 +175,7 @@ function begin() {
   $("#title").hidden = true;
   $("#hud").hidden = false;
   $("#game").focus();
+  showGoal();
   navigator.storage?.persist?.();
   pace();
 }
@@ -153,12 +188,21 @@ menu.setup({
   wipe: () => { localStorage.removeItem(SAVE); location.reload(); },
 });
 
-const openMenu = (tab) => { input.letGo(); menu.open(tab); pace(); };
+function setMap(open) {
+  if (!playing || open === mapOpen) return;
+  mapOpen = open;
+  if (open) input.letGo();
+  apply();
+  showGoal();
+}
+const openMenu = (tab) => { setMap(false); input.letGo(); menu.open(tab); pace(); };
 input.on("menu", () => (menu.isOpen() ? menu.close() : playing && openMenu()));
-input.on("view", () => change({ flat: !settings.flat }));
+input.on("map", () => { if (!menu.isOpen()) setMap(!mapOpen); });
+addEventListener("keydown", (e) => { if (e.code === "Escape") setMap(false); });
+$("#game").addEventListener("pointerdown", () => setMap(false));
 input.listen($("#game"), () => playing && !menu.isOpen());
 $("#menuButton").addEventListener("click", () => openMenu());
-$("#viewButton").addEventListener("click", () => change({ flat: !settings.flat }));
+$("#mapButton").addEventListener("click", () => setMap(!mapOpen));
 $("#near").addEventListener("click", () => input.tap("interact"));
 $("#play").addEventListener("click", begin);
 $("#titleSettings").addEventListener("click", () => openMenu("Settings"));

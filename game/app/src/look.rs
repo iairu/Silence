@@ -53,7 +53,7 @@ impl MaterialExtension for Blob {
 /// What the player can change about the picture while playing.
 #[derive(Resource, Clone, Copy, PartialEq, Debug)]
 pub struct Look {
-    /// Where the view is heading: 1 is 2D, 0 is 2.5D.
+    /// Where the view is heading: 0 is the game in 2.5D, 1 the map in 2D.
     pub flat_goal: f32,
     /// Where it is now.
     pub flat: f32,
@@ -69,6 +69,8 @@ pub struct Look {
     pub blur: f32,
     pub contrast: bool,
     pub calm: bool,
+    /// Shows enemy health as bars. Off unless the player asks for it.
+    pub bars: bool,
     /// How far the colour has left the world: 1 while the player is a spirit.
     pub pale: f32,
 }
@@ -85,6 +87,7 @@ impl Default for Look {
             blur: 1.0,
             contrast: false,
             calm: false,
+            bars: false,
             pale: 0.0,
         }
     }

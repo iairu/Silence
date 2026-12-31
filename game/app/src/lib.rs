@@ -201,7 +201,7 @@ fn picture(w: &Rules) -> Value {
     })
 }
 
-/// How far the world has folded flat, from 0 (2.5D) to 1 (2D).
+/// How far the world has folded flat, from 0 (the game) to 1 (the map).
 pub fn flatness(look: &Look) -> f32 {
     smooth(look.flat)
 }

@@ -41,6 +41,7 @@ const start = async () => {
   await page.waitForFunction(() => document.querySelector("#healthText").textContent.includes("/"));
 };
 const health = () => page.locator("#healthText").textContent();
+const redness = () => page.evaluate(() => Number(document.querySelector("#low").style.getPropertyValue("--low")));
 const picture = (name) => page.screenshot({ path: join(pictures, name + ".png") });
 
 try {
@@ -48,11 +49,17 @@ try {
   await start();
   await picture("view-2.5d");
 
-  // The view folds flat and stays so after a reload.
-  await page.keyboard.press("v");
+  // No bars or numbers unless asked for, and no red edges while healthy.
+  assert.equal(await page.locator(".vitals").isVisible(), false);
+  assert.equal(await redness(), 0);
+
+  // The map opens in 2D, holds the game still, and closes again.
+  await page.keyboard.press("m");
+  await page.locator("#mapButton[aria-pressed=true]").waitFor();
   await page.waitForTimeout(3000);
-  assert.equal(await page.locator("#viewButton").textContent(), "View: 2D");
-  await picture("view-2d");
+  await picture("map");
+  await page.keyboard.press("m");
+  await page.locator("#mapButton[aria-pressed=false]").waitFor();
 
   // Resting saves the game.
   await page.keyboard.press("e");
@@ -93,7 +100,6 @@ try {
   await page.locator("#play").waitFor({ timeout: 90_000 });
   assert.equal(await page.locator("#play").textContent(), "Continue");
   await start();
-  assert.equal(await page.locator("#viewButton").textContent(), "View: 2D");
 
   // The healer talks, then lifts the player where they stand.
   assert.match(await health(), /^0 /);
@@ -104,6 +110,13 @@ try {
   await page.locator("#near", { hasText: "Stand up" }).click();
   await page.locator("#talk").waitFor({ state: "hidden" });
   assert.match(await health(), /^[1-9]/);
+
+  // Half healthy shows nothing. One blow from the mauler nearby turns the edges red.
+  assert.equal(await redness(), 0);
+  await page.keyboard.down("d");
+  await page.waitForFunction(() => Number(document.querySelector("#low").style.getPropertyValue("--low")) > 0, null, { timeout: 90_000 });
+  await page.keyboard.up("d");
+  await picture("low-health");
   assert.deepEqual(errors, []);
   console.log("The browser game works, online and offline.");
 } catch (e) {

@@ -25,10 +25,12 @@ impl Plugin for ActorsPlugin {
             Update,
             (
                 draw_player,
+                draw_echoes,
                 draw_foes,
                 draw_shots,
                 draw_loot,
                 draw_healers,
+                veil,
                 start_effects,
                 run_effects,
             ),
@@ -87,10 +89,19 @@ struct Cast {
     foes: HashMap<u32, Rig>,
     shots: HashMap<u32, Entity>,
     loot: HashMap<u32, Entity>,
+    echoes: Vec<(Shape, Entity)>,
     chests: Vec<(Entity, Entity)>,
     /// The body that turns, and the light only spirits see.
     healers: Vec<(Entity, Entity)>,
 }
+
+/// Things a map would not know about: enemies, loot and chests.
+#[derive(Component)]
+struct Secret;
+
+/// Enemy health bars, shown only on request.
+#[derive(Component)]
+struct Gauge;
 
 #[derive(Component)]
 struct Effect {
@@ -145,7 +156,7 @@ fn prepare(
     for (at, _) in game.rules.chests() {
         let mut lid = Entity::PLACEHOLDER;
         let root = commands
-            .spawn(Stands(at))
+            .spawn((Stands(at), Secret))
             .with_children(|p| {
                 p.spawn(kit.part("slab", "wood", [0.0, 0.3, 0.0], [1.0, 0.6, 0.7]));
                 p.spawn(kit.part("slab", "steel", [0.0, 0.45, 0.36], [0.2, 0.25, 0.08]));
@@ -352,6 +363,13 @@ fn draw_player(
         Act::Hurt { .. } => lean = Quat::from_rotation_x(-0.35),
         Act::Free => {}
     }
+    // No bar shows stamina: a tired body bends and pants instead.
+    if b.stamina < 30.0 && matches!(b.act, Act::Free) && !b.spirit {
+        lean *= Quat::from_rotation_x(0.3);
+        if !look.calm {
+            squash.y *= 1.0 + 0.06 * (t * 13.0).sin();
+        }
+    }
     if b.spirit {
         // Spirits do not walk; they drift.
         lean = Quat::from_rotation_x(b.moving * 0.03);
@@ -360,6 +378,8 @@ fn draw_player(
     if let Ok(mut m) = transforms.get_mut(rig.body) {
         let goal = yaw(b.facing);
         let centre = Vec3::Y * 0.75;
+        // Large enough to find on the map.
+        let squash = squash * (1.0 + 2.0 * crate::flatness(&look));
         // Roll around the middle of the body, not around the feet.
         let spin = goal * lean;
         *m = Transform {
@@ -371,6 +391,66 @@ fn draw_player(
     if let Ok(mut m) = transforms.get_mut(rig.arm) {
         let goal = Quat::from_rotation_y(turn) * Quat::from_rotation_x(-raise);
         m.rotation = m.rotation.slerp(goal, 1.0 - (-40.0 * time.delta_secs()).exp());
+    }
+}
+
+/// Stored echoes circle the player, each in the shape of its attack. They
+/// grow while a parry has the next blow ready.
+fn draw_echoes(
+    mut commands: Commands,
+    kit: Res<Kit>,
+    game: Res<Game>,
+    look: Res<Look>,
+    time: Res<Time>,
+    mut cast: ResMut<Cast>,
+    mut transforms: Query<&mut Transform>,
+) {
+    let b = &game.rules.body;
+    if !cast.echoes.iter().map(|e| e.0).eq(b.echoes.iter().map(|e| e.shape)) {
+        for (_, e) in cast.echoes.drain(..) {
+            commands.entity(e).despawn();
+        }
+        for e in &b.echoes {
+            let part = match e.shape {
+                Shape::Rush => kit.part("cone", "wave", [0.0; 3], [0.0; 3]),
+                Shape::Bolt => kit.part("ball", "seeker", [0.0; 3], [0.0; 3]),
+                Shape::Slam => kit.part("slab", "bone", [0.0; 3], [0.0; 3]),
+            };
+            cast.echoes.push((e.shape, commands.spawn((part, NotShadowCaster, Secret)).id()));
+        }
+        return;
+    }
+    let turn = if look.calm { 0.0 } else { time.elapsed_secs() * 1.6 };
+    let count = b.echoes.len().max(1) as f32;
+    for (i, (stored, &(shape, e))) in b.echoes.iter().zip(&cast.echoes).enumerate() {
+        let Ok(mut m) = transforms.get_mut(e) else { continue };
+        let a = turn + TAU * i as f32 / count;
+        // An echo shrinks away in its last seconds.
+        let size = (stored.left / 3.0).clamp(0.25, 1.0) * if b.primed > 0.0 { 1.5 } else { 1.0 };
+        let form = match shape {
+            Shape::Rush => Vec3::new(0.3, 0.6, 0.3),
+            Shape::Bolt => Vec3::splat(0.2),
+            Shape::Slam => Vec3::new(0.5, 0.12, 0.5),
+        };
+        let tilt = if shape == Shape::Rush { FRAC_PI_2 } else { 0.0 };
+        m.translation = ground(b.at) + Vec3::new(a.cos() * 0.95, 1.15, a.sin() * 0.95);
+        m.rotation = Quat::from_rotation_y(-a) * Quat::from_rotation_x(tilt);
+        m.scale = form * size;
+    }
+}
+
+/// Hides what a map does not show, and bars nobody asked for.
+fn veil(
+    look: Res<Look>,
+    mut secrets: Query<&mut Visibility, (With<Secret>, Without<Gauge>)>,
+    mut gauges: Query<&mut Visibility, With<Gauge>>,
+) {
+    let when = |yes| if yes { Visibility::Inherited } else { Visibility::Hidden };
+    for mut v in &mut secrets {
+        v.set_if_neq(when(look.flat < 0.3));
+    }
+    for mut v in &mut gauges {
+        v.set_if_neq(when(look.bars));
     }
 }
 
@@ -428,7 +508,9 @@ fn draw_healers(
     }
     let ease = 1.0 - (-6.0 * time.delta_secs()).exp();
     for (&at, &(body, light)) in HEALERS.iter().zip(&cast.healers) {
-        if let Ok((mut m, _)) = parts.get_mut(body) {
+        if let Ok((mut m, mut v)) = parts.get_mut(body) {
+            let known = look.flat < 0.3 || b.spirit;
+            v.set_if_neq(if known { Visibility::Inherited } else { Visibility::Hidden });
             let near = at.dist(b.at) < 6.0;
             let face = if near { yaw((b.at - at).norm()) } else { Quat::IDENTITY };
             m.rotation = m.rotation.slerp(face, ease);
@@ -453,7 +535,7 @@ fn spawn_foe(commands: &mut Commands, kit: &Kit, f: &Enemy) -> Rig {
         Foe::Warden => 4.2,
     };
     let root = commands
-        .spawn(Stands(f.at))
+        .spawn((Stands(f.at), Secret))
         .with_children(|p| {
             body = p
                 .spawn((Transform::default(), Visibility::default()))
@@ -469,11 +551,13 @@ fn spawn_foe(commands: &mut Commands, kit: &Kit, f: &Enemy) -> Rig {
             // The Warden's health is shown by the page.
             if f.foe != Foe::Warden {
                 p.spawn((
+                    Gauge,
                     kit.flat(&kit.strip, &kit.bar_back),
                     Transform::from_xyz(0.0, tall, 0.0).with_scale(Vec3::new(1.08, 0.16, 1.0)),
                 ));
                 bar = p
                     .spawn((
+                        Gauge,
                         kit.flat(&kit.strip, &kit.bar_fill),
                         Transform::from_xyz(0.0, tall, 0.02),
                     ))
@@ -613,6 +697,7 @@ fn draw_foes(
     kit: Res<Kit>,
     game: Res<Game>,
     time: Res<Time>,
+    look: Res<Look>,
     mut cast: ResMut<Cast>,
     mut stands: Query<&mut Stands>,
     mut transforms: Query<(&mut Transform, &mut Visibility)>,
@@ -672,6 +757,11 @@ fn draw_foes(
                 squash.y = 0.9;
             }
         }
+        // No bar shows their health either: the badly hurt sag.
+        if f.health < f.max_health * 0.35 {
+            lean += 0.22;
+            squash.y *= 0.9;
+        }
         if let Ok((mut m, _)) = transforms.get_mut(rig.body) {
             m.rotation = m.rotation.slerp(yaw(f.facing) * Quat::from_rotation_x(lean), ease);
             m.scale = m.scale.lerp(squash, ease);
@@ -685,13 +775,18 @@ fn draw_foes(
             m.scale = Vec3::new(k.max(0.001), 0.09, 1.0);
             m.translation.x = (k - 1.0) * 0.5;
         }
-        draw_warning(f, rig, &mut transforms);
+        draw_warning(f, rig, look.flat < 0.3, &mut transforms);
     }
 }
 
 /// Shows where an attack will land. The outline says where, the filling says
 /// when: the blow falls as the filling reaches the outline.
-fn draw_warning(f: &Enemy, rig: &Rig, transforms: &mut Query<(&mut Transform, &mut Visibility)>) {
+fn draw_warning(
+    f: &Enemy,
+    rig: &Rig,
+    shown: bool,
+    transforms: &mut Query<(&mut Transform, &mut Visibility)>,
+) {
     let Some(w) = &rig.warn else { return };
     let mut put = |e: Entity, t: Option<Transform>| {
         if let Ok((mut m, mut v)) = transforms.get_mut(e) {
@@ -702,7 +797,9 @@ fn draw_warning(f: &Enemy, rig: &Rig, transforms: &mut Query<(&mut Transform, &m
         }
     };
     let (mut edge, mut fill, mut lane) = (None, None, None);
-    if let Mood::Windup { shape, t } = f.mood {
+    if let Mood::Windup { shape, t } = f.mood
+        && shown
+    {
         let k = (t / f.windup(shape)).clamp(0.02, 1.0);
         let turn = f.facing.angle();
         match shape {
@@ -752,7 +849,7 @@ fn draw_shots(
             (true, Some(_)) => ("ball", "seeker", Vec3::new(r * 0.7, r * 0.7, r * 1.3)),
             (true, None) => ("slab", "bone", Vec3::new(0.09, 0.09, 0.9)),
         };
-        // High enough to stay above folded figures in 2D.
+        // High enough to stay above figures behind them.
         let at = Transform::from_translation(ground(s.at) + Vec3::Y * 0.8)
             .with_rotation(yaw(s.vel))
             .with_scale(scale);
@@ -765,7 +862,7 @@ fn draw_shots(
             None => {
                 let mut part = kit.part(mesh, paint, [0.0; 3], [1.0; 3]);
                 part.2 = at;
-                cast.shots.insert(s.id, commands.spawn((part, NotShadowCaster)).id());
+                cast.shots.insert(s.id, commands.spawn((part, NotShadowCaster, Secret)).id());
             }
         }
     }
@@ -802,7 +899,7 @@ fn draw_loot(
         };
         let tint = kit.rarity[rarity as usize].clone();
         let e = commands
-            .spawn(Stands(d.at))
+            .spawn((Stands(d.at), Secret))
             .with_children(|p| {
                 p.spawn((
                     Mesh3d(kit.ball.clone()),

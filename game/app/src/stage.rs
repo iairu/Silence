@@ -1,9 +1,9 @@
 //! Everything that stays put: ground, pond, light and camera. Also the trick
-//! that turns 2.5D into 2D.
+//! that folds the 2.5D world into its own 2D map.
 //!
-//! In 2D the camera looks straight down through a very long lens, and every
+//! For the map the camera rises, looks straight down through a very long lens, and every
 //! figure tips onto its back so that its front faces up, like a page of a
-//! pop-up book being closed. One set of models serves both views.
+//! pop-up book being closed. One set of models serves both.
 
 use crate::Game;
 use crate::brushwork;
@@ -26,12 +26,12 @@ pub fn ground(p: V2) -> Vec3 {
     Vec3::new(p.x, 0.0, p.y)
 }
 
-/// Something that stands on the ground and folds flat in 2D.
+/// Something that stands on the ground and folds flat on the map.
 #[derive(Component)]
 #[require(Transform, Visibility)]
 pub struct Stands(pub V2);
 
-/// Sun shafts, hidden in 2D.
+/// Sun shafts, hidden on the map.
 #[derive(Component)]
 struct Shaft(f32);
 
@@ -304,7 +304,7 @@ fn tree(
     }
 }
 
-/// Tips everything that stands onto its back as the view becomes 2D. Things
+/// Tips everything that stands onto its back as the map opens. Things
 /// further south end up higher, so they are drawn in front, as in any 2D game.
 fn fold(look: Res<Look>, mut standing: Query<(&Stands, &mut Transform)>) {
     let flat = crate::flatness(&look);
@@ -351,14 +351,16 @@ fn aim_camera(
     // From a normal lens to one so long that nothing shrinks with distance,
     // stepping back just enough to keep the player the same size.
     let aspect = camera.logical_viewport_size().map_or(1.6, |s| s.x / s.y.max(1.0));
-    let tall = (12.5f32).max(10.5 / aspect);
+    let close = (12.5f32).max(10.5 / aspect);
+    let whole = (HALF_H * 2.0 + 4.0).max((HALF_W * 2.0 + 4.0) / aspect);
+    let tall = close + (whole - close) * flat;
     let fov = f32::to_radians(38.0) * (1.0 - flat) + f32::to_radians(2.5) * flat;
     let away = tall * 0.5 / (fov * 0.5).tan();
     let pitch = f32::to_radians(48.0) * (1.0 - flat) + FRAC_PI_2 * flat;
     let back = Vec3::new(0.0, pitch.sin(), pitch.cos());
     let up = Vec3::new(0.0, pitch.cos(), -pitch.sin());
     // Lift the aim a little: figures rise up the screen from their feet.
-    let centre = *spot + jolt + Vec3::new(0.0, 0.6 * (1.0 - flat), -0.6 * flat);
+    let centre = (*spot + jolt + Vec3::Y * 0.6) * (1.0 - flat);
     *transform = Transform::from_translation(centre + back * away).looking_at(centre, up);
     if let Projection::Perspective(p) = &mut *projection {
         p.fov = fov;

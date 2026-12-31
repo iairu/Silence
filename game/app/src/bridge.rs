@@ -72,7 +72,7 @@ pub fn command(json: &str) -> Result<(), JsError> {
 
 #[wasm_bindgen]
 pub fn set_look(
-    flat: bool,
+    map: bool,
     blend: u32,
     step: u32,
     strokes: f32,
@@ -80,11 +80,12 @@ pub fn set_look(
     blur: f32,
     contrast: bool,
     calm: bool,
+    bars: bool,
 ) {
     let near = |v: f32, low: f32, high: f32| if v.is_finite() { v.clamp(low, high) } else { 1.0 };
     with(|b| {
         b.look = Some(Look {
-            flat_goal: flat as u32 as f32,
+            flat_goal: map as u32 as f32,
             flat: 0.0,
             blend: blend.min(2),
             step: step.min(2),
@@ -93,6 +94,7 @@ pub fn set_look(
             blur: near(blur, 0.3, 3.0),
             contrast,
             calm,
+            bars,
             pale: 0.0,
         })
     });
