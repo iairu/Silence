@@ -1,0 +1,20 @@
+[workspace]
+resolver = "3"
+members = ["game/core", "game/app"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+
+# Optimise dependencies in dev so the game stays playable while debugging.
+[profile.dev.package."*"]
+opt-level = 2
+
+# What ships to the browser: small first, then fast.
+[profile.web]
+inherits = "release"
+opt-level = "s"
+lto = "thin"
+codegen-units = 4
+strip = "debuginfo"
+panic = "abort"

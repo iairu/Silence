@@ -1,0 +1,200 @@
+use rpg_core::combat::{Shape, moves};
+use rpg_core::enemy::{Foe, Mood};
+use rpg_core::items::*;
+use rpg_core::math::{Rng, v2};
+use rpg_core::player::Act;
+use rpg_core::{Command, Event, Input, World};
+
+/// A world with one enemy right next to the player, in open ground.
+fn duel(foe: Foe) -> World {
+    let mut w = World::new(7);
+    w.foes.retain(|f| f.foe == foe);
+    w.foes.truncate(1);
+    w.body.at = v2(-9.0, 0.0);
+    // Shooters need some distance for their bolts to be seen coming.
+    let gap = if foe == Foe::Spitter { 5.0 } else { 1.5 };
+    w.foes[0].at = v2(-9.0 + gap, 0.0);
+    w.foes[0].home = w.foes[0].at;
+    w
+}
+
+/// Steps until the enemy's attack is about to land, then raises the guard.
+fn parry(w: &mut World) -> Vec<Event> {
+    for _ in 0..600 {
+        let close = match w.foes[0].mood {
+            Mood::Windup { shape: Shape::Rush, .. } => false,
+            Mood::Windup { shape, t } => w.foes[0].windup(shape) - t < 0.1,
+            Mood::Rushing { .. } => true,
+            _ => false,
+        };
+        let bolt = w.shots.iter().any(|s| s.at.dist(w.body.at) < 1.4);
+        let wait = matches!(w.foes[0].mood, Mood::Windup { shape: Shape::Bolt, .. });
+        w.step(Input { guard: (close && !wait) || bolt, ..Default::default() });
+        if w.events.iter().any(|e| matches!(e, Event::Parried { .. })) {
+            return std::mem::take(&mut w.events);
+        }
+    }
+    panic!("no parry in ten seconds");
+}
+
+#[test]
+fn a_parry_stores_the_shape_it_stopped_and_costs_no_health() {
+    for (foe, shape) in
+        [(Foe::Boar, Shape::Rush), (Foe::Spitter, Shape::Bolt), (Foe::Mauler, Shape::Slam)]
+    {
+        let mut w = duel(foe);
+        let health = w.body.health;
+        parry(&mut w);
+        assert_eq!(w.body.echoes.iter().map(|e| e.shape).collect::<Vec<_>>(), [shape]);
+        assert_eq!(w.body.health, health);
+    }
+}
+
+#[test]
+fn the_attack_after_a_parry_is_a_heavy_that_lets_the_echo_out() {
+    let mut w = duel(Foe::Mauler);
+    parry(&mut w);
+    assert!(matches!(w.foes[0].mood, Mood::Staggered { .. }));
+    let before = w.foes[0].health;
+    w.step(Input::default());
+    w.step(Input { attack: true, ..Default::default() });
+    assert!(matches!(w.body.act, Act::Heavy { .. }));
+    for _ in 0..20 {
+        w.step(Input::default());
+    }
+    assert!(w.events.iter().any(|e| matches!(e, Event::Released { .. })));
+    assert!(w.body.echoes.is_empty());
+    let hits = w.events.iter().filter(|e| matches!(e, Event::Hit { .. })).count();
+    assert_eq!(hits, 2, "the blade and its shockwave each hit once");
+    assert!(w.foes.is_empty() || w.foes[0].health < before);
+}
+
+#[test]
+fn a_held_guard_blocks_but_does_not_parry() {
+    let mut w = duel(Foe::Mauler);
+    for _ in 0..240 {
+        w.step(Input { guard: true, ..Default::default() });
+    }
+    assert!(w.events.iter().any(|e| matches!(e, Event::Blocked { .. })));
+    assert!(!w.events.iter().any(|e| matches!(e, Event::Parried { .. })));
+}
+
+#[test]
+fn only_the_blade_can_block() {
+    assert!(moves(Kind::Blade).blocks);
+    assert!(!moves(Kind::Greatsword).blocks && !moves(Kind::Bow).blocks);
+}
+
+#[test]
+fn sprinting_is_free_outside_a_fight_and_costs_stamina_inside_one() {
+    let mut w = World::new(1);
+    w.foes.clear();
+    let run = Input { mv: v2(1.0, 0.0), sprint: true, ..Default::default() };
+    for _ in 0..30 {
+        w.step(run);
+    }
+    assert_eq!(w.body.stamina, 100.0);
+    w.body.fight = 4.0;
+    for _ in 0..30 {
+        w.step(run);
+    }
+    assert!(w.body.stamina < 95.0);
+}
+
+#[test]
+fn falling_brings_you_back_with_everything_you_own() {
+    let mut w = duel(Foe::Mauler);
+    w.body.health = 1.0;
+    w.hero.scrap[0] = 5;
+    for _ in 0..240 {
+        w.step(Input::default());
+    }
+    assert!(w.events.contains(&Event::Fell));
+    assert_eq!(w.hero.scrap[0], 5);
+    assert_eq!(w.body.health, w.hero.max_health());
+}
+
+#[test]
+fn skills_follow_their_branch_and_can_be_taken_back() {
+    let mut w = World::new(1);
+    w.hero.level = 3;
+    let learn = |w: &mut World, s: &str| w.command(Command::Learn { skill: s.into() });
+    learn(&mut w, "loud");
+    assert!(w.hero.known.is_empty(), "needs the two before it");
+    for s in ["open_ear", "third_echo", "loud"] {
+        learn(&mut w, s);
+    }
+    assert_eq!(w.hero.known, ["open_ear", "third_echo"], "only two points at level 3");
+    w.command(Command::ForgetAll);
+    assert_eq!(w.hero.points_left(), 2);
+}
+
+#[test]
+fn gear_can_be_worn_salvaged_and_forged() {
+    let mut w = World::new(3);
+    let sword = Item::make(900, Kind::Greatsword, Rarity::Rare, 1, &mut Rng::new(2));
+    w.hero.bag.push(sword);
+    w.command(Command::Equip { id: 900 });
+    assert_eq!(w.hero.weapon.kind, Kind::Greatsword);
+    assert_eq!(w.hero.bag.len(), 1, "the old blade went into the bag");
+    w.command(Command::Salvage { id: 0 });
+    assert_eq!(w.hero.scrap.iter().sum::<u32>(), 1);
+    w.command(Command::Forge { rarity: 0, kind: 3 });
+    assert!(w.hero.bag.is_empty(), "not enough scrap");
+    w.hero.scrap[0] = FORGE_COST;
+    w.command(Command::Forge { rarity: 0, kind: 3 });
+    assert_eq!(w.hero.bag[0].kind, Kind::Armor);
+}
+
+#[test]
+fn the_same_inputs_give_the_same_game() {
+    let play = || {
+        let mut w = World::new(42);
+        for i in 0..3000u32 {
+            w.step(Input {
+                mv: v2(if i % 200 < 150 { 1.0 } else { -0.3 }, (i as f32 * 0.01).sin()),
+                attack: i % 30 < 5,
+                guard: i % 90 > 80,
+                dodge: i % 170 == 0,
+                ..Default::default()
+            });
+        }
+        (w.body.at, w.body.health, w.hero.xp, w.foes.len())
+    };
+    assert_eq!(play(), play());
+}
+
+/// A simple player that parries, counters and dodges can finish the meadow,
+/// and one that only swings cannot beat the Warden.
+#[test]
+fn the_warden_can_be_beaten_by_parrying_but_not_by_mashing() {
+    let fight = |parries: bool| {
+        let mut w = World::new(5);
+        w.hero.level = 4;
+        w.body.health = w.hero.max_health();
+        w.foes.retain(|f| f.foe == Foe::Warden);
+        w.body.at = w.foes[0].at + v2(-4.0, 1.0);
+        for i in 0..60 * 180u32 {
+            let Some(f) = w.foes.first() else { return true };
+            let gap = f.at - w.body.at;
+            let danger = match f.mood {
+                Mood::Windup { shape: Shape::Slam, t } => f.windup(Shape::Slam) - t < 0.1,
+                Mood::Rushing { .. } => gap.len() < 3.2,
+                _ => w.shots.iter().any(|s| !s.friendly && s.at.dist(w.body.at) < 1.5),
+            };
+            let near = gap.len() < 3.2;
+            w.step(Input {
+                mv: if near { v2(0.0, 0.0) } else { gap.norm() },
+                guard: parries && danger,
+                attack: near && i % 24 < 4 && !(parries && danger),
+                ..Default::default()
+            });
+            if w.events.contains(&Event::Fell) {
+                return false;
+            }
+        }
+        false
+    };
+    assert!(fight(true));
+    assert!(!fight(false));
+}

@@ -1,0 +1,43 @@
+// Small sounds made on the spot, so there is nothing to download.
+import { settings } from "./settings.js";
+
+let ctx;
+export function wake() {
+  ctx ??= new AudioContext();
+  if (ctx.state === "suspended") ctx.resume();
+}
+
+function tone(type, from, to, time, loud, wait = 0) {
+  const t = ctx.currentTime + wait;
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(from, t);
+  o.frequency.exponentialRampToValueAtTime(to, t + time);
+  g.gain.setValueAtTime(loud * settings.volume, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + time);
+  o.connect(g).connect(ctx.destination);
+  o.start(t);
+  o.stop(t + time);
+}
+
+const sounds = {
+  swing: () => tone("sine", 420, 180, 0.09, 0.12),
+  heavy: () => tone("sine", 300, 80, 0.2, 0.3),
+  hit: () => tone("triangle", 220, 90, 0.1, 0.35),
+  hurt: () => tone("sawtooth", 160, 60, 0.22, 0.25),
+  block: () => tone("square", 180, 140, 0.08, 0.12),
+  parry: () => { tone("triangle", 1250, 1900, 0.25, 0.3); tone("sine", 620, 950, 0.35, 0.3); },
+  release: () => { tone("sine", 140, 720, 0.3, 0.4); tone("triangle", 280, 1100, 0.35, 0.2, 0.04); },
+  slam: () => tone("sine", 110, 35, 0.35, 0.5),
+  died: () => tone("triangle", 300, 70, 0.3, 0.25),
+  got: () => tone("sine", 700, 1050, 0.1, 0.2),
+  eat: () => tone("sine", 400, 520, 0.15, 0.2),
+  level: () => [523, 659, 784, 1046].forEach((f, i) => tone("triangle", f, f, 0.3, 0.25, i * 0.09)),
+  rest: () => [392, 523, 659].forEach((f, i) => tone("sine", f, f, 0.5, 0.2, i * 0.12)),
+  fell: () => tone("sine", 300, 50, 0.8, 0.4),
+};
+
+export function play(name) {
+  if (ctx?.state === "running" && settings.volume > 0) sounds[name]?.();
+}
