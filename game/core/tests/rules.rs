@@ -333,3 +333,36 @@ fn nothing_reaches_a_leaping_player() {
     }
     assert_eq!(w.body.health, health);
 }
+
+/// Health lost to one attack that is just about to land, standing `side` from
+/// the middle of it.
+fn blow(foe: Foe, shape: Shape, side: f32) -> f32 {
+    let mut w = duel(foe);
+    let from = w.foes[0].at;
+    let ahead = if shape == Shape::Slam { 0.0 } else { 2.5 };
+    w.body.at = from + v2(-ahead, side);
+    w.foes[0].facing = v2(-1.0, 0.0);
+    w.foes[0].mood = Mood::Windup { shape, t: w.foes[0].windup(shape) - 0.01 };
+    let health = w.body.health;
+    for _ in 0..45 {
+        w.step(Input::default());
+    }
+    health - w.body.health
+}
+
+#[test]
+fn an_attack_hurts_most_in_its_middle_and_not_at_all_at_its_edge() {
+    for (foe, shape, near) in [
+        (Foe::Boar, Shape::Rush, 0.0),
+        (Foe::Spitter, Shape::Bolt, 0.0),
+        (Foe::Mauler, Shape::Slam, 1.5),
+    ] {
+        let reach = foe.zone(shape).reach;
+        let lost: Vec<f32> = [near, (near + reach) / 2.0, reach * 0.93, reach + 0.02]
+            .map(|side| blow(foe, shape, side))
+            .into();
+        assert!(lost[0] > lost[1] && lost[1] > lost[2] && lost[2] > 0.0, "{foe:?} {lost:?}");
+        assert_eq!(lost[3], 0.0, "{foe:?}");
+        println!("{foe:?} {lost:?}");
+    }
+}

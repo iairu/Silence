@@ -5,11 +5,12 @@ use crate::brushwork;
 use crate::look::{BlobMaterial, Look, Paint};
 use crate::stage::{Stands, ground};
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
+use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 use rpg_core::Event;
 use rpg_core::abilities::{CAST_TIME, LEAP_TIME, MEND, SPIN, SPIN_REACH, SPIN_TIME, WARD};
-use rpg_core::combat::{Shape, moves};
+use rpg_core::combat::{Shape, Zone, moves, strength};
 use rpg_core::enemy::{Enemy, Foe, Mood};
 use rpg_core::healer::HEALERS;
 use rpg_core::items::{Kind, Rarity};
@@ -53,7 +54,11 @@ struct Kit {
     fan: Handle<Mesh>,
     strip: Handle<Mesh>,
     warn_soft: Handle<StandardMaterial>,
-    warn_hard: Handle<StandardMaterial>,
+    /// Takes its colours from the mesh.
+    fade: Handle<StandardMaterial>,
+    /// A round attack one metre wide, for blasts and bolts.
+    blast: Handle<Mesh>,
+    zones: HashMap<(Foe, Shape), [Handle<Mesh>; 2]>,
     glow: Handle<StandardMaterial>,
     bar_back: Handle<StandardMaterial>,
     bar_fill: Handle<StandardMaterial>,
@@ -74,14 +79,8 @@ struct Rig {
     /// Whatever swings: a weapon, a jaw, an arm.
     arm: Entity,
     bar: Option<Entity>,
-    warn: Option<Warn>,
-}
-
-#[derive(Clone)]
-struct Warn {
-    edge: Entity,
-    fill: Entity,
-    lane: Entity,
+    /// For each of its attacks: the ground it covers, the filling, the outline.
+    warn: Vec<(Shape, [Entity; 3])>,
 }
 
 #[derive(Resource, Default)]
@@ -111,6 +110,49 @@ struct Effect {
     life: f32,
     from: Vec3,
     to: Vec3,
+}
+
+/// The ground an attack covers, painted as a gradient: hot in the middle, clear
+/// at the edge, by the same curve that decides the damage. It runs along local
+/// up, once for each turn in `spread`. `from` is where the paint begins, as a
+/// share of the way from the middle to the edge.
+fn gradient(zone: Zone, spread: &[f32], from: f32, colour: fn(f32) -> Color) -> Mesh {
+    const RINGS: u32 = 14;
+    const ROUND: u32 = 48;
+    let (mut points, mut colours, mut faces) = (vec![], vec![], vec![]);
+    for turn in spread {
+        let first = points.len() as u32;
+        for ring in 0..=RINGS {
+            let off = from + (1.0 - from) * ring as f32 / RINGS as f32;
+            for step in 0..ROUND {
+                // Half a step on, so that the two round ends never share a point.
+                let side = Vec2::from_angle((step as f32 + 0.5) * TAU / ROUND as f32);
+                let end = Vec2::Y * if side.y > 0.0 { zone.long } else { 0.0 };
+                let at = Vec2::from_angle(-turn).rotate(end + side * off * zone.reach);
+                points.push(at.extend(0.0));
+                colours.push(colour(off).to_linear().to_f32_array());
+                if ring < RINGS {
+                    let next = (step + 1) % ROUND;
+                    let [a, b] = [first + ring * ROUND + step, first + ring * ROUND + next];
+                    faces.extend([a, a + ROUND, b, b, a + ROUND, b + ROUND]);
+                }
+            }
+        }
+    }
+    Mesh::new(PrimitiveTopology::TriangleList, default())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![Vec3::Z; points.len()])
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, points)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colours)
+        .with_inserted_indices(Indices::U32(faces))
+}
+
+/// Pale yellow in the middle, through orange, to a dark ember that is clear.
+fn heat(off: f32) -> Color {
+    let s = strength(off);
+    let (ember, orange, pale) =
+        (Vec3::new(0.6, 0.06, 0.12), Vec3::new(1.0, 0.42, 0.08), Vec3::new(1.0, 0.9, 0.5));
+    let c = if s < 0.6 { ember.lerp(orange, s / 0.6) } else { orange.lerp(pale, (s - 0.6) / 0.4) };
+    Color::srgba(c.x, c.y, c.z, s * 0.6)
 }
 
 fn prepare(
@@ -143,7 +185,18 @@ fn prepare(
         fan: meshes.add(CircularSector::new(1.0, 1.0)),
         strip: meshes.add(Rectangle::new(1.0, 1.0)),
         warn_soft: see_through(Color::srgba(1.0, 0.45, 0.1, 0.38)),
-        warn_hard: see_through(Color::srgba(0.35, 0.0, 0.05, 0.9)),
+        fade: see_through(Color::WHITE),
+        blast: meshes.add(gradient(Zone { long: 0.0, reach: 1.0 }, &[0.0], 0.0, heat)),
+        zones: [Foe::Boar, Foe::Spitter, Foe::Mauler, Foe::Warden]
+            .into_iter()
+            .flat_map(|foe| foe.stats().pattern.iter().map(move |&shape| (foe, shape)))
+            .map(|(foe, shape)| {
+                let spread = if shape == Shape::Bolt { foe.spread() } else { &[0.0] };
+                let paint = |from, colour| gradient(foe.zone(shape), spread, from, colour);
+                let line = paint(0.95, |_| Color::srgb(0.2, 0.0, 0.05));
+                ((foe, shape), [meshes.add(paint(0.0, heat)), meshes.add(line)])
+            })
+            .collect(),
         glow: see_through(Color::srgba(0.92, 0.98, 1.0, 0.6)),
         bar_back: see_through(Color::srgba(0.05, 0.05, 0.1, 0.75)),
         bar_fill: see_through(Color::srgb(1.0, 0.85, 0.35)),
@@ -261,7 +314,7 @@ fn spawn_player(commands: &mut Commands, kit: &Kit, weapon: Kind, spirit: bool, 
                 .id();
         })
         .id();
-    Rig { root, body, arm, bar: None, warn: None }
+    Rig { root, body, arm, bar: None, warn: vec![] }
 }
 
 fn weapon_parts(p: &mut ChildSpawnerCommands, kit: &Kit, weapon: Kind) {
@@ -593,13 +646,15 @@ fn spawn_foe(commands: &mut Commands, kit: &Kit, f: &Enemy) -> Rig {
     let mut hidden = |mesh, material| {
         commands.spawn((kit.flat(mesh, material), Transform::default(), Visibility::Hidden)).id()
     };
-    let warn = Warn {
-        edge: hidden(&kit.ring, &kit.warn_hard),
-        fill: hidden(&kit.disc, &kit.warn_soft),
-        lane: hidden(&kit.strip, &kit.warn_soft),
-    };
+    let warn = [Shape::Rush, Shape::Bolt, Shape::Slam]
+        .into_iter()
+        .filter_map(|shape| {
+            let [heat, line] = kit.zones.get(&(f.foe, shape))?;
+            Some((shape, [heat, heat, line].map(|mesh| hidden(mesh, &kit.fade))))
+        })
+        .collect();
     let bar = (size < 1.4).then_some(bar);
-    Rig { root, body, arm, bar, warn: Some(warn) }
+    Rig { root, body, arm, bar, warn }
 }
 
 fn eyes(p: &mut ChildSpawnerCommands, kit: &Kit, y: f32, z: f32, gap: f32, r: f32) {
@@ -733,10 +788,8 @@ fn draw_foes(
         let keep = alive.contains(id);
         if !keep {
             commands.entity(rig.root).despawn();
-            if let Some(w) = &rig.warn {
-                for e in [w.edge, w.fill, w.lane] {
-                    commands.entity(e).despawn();
-                }
+            for e in rig.warn.iter().flat_map(|w| w.1) {
+                commands.entity(e).despawn();
             }
         }
         keep
@@ -800,53 +853,37 @@ fn draw_foes(
             m.scale = Vec3::new(k.max(0.001), 0.09, 1.0);
             m.translation.x = (k - 1.0) * 0.5;
         }
-        draw_warning(f, rig, look.flat < 0.3, &mut transforms);
+        draw_warning(f, rig, &look, &mut transforms);
     }
 }
 
-/// Shows where an attack will land. The outline says where, the filling says
-/// when: the blow falls as the filling reaches the outline.
+/// Shows where an attack will land and how hard: the paler the ground, the
+/// more it hurts there. A second gradient grows out of the enemy and says when:
+/// the blow falls as it covers the first. High contrast adds an outline.
 fn draw_warning(
     f: &Enemy,
     rig: &Rig,
-    shown: bool,
+    look: &Look,
     transforms: &mut Query<(&mut Transform, &mut Visibility)>,
 ) {
-    let Some(w) = &rig.warn else { return };
-    let mut put = |e: Entity, t: Option<Transform>| {
-        if let Ok((mut m, mut v)) = transforms.get_mut(e) {
-            v.set_if_neq(if t.is_some() { Visibility::Inherited } else { Visibility::Hidden });
-            if let Some(t) = t {
-                *m = t;
+    for (shape, layers) in &rig.warn {
+        let k = match f.mood {
+            Mood::Windup { shape: now, t } if now == *shape && look.flat < 0.3 => {
+                Some((t / f.windup(now)).clamp(0.02, 1.0))
             }
-        }
-    };
-    let (mut edge, mut fill, mut lane) = (None, None, None);
-    if let Mood::Windup { shape, t } = f.mood
-        && shown
-    {
-        let k = (t / f.windup(shape)).clamp(0.02, 1.0);
-        let turn = f.facing.angle();
-        match shape {
-            Shape::Slam => {
-                let r = f.slam_radius();
-                edge = Some(on_ground(f.at, 0.08, 0.0, Vec2::splat(r)));
-                fill = Some(on_ground(f.at, 0.06, 0.0, Vec2::splat(r * k)));
-            }
-            Shape::Rush | Shape::Bolt => {
-                let (long, wide) = if shape == Shape::Rush {
-                    (6.0, f.foe.stats().size * 2.0)
-                } else {
-                    (7.5, 0.35)
-                };
-                let middle = f.at + f.facing * (long * k * 0.5);
-                lane = Some(on_ground(middle, 0.06, turn, Vec2::new(wide, long * k)));
+            _ => None,
+        };
+        for (n, &layer) in layers.iter().enumerate() {
+            let Ok((mut at, mut seen)) = transforms.get_mut(layer) else { continue };
+            let k = k.filter(|_| n < 2 || look.contrast);
+            seen.set_if_neq(if k.is_some() { Visibility::Inherited } else { Visibility::Hidden });
+            if let Some(k) = k {
+                let size = if n == 1 { k } else { 1.0 };
+                let height = 0.06 + 0.01 * n as f32;
+                *at = on_ground(f.at, height, f.facing.angle(), Vec2::splat(size));
             }
         }
     }
-    put(w.edge, edge);
-    put(w.fill, fill);
-    put(w.lane, lane);
 }
 
 // ---- shots and loot ---------------------------------------------------------
@@ -887,7 +924,18 @@ fn draw_shots(
             None => {
                 let mut part = kit.part(mesh, paint, [0.0; 3], [1.0; 3]);
                 part.2 = at;
-                cast.shots.insert(s.id, commands.spawn((part, NotShadowCaster, Secret)).id());
+                let shot = commands.spawn((part, NotShadowCaster, Secret)).id();
+                if !s.friendly {
+                    // Its glow on the ground is as wide as what it hits.
+                    let size = (r + BODY) / scale.x;
+                    commands.entity(shot).with_child((
+                        kit.flat(&kit.blast, &kit.fade),
+                        Transform::from_xyz(0.0, -0.72 / scale.y, 0.0)
+                            .with_rotation(Quat::from_rotation_x(-FRAC_PI_2))
+                            .with_scale(Vec3::splat(size)),
+                    ));
+                }
+                cast.shots.insert(s.id, shot);
             }
         }
     }
@@ -967,46 +1015,54 @@ fn draw_loot(
 fn start_effects(mut commands: Commands, kit: Res<Kit>, game: Res<Game>) {
     let b = &game.rules.body;
     let angle = b.facing.angle();
-    let mut put =
-        |mesh: &Handle<Mesh>, warn: bool, at: V2, turn: f32, from: f32, to: f32, life: f32| {
-            let material = if warn { &kit.warn_soft } else { &kit.glow };
-            commands.spawn((
-                kit.flat(mesh, material),
-                on_ground(at, 0.12, turn, Vec2::splat(from)),
-                Effect { age: 0.0, life, from: Vec3::splat(from), to: Vec3::splat(to) },
-            ));
-        };
+    let mut put = |mesh: &Handle<Mesh>,
+                   material: &Handle<_>,
+                   at: V2,
+                   turn: f32,
+                   from: f32,
+                   to: f32,
+                   life: f32| {
+        commands.spawn((
+            kit.flat(mesh, material),
+            on_ground(at, 0.12, turn, Vec2::splat(from)),
+            Effect { age: 0.0, life, from: Vec3::splat(from), to: Vec3::splat(to) },
+        ));
+    };
     for e in &game.events {
         match e {
             Event::Swing { heavy } => {
                 let m = game.rules.hero.moves();
                 if !m.ranged {
                     let reach = if *heavy { m.heavy_reach } else { m.light_reach };
-                    put(&kit.fan, false, b.at, angle, reach * 0.7, reach, 0.14);
+                    put(&kit.fan, &kit.glow, b.at, angle, reach * 0.7, reach, 0.14);
                 }
             }
             Event::Hit { at, heavy, .. } => {
-                put(&kit.ring, false, *at, 0.0, 0.3, if *heavy { 1.8 } else { 1.0 }, 0.18)
+                put(&kit.ring, &kit.glow, *at, 0.0, 0.3, if *heavy { 1.8 } else { 1.0 }, 0.18)
             }
-            Event::Hurt { at, .. } => put(&kit.ring, true, *at, 0.0, 0.4, 1.4, 0.25),
+            Event::Hurt { at, .. } => put(&kit.ring, &kit.warn_soft, *at, 0.0, 0.4, 1.4, 0.25),
             Event::Parried { at, .. } => {
-                put(&kit.ring, false, *at, 0.0, 0.5, 3.0, 0.3);
-                put(&kit.disc, false, *at, 0.0, 0.4, 1.4, 0.2);
+                put(&kit.ring, &kit.glow, *at, 0.0, 0.5, 3.0, 0.3);
+                put(&kit.disc, &kit.glow, *at, 0.0, 0.4, 1.4, 0.2);
             }
-            Event::Blocked { at } => put(&kit.ring, false, *at, 0.0, BODY, 1.0, 0.15),
+            Event::Blocked { at } => put(&kit.ring, &kit.glow, *at, 0.0, BODY, 1.0, 0.15),
             Event::Ring { at, radius, friendly } => {
-                put(&kit.disc, !friendly, *at, 0.0, radius * 0.5, *radius, 0.25);
-                put(&kit.ring, !friendly, *at, 0.0, radius * 0.3, radius * 1.08, 0.35);
+                if *friendly {
+                    put(&kit.disc, &kit.glow, *at, 0.0, radius * 0.5, *radius, 0.25);
+                    put(&kit.ring, &kit.glow, *at, 0.0, radius * 0.3, radius * 1.08, 0.35);
+                } else {
+                    put(&kit.blast, &kit.fade, *at, 0.0, radius * 0.6, *radius, 0.3);
+                }
             }
-            Event::Died { at, .. } => put(&kit.disc, false, *at, PI, 0.9, 0.05, 0.3),
-            Event::Lifted { at } => put(&kit.ring, false, *at, 0.0, 3.0, 0.4, 0.5),
+            Event::Died { at, .. } => put(&kit.disc, &kit.glow, *at, PI, 0.9, 0.05, 0.3),
+            Event::Lifted { at } => put(&kit.ring, &kit.glow, *at, 0.0, 3.0, 0.4, 0.5),
             Event::Cast { ability: SPIN, at } => {
-                put(&kit.ring, false, *at, 0.0, SPIN_REACH * 0.4, SPIN_REACH, 0.25)
+                put(&kit.ring, &kit.glow, *at, 0.0, SPIN_REACH * 0.4, SPIN_REACH, 0.25)
             }
             Event::Cast { ability: WARD | MEND, at } => {
-                put(&kit.ring, false, *at, 0.0, 2.2, 0.5, 0.4)
+                put(&kit.ring, &kit.glow, *at, 0.0, 2.2, 0.5, 0.4)
             }
-            Event::LevelUp { .. } => put(&kit.ring, false, b.at, 0.0, 0.5, 5.0, 0.7),
+            Event::LevelUp { .. } => put(&kit.ring, &kit.glow, b.at, 0.0, 0.5, 5.0, 0.7),
             _ => {}
         }
     }

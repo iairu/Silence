@@ -961,11 +961,15 @@ impl World {
                 } else {
                     Mood::Recover { t: 0.9 }
                 };
-                if !landed && dist < stats.size + BODY + 0.15 {
+                let mut zone = f.foe.zone(Shape::Rush);
+                if !landed && dist < zone.reach {
                     if let Mood::Rushing { landed, .. } = &mut f.mood {
                         *landed = true;
                     }
-                    self.hit_player(stats.damage, Shape::Rush, Some(i));
+                    // Only what is left of the charge counts.
+                    zone.long = (RUSH_SPEED * (RUSH_TIME - t)).max(0.0);
+                    let off = zone.off(f.at, f.facing, target);
+                    self.hit_player(stats.damage, off, Shape::Rush, Some(i));
                 }
             }
             Mood::Recover { t } => {
@@ -993,25 +997,24 @@ impl World {
 
     /// The end of a windup: the attack happens.
     fn land(&mut self, i: usize, shape: Shape) {
-        let (at, facing, boss, enraged) = {
+        let (at, facing, foe, enraged) = {
             let f = &self.foes[i];
-            (f.at, f.facing, f.foe == Foe::Warden, f.enraged())
+            (f.at, f.facing, f.foe, f.enraged())
         };
-        let damage = self.foes[i].foe.stats().damage;
+        let damage = foe.stats().damage;
         self.foes[i].mood = Mood::Recover { t: if enraged { 0.6 } else { 1.0 } };
         match shape {
             Shape::Rush => self.foes[i].mood = Mood::Rushing { t: 0.0, landed: false },
             Shape::Bolt => {
-                let turns: &[f32] = if boss { &[-0.35, 0.0, 0.35] } else { &[0.0] };
-                for turn in turns {
+                for turn in foe.spread() {
                     let dir = V2::from_angle(facing.angle() + turn);
                     let id = self.id();
                     self.shots.push(Shot {
                         id,
                         at: at + dir * 0.7,
                         vel: dir * 7.5,
-                        radius: 0.28,
-                        damage: if boss { damage * 0.6 } else { damage },
+                        radius: BOLT_RADIUS,
+                        damage: if foe == Foe::Warden { damage * 0.6 } else { damage },
                         left: 1.8,
                         friendly: false,
                         pierce: false,
@@ -1022,10 +1025,11 @@ impl World {
                 }
             }
             Shape::Slam => {
-                let radius = self.foes[i].slam_radius();
-                self.events.push(Event::Ring { at, radius, friendly: false });
-                if self.body.at.dist(at) < radius + BODY {
-                    self.hit_player(damage, shape, Some(i));
+                let zone = foe.zone(shape);
+                self.events.push(Event::Ring { at, radius: zone.reach, friendly: false });
+                let off = zone.off(at, facing, self.body.at);
+                if off < 1.0 {
+                    self.hit_player(damage, off, shape, Some(i));
                 }
             }
         }
@@ -1038,9 +1042,12 @@ impl World {
         self.body.echoes.push(Echo { shape, left: ECHO_LIFE });
     }
 
-    /// An enemy attack reaches the player. Parries work from every side.
-    fn hit_player(&mut self, damage: f32, shape: Shape, by: Option<usize>) {
-        if self.body.spirit {
+    /// An enemy attack reaches the player, `off` the way from its middle to
+    /// its edge. Parries work from every side.
+    fn hit_player(&mut self, damage: f32, off: f32, shape: Shape, by: Option<usize>) {
+        let damage = damage * self.tuning.middle * strength(off);
+        // The outermost edge is as good as a miss.
+        if self.body.spirit || damage < 0.5 {
             return;
         }
         self.body.fight = 4.0;
@@ -1120,8 +1127,12 @@ impl World {
                 return false;
             }
             if !s.friendly {
-                if self.body.at.dist(s.at) < s.radius + BODY {
-                    self.hit_player(s.damage, Shape::Bolt, None);
+                let reach = s.radius + BODY;
+                if self.body.at.dist(s.at) < reach {
+                    // What counts is how close to the player it would have passed.
+                    let zone = Zone { long: reach, reach };
+                    let off = zone.off(s.at, s.vel.norm(), self.body.at);
+                    self.hit_player(s.damage, off, Shape::Bolt, None);
                     return false;
                 }
                 return true;

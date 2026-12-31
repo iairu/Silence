@@ -9,7 +9,7 @@ use crate::math::V2;
 use serde::{Deserialize, Serialize};
 
 /// The three shapes an enemy attack can have. Each one is also an echo.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Shape {
     /// A charge in a straight line. Its echo is a piercing wave.
     Rush,
@@ -39,7 +39,32 @@ pub const DODGE_TIME: f32 = 0.38;
 /// Part of the dodge, from its start, in which nothing can hit you.
 pub const DODGE_SAFE: f32 = 0.28;
 pub const SLAM_RADIUS: f32 = 3.0;
+pub const BOLT_RADIUS: f32 = 0.28;
 pub const ECHO_SLAM_RADIUS: f32 = 4.2;
+
+/// How much of an enemy attack is felt `off` the way from its middle to its
+/// edge: all of it at 0, nothing at 1. The picture fades by the same curve, so
+/// what the player sees is exactly what they get.
+pub fn strength(off: f32) -> f32 {
+    (1.0 - off * off).max(0.0)
+}
+
+/// The ground an enemy attack covers: everything within `reach` of a line that
+/// starts at the enemy and runs `long` ahead. Measured to the player's middle.
+#[derive(Clone, Copy, Debug)]
+pub struct Zone {
+    pub long: f32,
+    pub reach: f32,
+}
+
+impl Zone {
+    /// How far `target` is on the way from the middle of the zone to its edge.
+    pub fn off(self, from: V2, facing: V2, target: V2) -> f32 {
+        let to = target - from;
+        let along = to.dot(facing).clamp(0.0, self.long);
+        to.dist(facing * along) / self.reach
+    }
+}
 
 /// Something flying through the air.
 #[derive(Clone, Debug)]

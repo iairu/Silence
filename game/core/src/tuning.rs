@@ -6,6 +6,9 @@
 pub struct Tuning {
     pub enemy_health: f32,
     pub enemy_damage: f32,
+    /// How much of its damage an attack does in its very middle. It fades to
+    /// nothing at the edge.
+    pub middle: f32,
     /// Seconds in which raising the guard still counts as a parry.
     pub parry_window: f32,
     /// Share of full health after a healer has lifted the player.
@@ -17,6 +20,7 @@ pub struct Tuning {
 pub const NORMAL: Tuning = Tuning {
     enemy_health: 1.0,
     enemy_damage: 1.0,
+    middle: 1.3,
     parry_window: 0.2,
     lifted_health: 0.5,
     loot_chance: 0.3,
