@@ -58,4 +58,5 @@ def main(folder):
     Image.fromarray(np.dstack(out), "RGBA").save("game/app/assets/strokes.png", optimize=True)
 
 
-main(Path(sys.argv[1]))
+if __name__ == "__main__":
+    main(Path(sys.argv[1]))

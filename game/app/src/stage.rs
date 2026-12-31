@@ -6,6 +6,7 @@
 //! pop-up book being closed. One set of models serves both views.
 
 use crate::Game;
+use crate::brushwork;
 use crate::look::{BlobMaterial, Look, Paint};
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::Exposure;
@@ -17,7 +18,7 @@ use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy_water::material::{StandardWaterMaterial, WaterMaterial, WaterMaterialPlugin};
-use rpg_core::math::{V2, v2};
+use rpg_core::math::{Rng, V2, v2};
 use rpg_core::world::{CAMP, HALF_H, HALF_W, POND, PROPS, Prop};
 use std::f32::consts::{FRAC_PI_2, TAU};
 
@@ -121,7 +122,9 @@ fn build(
         Transform::from_xyz(-6.0, 10.0, 4.5).looking_at(Vec3::ZERO, Vec3::Y),
     ));
 
-    let ball = meshes.add(Sphere::new(1.0).mesh().uv(24, 14));
+    let ball = meshes.add(brushwork::leaves());
+    let stone = meshes.add(brushwork::stone());
+    let hill = meshes.add(Sphere::new(1.0).mesh().uv(24, 14));
     let part = |mesh: &Handle<Mesh>, name: &str, at: Vec3, scale: Vec3| {
         (
             Mesh3d(mesh.clone()),
@@ -153,23 +156,24 @@ fn build(
         Transform::from_translation(ground(pond) + Vec3::Y * 0.62),
         NotShadowCaster,
     ));
-    let shore = meshes.add(Torus { minor_radius: 0.42, major_radius: radius - 0.1 });
+    let shore = meshes.add(brushwork::shore(0.42, radius - 0.1));
     commands.spawn(part(&shore, "sand", ground(pond), Vec3::new(1.0, 0.45, 1.0)));
 
     // Trees and rocks.
-    let trunk = meshes.add(Capsule3d::new(0.25, 1.4));
+    let trunk = meshes
+        .add(brushwork::pole(Capsule3d::new(0.25, 1.4).mesh().longitudes(12).latitudes(6).build()));
     for (prop, at, size) in PROPS {
         commands.spawn(Stands(at)).with_children(|p| match prop {
             Prop::Tree => tree(p, &part, &ball, &trunk, size),
             Prop::Rock => {
                 p.spawn(part(
-                    &ball,
+                    &stone,
                     "rock",
                     Vec3::new(0.0, size * 0.45, 0.0),
                     Vec3::new(size, size * 0.85, size),
                 ));
                 p.spawn(part(
-                    &ball,
+                    &stone,
                     "rock",
                     Vec3::new(size * 0.7, size * 0.25, size * 0.35),
                     Vec3::splat(size * 0.45),
@@ -186,13 +190,37 @@ fn build(
             .spawn(Stands(at))
             .with_children(|p| tree(p, &part, &ball, &trunk, 1.1 + 0.3 * (i as f32 * 1.7).cos()));
     }
+    // Grass grows in patches, and thickest around the feet of trees and rocks:
+    // there the ground's strokes cut back into the thing, as in the paintings.
+    let tuft = meshes.add(brushwork::tuft());
+    let mut rng = Rng::new(0x6EA55);
+    let feet = PROPS.iter().flat_map(|&(_, at, size)| [(at, size * 1.1); 5]);
+    let patches: Vec<_> = (0..42)
+        .map(|_| {
+            let (x, y) = (rng.unit() * 2.0 - 1.0, rng.unit() * 2.0 - 1.0);
+            (v2(x * HALF_W, y * HALF_H), 1.3)
+        })
+        .collect();
+    for (near, spread) in feet.chain(patches.iter().flat_map(|&p| [p; 5])) {
+        let a = rng.unit() * TAU;
+        let at = v2(near.x + a.cos() * spread, near.y + a.sin() * spread * rng.unit());
+        let size = 0.7 + 0.7 * rng.unit();
+        if at.dist(pond) < radius + 0.6 || at.dist(CAMP) < 1.6 {
+            continue;
+        }
+        commands.spawn(Stands(at)).with_children(|p| {
+            let mut blades = part(&tuft, "grass", Vec3::ZERO, Vec3::splat(size));
+            blades.2.rotation = Quat::from_rotation_y(a.sin() * 0.5);
+            p.spawn((blades, NotShadowCaster));
+        });
+    }
     // Far hills: only the widest blur, so they read as distance.
     for i in 0..18 {
         let a = TAU * i as f32 / 18.0;
         let far = 62.0 + 8.0 * (i as f32 * 2.1).sin();
         commands.spawn((
             part(
-                &ball,
+                &hill,
                 "far",
                 Vec3::new(a.cos() * far, -3.0, a.sin() * far),
                 Vec3::new(17.0, 9.0, 12.0),
@@ -213,7 +241,7 @@ fn build(
             ));
         }
         p.spawn((
-            part(&ball, "fire", Vec3::new(0.0, 0.55, 0.0), Vec3::new(0.3, 0.55, 0.3)),
+            part(&stone, "fire", Vec3::new(0.0, 0.55, 0.0), Vec3::new(0.3, 0.55, 0.3)),
             Flame,
             NotShadowCaster,
         ));

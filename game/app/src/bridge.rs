@@ -86,7 +86,7 @@ pub fn set_look(
         b.look = Some(Look {
             flat_goal: flat as u32 as f32,
             flat: 0.0,
-            blend: blend.min(3),
+            blend: blend.min(2),
             step: step.min(2),
             strokes: near(strokes, 0.0, 2.0),
             rich: near(rich, 0.0, 2.0),

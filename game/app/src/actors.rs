@@ -1,6 +1,7 @@
 //! Everything that moves: the player, enemies, shots, loot and effects.
 
 use crate::Game;
+use crate::brushwork;
 use crate::look::{BlobMaterial, Paint};
 use crate::stage::{Stands, ground};
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
@@ -30,6 +31,8 @@ impl Plugin for ActorsPlugin {
 #[derive(Resource)]
 struct Kit {
     ball: Handle<Mesh>,
+    /// Eyes and other small things stay whole, so faces can be read.
+    dot: Handle<Mesh>,
     pill: Handle<Mesh>,
     cone: Handle<Mesh>,
     slab: Handle<Mesh>,
@@ -104,10 +107,13 @@ fn prepare(
         })
     };
     let kit = Kit {
-        ball: meshes.add(Sphere::new(1.0).mesh().uv(20, 12)),
-        pill: meshes.add(Capsule3d::new(0.5, 1.0)),
-        cone: meshes.add(Cone { radius: 0.5, height: 1.0 }),
-        slab: meshes.add(Cuboid::new(1.0, 1.0, 1.0)),
+        ball: meshes.add(brushwork::limb()),
+        dot: meshes.add(Sphere::new(1.0).mesh().uv(16, 10)),
+        pill: meshes.add(brushwork::pole(
+            Capsule3d::new(0.5, 1.0).mesh().longitudes(12).latitudes(6).build(),
+        )),
+        cone: meshes.add(brushwork::pole(Cone { radius: 0.5, height: 1.0 }.into())),
+        slab: meshes.add(brushwork::slab()),
         disc: meshes.add(Circle::new(1.0)),
         ring: meshes.add(Annulus::new(0.93, 1.0)),
         fan: meshes.add(CircularSector::new(1.0, 1.0)),
@@ -146,6 +152,7 @@ impl Kit {
     fn part(&self, mesh: &str, paint: &str, at: [f32; 3], scale: [f32; 3]) -> Part {
         let mesh = match mesh {
             "ball" => &self.ball,
+            "dot" => &self.dot,
             "pill" => &self.pill,
             "cone" => &self.cone,
             _ => &self.slab,
@@ -194,9 +201,11 @@ fn spawn_player(commands: &mut Commands, kit: &Kit, weapon: Kind, at: V2) -> Rig
                 .with_children(|p| {
                     p.spawn(kit.part("pill", "cloth", [0.0, 0.72, 0.0], [0.62, 0.52, 0.52]));
                     p.spawn(kit.part("ball", "skin", [0.0, 1.42, 0.04], [0.33, 0.33, 0.33]));
-                    p.spawn(kit.part("ball", "dark", [0.0, 1.52, -0.06], [0.36, 0.3, 0.34]));
+                    p.spawn(kit.part("ball", "dark", [0.0, 1.64, -0.14], [0.34, 0.2, 0.3]));
                     for x in [-0.12, 0.12] {
-                        p.spawn(kit.part("ball", "dark", [x, 1.42, 0.34], [0.045, 0.07, 0.04]));
+                        // Tall eyes with a narrow pupil, as Ondrej draws them.
+                        p.spawn(kit.part("dot", "bone", [x, 1.53, 0.31], [0.095, 0.14, 0.05]));
+                        p.spawn(kit.part("dot", "dark", [x, 1.53, 0.36], [0.045, 0.1, 0.03]));
                         p.spawn(kit.part("pill", "dark", [x * 1.4, 0.2, 0.0], [0.2, 0.2, 0.26]));
                     }
                     if weapon == Kind::Blade {
@@ -218,7 +227,7 @@ fn spawn_player(commands: &mut Commands, kit: &Kit, weapon: Kind, at: V2) -> Rig
 }
 
 fn weapon_parts(p: &mut ChildSpawnerCommands, kit: &Kit, weapon: Kind) {
-    p.spawn(kit.part("ball", "skin", [0.0, 0.0, 0.1], [0.12, 0.12, 0.12]));
+    p.spawn(kit.part("dot", "skin", [0.0, 0.0, 0.1], [0.12, 0.12, 0.12]));
     match weapon {
         Kind::Greatsword => {
             p.spawn(kit.part("slab", "wood", [0.0, 0.0, 0.1], [0.08, 0.08, 0.5]));
@@ -389,8 +398,8 @@ fn spawn_foe(commands: &mut Commands, kit: &Kit, f: &Enemy) -> Rig {
 
 fn eyes(p: &mut ChildSpawnerCommands, kit: &Kit, y: f32, z: f32, gap: f32, r: f32) {
     for s in [-1.0, 1.0] {
-        p.spawn(kit.part("ball", "bone", [gap * s, y, z], [r, r, r * 0.6]));
-        p.spawn(kit.part("ball", "dark", [gap * s, y, z + r * 0.45], [r * 0.5, r * 0.6, r * 0.4]));
+        p.spawn(kit.part("dot", "bone", [gap * s, y, z], [r, r, r * 0.6]));
+        p.spawn(kit.part("dot", "dark", [gap * s, y, z + r * 0.45], [r * 0.5, r * 0.6, r * 0.4]));
     }
 }
 
@@ -487,8 +496,8 @@ fn warden(p: &mut ChildSpawnerCommands, kit: &Kit) -> Entity {
     p.spawn(kit.part("ball", "warden", [0.0, 1.55, -0.1], [1.35, 1.35, 1.15]));
     p.spawn(kit.part("ball", "bone", [0.0, 2.5, 0.75], [0.62, 0.6, 0.42]));
     for s in [-1.0, 1.0] {
-        p.spawn(kit.part("ball", "dark", [0.24 * s, 2.52, 1.1], [0.15, 0.2, 0.1]));
-        p.spawn(kit.part("ball", "fire", [0.24 * s, 2.52, 1.18], [0.06, 0.08, 0.05]));
+        p.spawn(kit.part("dot", "dark", [0.24 * s, 2.52, 1.1], [0.15, 0.2, 0.1]));
+        p.spawn(kit.part("dot", "fire", [0.24 * s, 2.52, 1.18], [0.06, 0.08, 0.05]));
         p.spawn(turned(
             kit.part("cone", "bone", [0.85 * s, 3.05, 0.4], [0.36, 1.3, 0.36]),
             Quat::from_rotation_z(-0.7 * s),

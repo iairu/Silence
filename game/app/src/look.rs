@@ -36,9 +36,15 @@ pub struct Blob {
     pub gradients: Handle<Image>,
     #[texture(104)]
     pub strokes: Handle<Image>,
+    #[texture(105)]
+    pub dabs: Handle<Image>,
 }
 
 impl MaterialExtension for Blob {
+    fn vertex_shader() -> ShaderRef {
+        "embedded://rpg_app/blob.wesl".into()
+    }
+
     fn fragment_shader() -> ShaderRef {
         "embedded://rpg_app/blob.wesl".into()
     }
@@ -51,7 +57,7 @@ pub struct Look {
     pub flat_goal: f32,
     /// Where it is now.
     pub flat: f32,
-    /// 0 each thing's own blends, 1 all difference, 2 all exclusion, 3 none.
+    /// How the base layers blend: 0 difference, 1 exclusion, 2 not at all.
     pub blend: u32,
     /// How far the picture is worked out: 0 all of it, 1 only the cut masks,
     /// 2 the blended greys before the gradient map.
@@ -87,9 +93,6 @@ pub struct Paint {
     pub masks: Handle<Image>,
     by_name: HashMap<&'static str, Handle<BlobMaterial>>,
 }
-
-/// How dark the rim around characters is.
-const RIM: f32 = 0.55;
 
 pub const SIZE: usize = 256;
 
@@ -148,6 +151,7 @@ fn mask_image(blur: f32) -> Image {
         address_mode_v: ImageAddressMode::Repeat,
         mag_filter: ImageFilterMode::Linear,
         min_filter: ImageFilterMode::Linear,
+        mipmap_filter: ImageFilterMode::Linear,
         ..default()
     });
     image
@@ -178,17 +182,37 @@ fn gradient_image() -> Image {
     )
 }
 
-/// Four kinds of brush strokes, one in each channel.
-fn stroke_image() -> Image {
-    Image::from_buffer(
-        include_bytes!("../assets/strokes.png"),
+/// Strokes cut from Ondrej's art: sheets of them, and single ones. Smaller
+/// copies go with each picture, so far strokes stay calm.
+fn picture(png: &[u8]) -> Image {
+    let mut image = Image::from_buffer(
+        png,
         ImageType::Format(ImageFormat::Png),
         CompressedImageFormats::NONE,
         false,
         ImageSampler::Default,
         RenderAssetUsages::RENDER_WORLD,
     )
-    .expect("strokes.png is part of the game")
+    .expect("the pictures are part of the game");
+    let (mut w, mut h) = (image.width() as usize, image.height() as usize);
+    let mut data = image.data.take().unwrap_or_default();
+    let mut from = 0;
+    const SMALLER: u32 = 4;
+    for _ in 0..SMALLER {
+        let next = data.len();
+        for y in 0..h / 2 {
+            for x in 0..w / 2 {
+                for c in 0..4 {
+                    let at = |dx, dy| data[from + ((y * 2 + dy) * w + x * 2 + dx) * 4 + c] as u16;
+                    data.push(((at(0, 0) + at(1, 0) + at(0, 1) + at(1, 1)) / 4) as u8);
+                }
+            }
+        }
+        (from, w, h) = (next, w / 2, h / 2);
+    }
+    image.data = Some(data);
+    image.texture_descriptor.mip_level_count = SMALLER + 1;
+    image
 }
 
 impl Paint {
@@ -199,7 +223,8 @@ impl Paint {
     pub fn mix(images: &mut Assets<Image>, materials: &mut Assets<BlobMaterial>) -> Paint {
         let masks = images.add(mask_image(1.0));
         let gradients = images.add(gradient_image());
-        let strokes = images.add(stroke_image());
+        let strokes = images.add(picture(include_bytes!("../assets/strokes.png")));
+        let dabs = images.add(picture(include_bytes!("../assets/dabs.png")));
         let by_name = RECIPES
             .iter()
             .enumerate()
@@ -207,6 +232,11 @@ impl Paint {
                 let base = StandardMaterial {
                     perceptual_roughness: r.rough,
                     metallic: r.metal,
+                    // Lets the ragged ends of strokes fade within a dot.
+                    alpha_mode: match r.name {
+                        "ground" | "far" => AlphaMode::Opaque,
+                        _ => AlphaMode::AlphaToCoverage,
+                    },
                     ..default()
                 };
                 let place = match r.place {
@@ -215,9 +245,10 @@ impl Paint {
                     Place::Ground => 2.0,
                 };
                 let extension = Blob {
-                    layers: r.layers.each_ref().map(|l| {
-                        let code = l.pattern as u32 + 8 * l.mode as u32;
-                        Vec4::new(code as f32, l.amount, l.cut, l.soft)
+                    layers: std::array::from_fn(|i| {
+                        r.layers.get(i).map_or(Vec4::ZERO, |l| {
+                            Vec4::new(l.pattern as u32 as f32, l.amount, l.cut, l.soft)
+                        })
                     }),
                     brush: Vec4::new(
                         r.brush.stroke as u32 as f32,
@@ -226,7 +257,7 @@ impl Paint {
                         r.rich,
                     ),
                     map: Vec4::new((row as f32 + 0.5) / RECIPES.len() as f32, 0.0, 0.0, 0.0),
-                    look: Vec4::new(r.scale, 0.0, 0.0, if place > 0.0 { 0.0 } else { RIM }),
+                    look: Vec4::new(r.scale, 0.0, 0.0, 0.0),
                     tone: Vec4::new(r.base, r.accent, 0.0, r.glow),
                     more: Vec4::new(
                         place,
@@ -237,6 +268,7 @@ impl Paint {
                     masks: masks.clone(),
                     gradients: gradients.clone(),
                     strokes: strokes.clone(),
+                    dabs: dabs.clone(),
                 };
                 (r.name, materials.add(BlobMaterial { base, extension }))
             })
@@ -275,9 +307,8 @@ fn follow_look(
             blob.look.y = look.blend as f32;
             blob.look.z = flat;
             (blob.map.y, blob.map.z, blob.map.w) = (look.step as f32, look.strokes, look.rich);
-            if blob.look.w > 0.0 {
-                blob.look.w = if look.contrast { 0.95 } else { RIM };
-            }
+            // Only high contrast draws an outline, and only around those who act.
+            blob.look.w = (look.contrast && blob.more.x < 0.5) as u32 as f32 * 0.95;
             blob.more.z = look.contrast as u32 as f32;
             blob.more.w = !look.calm as u32 as f32;
         }

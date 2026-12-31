@@ -22,7 +22,8 @@ Where to change something:
 - Enemies and their attack patterns: `game/core/src/enemy.rs`
 - Weapons and echoes: `game/core/src/combat.rs`
 - Gradient maps, patterns and blend modes of each thing: `game/app/src/recipes.rs`
-- Brush strokes cut from Ondrej's art: `scripts/strokes.py` makes `game/app/assets/strokes.png`
+- Things built out of strokes, edges included: `game/app/src/brushwork.rs`
+- Brush strokes cut from Ondrej's art: `scripts/strokes.py` (sheets) and `scripts/dabs.py` (single ones)
 - Blur masks and how they are drawn: `game/app/src/look.rs`, `game/app/src/blob.wesl`
 
 ## Run it

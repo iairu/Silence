@@ -2,6 +2,7 @@
 
 mod actors;
 mod bridge;
+mod brushwork;
 mod look;
 mod recipes;
 mod stage;
