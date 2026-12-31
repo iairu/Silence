@@ -3,6 +3,7 @@
 //! The page sends inputs, menu choices and settings in; it reads one small
 //! JSON picture of the player and a list of things that just happened.
 
+use crate::curves::Curves;
 use crate::look::Look;
 use rpg_core::math::v2;
 use rpg_core::world::Save;
@@ -15,6 +16,7 @@ pub struct Bridge {
     pub input: Input,
     pub commands: Vec<Command>,
     pub look: Option<Look>,
+    pub curves: Option<Curves>,
     pub speed: f32,
     pub paused: bool,
     pub start_from: Option<Save>,
@@ -102,6 +104,15 @@ pub fn set_look(
             pale: 0.0,
         })
     });
+}
+
+/// Colour curves for the whole picture: red, green and blue for each step from
+/// black to white. Anything else is ignored.
+#[wasm_bindgen]
+pub fn set_curves(table: &[f32]) {
+    if let Some(curves) = Curves::read(table) {
+        with(|b| b.curves = Some(curves));
+    }
 }
 
 #[wasm_bindgen]

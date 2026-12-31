@@ -3,6 +3,7 @@ import init, * as game from "./game.js";
 import { settings, onChange } from "./settings.js";
 import * as input from "./input.js";
 import * as menu from "./menu.js";
+import * as curves from "./curves.js";
 import { play, wake } from "./sound.js";
 
 const SAVE = "untitled-rpg.save";
@@ -34,10 +35,13 @@ function apply() {
   root.classList.toggle("bars", settings.bars);
   root.classList.toggle("map", mapOpen);
   $("#mapButton").setAttribute("aria-pressed", mapOpen);
+  curves.send();
   pace();
 }
 
-const pace = () => game.set_pace(settings.speed, !playing || mapOpen || menu.isOpen() || document.hidden);
+/// Something lies over the game and takes the keys.
+const busy = () => menu.isOpen() || curves.isOpen();
+const pace = () => game.set_pace(settings.speed, !playing || mapOpen || busy() || document.hidden);
 
 /// The save on this device, or null. Some private windows refuse to answer.
 function stored() {
@@ -104,7 +108,7 @@ function feel(v) {
   if (!was !== !low) setText($("#lowText"), low ? "Your health is low" : "");
 }
 (function beat() {
-  if (low && playing && !mapOpen && !menu.isOpen() && !document.hidden) play("beat");
+  if (low && playing && !mapOpen && !busy() && !document.hidden) play("beat");
   setTimeout(beat, 1200 - 600 * low);
 })();
 
@@ -173,7 +177,7 @@ function hud() {
 let shown = "";
 function frame() {
   requestAnimationFrame(frame);
-  if (playing && !menu.isOpen()) {
+  if (playing && !busy()) {
     const now = input.read();
     if (!mapOpen) game.set_input(...now);
   }
@@ -213,7 +217,17 @@ menu.setup({
   view: () => view,
   command: (c) => { game.command(JSON.stringify(c)); waiting = true; },
   closed: () => { pace(); if (playing) $("#game").focus(); },
+  curves: () => { menu.close(); openCurves(); },
+  playing: () => playing,
   wipe: () => { localStorage.removeItem(SAVE); location.reload(); },
+});
+
+const openCurves = () => { input.letGo(); curves.open(); pace(); };
+curves.setup({
+  curves: (table) => game.set_curves(table),
+  ready: () => playing && !menu.isOpen(),
+  open: openCurves,
+  closed: () => { pace(); $("#game").focus(); },
 });
 
 function setMap(open) {
@@ -223,11 +237,11 @@ function setMap(open) {
   apply();
   showGoal();
 }
-const openMenu = (tab) => { setMap(false); input.letGo(); menu.open(tab); pace(); };
+const openMenu = (tab) => { if (curves.isOpen()) curves.close(); setMap(false); input.letGo(); menu.open(tab); pace(); };
 input.on("menu", () => (menu.isOpen() ? menu.close() : playing && openMenu()));
 // B opens the inventory from anywhere in the game, and closes it again.
 addEventListener("keydown", (e) => {
-  if (e.code !== "KeyB" || e.repeat || e.ctrlKey || e.metaKey || e.altKey || !playing) return;
+  if (e.code !== "KeyB" || e.repeat || e.ctrlKey || e.metaKey || e.altKey || !playing || curves.isOpen()) return;
   e.preventDefault();
   if (menu.isOpen() && menu.at() === "Inventory") menu.close();
   else openMenu("Inventory");
@@ -235,7 +249,7 @@ addEventListener("keydown", (e) => {
 input.on("map", () => { if (!menu.isOpen()) setMap(!mapOpen); });
 addEventListener("keydown", (e) => { if (e.code === "Escape") setMap(false); });
 $("#game").addEventListener("pointerdown", () => setMap(false));
-input.listen($("#game"), () => playing && !menu.isOpen());
+input.listen($("#game"), () => playing && !busy());
 $("#menuButton").addEventListener("click", () => openMenu());
 $("#mapButton").addEventListener("click", () => setMap(!mapOpen));
 $("#near").addEventListener("click", () => input.tap("interact"));

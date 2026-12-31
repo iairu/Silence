@@ -3,6 +3,7 @@
 mod actors;
 mod bridge;
 mod brushwork;
+mod curves;
 mod look;
 mod recipes;
 mod stage;
@@ -47,7 +48,12 @@ fn run() {
             }),
             ..default()
         }))
-        .add_plugins((look::LookPlugin, stage::StagePlugin, actors::ActorsPlugin))
+        .add_plugins((
+            look::LookPlugin,
+            curves::CurvesPlugin,
+            stage::StagePlugin,
+            actors::ActorsPlugin,
+        ))
         .add_systems(PreUpdate, advance)
         .add_systems(Last, tell_page)
         .run();

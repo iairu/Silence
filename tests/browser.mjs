@@ -37,7 +37,7 @@ const context = await browser.newContext({ viewport: SMALL, hasTouch: true });
 const page = await context.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
-page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+page.on("console", (m) => { if (m.type() === "error" || m.text().startsWith("%cERROR")) errors.push(m.text()); });
 
 const start = async () => {
   await page.locator("#play").click({ timeout: 90_000 });
@@ -102,6 +102,29 @@ try {
   await page.keyboard.press("r");
   await resting(3);
   await picture("abilities");
+
+  // Taking all red out with a curve takes it out of the picture; saving keeps it.
+  await page.keyboard.press("F2");
+  await page.locator("#curves [data-line=r]").click();
+  await page.locator("#curves circle").last().focus();
+  for (let i = 0; i < 26; i++) await page.keyboard.press("Shift+ArrowDown");
+  await page.locator("#curves .save").click();
+  await page.waitForTimeout(1000);
+  const red = await page.evaluate(async (png) => {
+    const image = await createImageBitmap(await (await fetch("data:image/png;base64," + png)).blob());
+    const c = new OffscreenCanvas(80, 80).getContext("2d");
+    c.drawImage(image, 0, 60, 80, 80, 0, 0, 80, 80);
+    return Math.max(...c.getImageData(0, 0, 80, 80).data.filter((_, i) => i % 4 === 0));
+  }, (await page.screenshot()).toString("base64"));
+  assert.ok(red < 4, `red is still ${red}`);
+  const kept = () => page.evaluate(() => JSON.parse(localStorage.getItem("untitled-rpg.settings")).curves.r);
+  assert.deepEqual(await kept(), [[0, 0], [255, 0]]);
+  await picture("curves");
+  await page.locator("#curves button", { hasText: "Reset all" }).click();
+  await page.locator("#curves .save").click();
+  await page.keyboard.press("Escape");
+  await page.locator("#curves").waitFor({ state: "hidden" });
+  assert.deepEqual(await kept(), [[0, 0], [255, 255]]);
 
   // B opens the inventory, switches to it from another page, and closes it.
   const inventory = page.locator("#menu[open] #tab-Inventory[aria-selected=true]");

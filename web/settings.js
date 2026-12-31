@@ -16,7 +16,7 @@ export const FIXED = {
 const start = {
   bars: false, base: 0, step: 0, strokes: 1, rich: 1, blur: 1, contrast: matchMedia("(prefers-contrast: more)").matches,
   calm: matchMedia("(prefers-reduced-motion: reduce)").matches, speed: 1, volume: 0.5, size: 1,
-  mirror: false, sharp: false, keys: { ...KEYS },
+  curves: null, mirror: false, sharp: false, keys: { ...KEYS },
 };
 
 function read() {
