@@ -42,7 +42,7 @@ Below the text, each entry lists its cards. **Yes** says what to do and **No** s
 
 ## Update the board
 
-Run `python3 tools/board.py`, then publish `board/index.html` and `board/likes.json` together. Changes made on the board are saved with the board itself, not here. Copy accepted cards back into `entries/`.
+Run `python3 tools/board.py`, then publish `board/index.html` and `board/likes.json` together. Changes made on the board are saved with the board itself, not here. Copy accepted cards back into `entries/`. The copy button on the board copies only decisions that are new or changed since the last press, as text for any thread. Copied ones turn grey and stay saved.
 
 ## Add a diagram file
 

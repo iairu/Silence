@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Asmongold likes board</title>
-<meta name="claude:search" content="A visual board of what Asmongold and the community like in games. Areas open into themes, themes into topics, and each topic opens as a diagram. People add yes cards for what to do and no cards for what not to do, connect them, move them and comment on them. Dark olive look with yellow, mint and coral cards. Also known as a mind map, decision board or design database.">
+<meta name="claude:search" content="A visual board of what Asmongold and the community like in games. Areas open into themes, themes into topics, and each topic opens as a diagram. People add yes cards for what to do and no cards for what not to do, connect them, move them and comment on them, then copy new decisions as text; copied ones turn grey. Dark olive look with yellow, mint and coral cards. Also known as a mind map, decision board or design database.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grenze:wght@500;600&family=Nunito+Sans:wght@400;600;700&display=swap">
 <style>
@@ -20,8 +20,11 @@ button:disabled{opacity:.4;cursor:default}
 svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;flex:none}
 claude-header{display:flex;align-items:center;gap:12px;min-height:52px;padding:4px 16px;background:var(--deep);--claude-color:var(--ink);--claude-background:var(--deep)}
 claude-header h1{font-size:24px;white-space:nowrap}
-#find{flex:1;max-width:340px;margin-left:auto;height:36px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 12px}
+#copy{background:var(--glow);color:var(--dark);font-weight:700;white-space:nowrap;min-height:40px}#copy:disabled{background:var(--lift);color:var(--soft);opacity:1}
+#find{flex:1;max-width:300px;margin-left:auto;height:36px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 12px}
 #save{color:var(--soft);font-size:14px;white-space:nowrap}
+#done{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;background:var(--lift);padding:4px 16px;font-weight:600}#done span{flex:1 1 220px}#done button{text-decoration:underline}
+#manual{padding:12px 16px;background:var(--lift)}#manual p{margin:0 0 8px}#manual textarea{width:100%;height:150px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px}
 #note{background:var(--no);color:var(--dark);padding:8px 16px;font-weight:600}
 main{flex:1;min-height:0;display:flex;flex-direction:column}
 /* hierarchy */
@@ -57,6 +60,8 @@ main{flex:1;min-height:0;display:flex;flex-direction:column}
 #wires .sel{stroke:var(--glow);stroke-width:6}
 .node{position:absolute;width:240px;border-radius:12px;padding:10px 14px 14px;color:var(--dark);cursor:grab;user-select:none;-webkit-user-select:none;overflow-wrap:break-word}
 .node.yes{background:var(--yes)}.node.no{background:var(--no)}
+.node.sent{background:#5b5f50;color:var(--ink)}.node.sent .m{border-color:#f3f0dc55}.old{opacity:.62}.msg .tag{color:var(--glow)}
+.row .fresh{color:var(--glow);font-weight:700}
 .node.root{width:300px;background:var(--glow);text-align:center;padding:16px}.node.root .big{font-size:27px}
 .node.sel{box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--ink)}
 .node .k{display:flex;align-items:center;gap:6px;font-weight:700;font-size:14px;margin-bottom:4px}
@@ -83,14 +88,16 @@ main{flex:1;min-height:0;display:flex;flex-direction:column}
 #wait{margin:auto;color:var(--soft)}
 @media(max-width:999px){#side{position:absolute;inset:0 0 0 auto;width:min(360px,100%);z-index:3}#side:not(.open){display:none}#shut{display:block;float:right;margin:-8px -8px 0 0}}
 @media(min-width:1000px){#info{display:none}}
-@media(max-width:640px){claude-header{padding:4px 10px;gap:8px}claude-header h1{font-size:19px}#save{display:none}
+@media(max-width:640px){claude-header{padding:4px 10px;gap:8px}claude-header h1{position:absolute;clip-path:inset(50%);width:1px;height:1px}#find{margin:0;max-width:none}#save{display:none}
 #tree{display:block;position:relative}.col{position:absolute;inset:0;border:0!important}#tree:not([data-at="0"]) #areas,#tree:not([data-at="1"]) #themes,#tree:not([data-at="2"]) #topics{display:none}
 .up{display:inline-block;margin:-8px 0 4px -12px;color:var(--soft)}#path .crumb{display:none}#path h2{font-size:19px}.bar .w{display:none}}
 @media(min-width:641px){#path .only{display:none}}
 </style>
 </head>
 <body>
-<claude-header><h1>Asmongold likes board</h1><input id="find" type="search" placeholder="Search topics and cards" aria-label="Search topics and cards"><span id="save" role="status">Loading</span></claude-header>
+<claude-header><h1>Asmongold likes board</h1><input id="find" type="search" placeholder="Search topics and cards" aria-label="Search topics and cards"><span id="save" role="status">Loading</span><button id="copy" disabled>Copy decisions</button></claude-header>
+<div id="done" role="status" hidden><span id="told"></span><button id="again">Copy these again</button><button id="unmark">Undo</button><button id="ok">Close</button></div>
+<div id="manual" hidden><p>The browser blocked copying. Select this text and copy it yourself, then choose “I copied it”.</p><textarea id="plain" readonly aria-label="Decisions to copy"></textarea><button id="mine" class="solid">I copied it</button> <button id="never">Cancel</button></div>
 <div id="note" role="alert" hidden></div>
 <main>
 <p id="wait">Loading the board</p>
@@ -117,8 +124,8 @@ const AREAS=[
  {id:'a-world',title:'World and story',about:'Where it happens and why',themes:['world','story']},
  {id:'a-show',title:'Presentation',about:'How it looks, sounds and reads',themes:['style']},
  {id:'a-limit',title:'Limits',about:'What to avoid or still decide',themes:['avoid','undecided']}];
-const COLS=['cards','links','comments','topics'];
-const base={cards:{},links:{},comments:{},topics:{}},over={cards:{},links:{},comments:{},topics:{}},seen={};
+const COLS=['cards','links','comments','topics','batches'];
+const base={cards:{},links:{},comments:{},topics:{},batches:{}},over={cards:{},links:{},comments:{},topics:{},batches:{}},seen={};
 let db=null,ready=false,area=AREAS[0].id,theme='combat',topic=null,sel=null,edit=null,temp=null,linking=null,query='',adding=null;
 let view={x:0,y:0,z:1},undo=[],redo=[],busy=0;
 
@@ -152,6 +159,46 @@ const areaOf=t=>AREAS.find(a=>a.themes.includes(t))||AREAS.find(a=>a.id===get('t
 function count(ids){const s=new Set(ids),r={yes:0,no:0,c:0,s:0};for(const c of all('cards'))if(s.has(c.topic)){r[c.kind==='no'?'no':'yes']++;if(c.start)r.s++}for(const m of all('comments'))if(s.has(m.topic))r.c++;return r}
 const nums=r=>`<span class="n y" aria-label="${r.yes} yes cards">${ic('yes')}${r.yes}</span><span class="n x" aria-label="${r.no} no cards">${ic('no')}${r.no}</span>${r.c?`<span class="n c" aria-label="${r.c} comments">${ic('talk')}${r.c}</span>`:''}`;
 
+/* ---- copying decisions ----
+   Each press saves one batch: the ids it copied with their text at that moment.
+   A card is grey while its latest copy still matches it, so an edited card counts as new again. */
+let sentC={},sentM={},fresh=[],offer=null,lastB=null;
+function tally(){sentC={};sentM={};
+ for(const b of all('batches').sort((x,y)=>x.at-y.at)){for(const[id,v]of Object.entries(b.cards||{}))sentC[id]=v;for(const id of b.comments||[])sentM[id]=1}
+ fresh=[];
+ for(const c of all('cards'))if(!c.start&&get('topics',c.topic)&&!same(c))fresh.push({type:'card',id:c.id,topic:c.topic,c,was:sentC[c.id]?.gone?null:sentC[c.id]});
+ for(const[id,v]of Object.entries(sentC))if(!v.gone&&(!get('cards',id)||get('cards',id).start))fresh.push({type:'gone',id,topic:v.topic,c:v});
+ for(const m of all('comments'))if(!sentM[m.id]&&get('topics',m.topic))fresh.push({type:'talk',id:m.id,topic:m.topic,m});
+ const n=fresh.length,b=$('copy');b.disabled=!ready||!n;b.textContent=!ready?'Copy decisions':n?`Copy ${n} new decision${n===1?'':'s'}`:'Nothing new to copy'}
+const same=c=>{const v=sentC[c.id];return!!v&&!v.gone&&v.kind===c.kind&&v.text===c.text};
+const isSent=c=>c.id!=='temp'&&!c.start&&same(c);
+const newIn=t=>fresh.filter(f=>f.topic===t).length;
+function compose(list){
+ const say=t=>String(t).replace(/\s*\n\s*/g,' '),K=c=>c.kind==='no'?'NO':'YES',out=[`Decisions from the Asmongold likes board, ${new Date().toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'})}`,'YES means do this. NO means do not do this. Only decisions that are new since the last copy are listed.'];
+ const order=[...new Set(list.map(f=>f.topic))].sort();
+ for(const t of order){const T=get('topics',t),mine=list.filter(f=>f.topic===t),name=T?.title||mine[0].c?.title||t;
+  out.push('',`${T?get('topics',T.theme)?.title+' > ':''}${name}${t.startsWith('own-')?'':` (${t})`}`);
+  const notes=id=>mine.filter(f=>f.type==='talk'&&(f.m.card||null)===id).sort((a,b)=>a.m.at-b.m.at);
+  for(const f of mine.filter(f=>f.type!=='talk')){
+   out.push(f.type==='gone'?`- WITHDRAWN, no longer applies: ${K(f.c)}: ${say(f.c.text)}`:f.was?`- CHANGED to ${K(f.c)}: ${say(f.c.text)} (before: ${K(f.was)}: ${say(f.was.text)})`:`- ${K(f.c)}: ${say(f.c.text)}`);
+   for(const n of notes(f.id))out.push(`  Comment: ${say(n.m.text)}`)}
+  const done=new Set(mine.filter(f=>f.type!=='talk').map(f=>f.id));
+  for(const id of new Set(mine.filter(f=>f.type==='talk'&&f.m.card&&!done.has(f.m.card)).map(f=>f.m.card))){const c=get('cards',id);
+   if(c)out.push(`- About the ${c.start?'suggested ':''}${K(c)} card "${say(c.text)}"${c.start?' (the card itself is not decided yet)':''}:`);for(const n of notes(id))out.push(`  Comment: ${say(n.m.text)}`)}
+  for(const n of notes(null))out.push(`- Comment on the whole topic: ${say(n.m.text)}`)}
+ return out.join('\n')}
+const clip=async t=>{try{await navigator.clipboard.writeText(t);return true}catch{return false}};
+function mark(o){const cards={},comments=[];for(const f of o.list)if(f.type==='talk')comments.push(f.id);else cards[f.id]=f.type==='gone'?{gone:true,topic:f.topic}:{kind:f.c.kind,text:f.c.text,topic:f.topic,title:get('topics',f.topic).title};
+ lastB={id:'b-'+key(),text:o.text};write('batches',lastB.id,{at:Date.now(),cards,comments});$('manual').hidden=true;
+ $('told').textContent=`${o.list.length} decision${o.list.length===1?'':'s'} copied. Paste ${o.list.length===1?'it':'them'} into any thread.`;$('done').hidden=false;draw()}
+$('copy').addEventListener('click',async()=>{commit();tally();const list=fresh.slice(0,800);if(!ready||!list.length)return;const o={list,text:compose(list)};$('copy').disabled=true;
+ if(await clip(o.text))mark(o);else{offer=o;$('plain').value=o.text;$('manual').hidden=false;$('plain').focus();$('plain').select();tally()}});
+$('mine').addEventListener('click',()=>{if(offer)mark(offer);offer=null});
+$('never').addEventListener('click',()=>{offer=null;$('manual').hidden=true});
+$('again').addEventListener('click',async()=>{$('told').textContent=await clip(lastB.text)?'Copied again.':'The browser blocked copying.'});
+$('unmark').addEventListener('click',()=>{write('batches',lastB.id,null);$('done').hidden=true;draw()});
+$('ok').addEventListener('click',()=>{$('done').hidden=true});
+
 /* ---- hierarchy ---- */
 const row=(go,on,t,small,extra='')=>`<button class="row" data-go="${esc(go)}" aria-current="${on}"><span class="t">${esc(t)}<small>${esc(small)}</small></span>${extra}</button>`;
 const adder=(k,label)=>!ready?'':adding===k?`<form class="newf" data-k="${k}"><input id="new-${k}" maxlength="90" aria-label="Name" placeholder="Name"><button>Add</button></form>`:`<button class="add" data-add="${k}">${label}</button>`;
@@ -161,11 +208,11 @@ function drawTree(){
  const a=AREAS.find(x=>x.id===area),th=themesOf(a);if(!th.some(t=>t.id===theme))theme=th[0].id;
  const T=get('topics',theme);
  $('areas').innerHTML=AREAS.map(x=>row(x.id,x===a,x.title,x.about)).join('');
- $('themes').innerHTML=`<button class="up" data-up="0">Back to areas</button><h2>${esc(a.title)}</h2><p>${esc(a.about)}</p>`+th.map(t=>{const n=topicsOf(t.id).length;return row(t.id,t.id===theme,t.title,n+(n===1?' topic':' topics'))}).join('')+adder('theme','Add a theme');
+ $('themes').innerHTML=`<button class="up" data-up="0">Back to areas</button><h2>${esc(a.title)}</h2><p>${esc(a.about)}</p>`+th.map(t=>{const L=topicsOf(t.id),n=L.length,k=L.reduce((a,x)=>a+newIn(x.id),0);return row(t.id,t.id===theme,t.title,n+(n===1?' topic':' topics')+(k?`, ${k} new`:''))}).join('')+adder('theme','Add a theme');
  let list=topicsOf(theme),head=`<button class="up" data-up="1">Back to ${esc(a.title)}</button><h2>${esc(T.title)}</h2><p>${esc(T.about||'Your theme')}</p>`;
  if(query){const q=query.toLowerCase();list=all('topics').filter(t=>t.level==='topic'&&(t.title+' '+(t.about||'')+' '+cardsOf(t.id).map(c=>c.text).join(' ')).toLowerCase().includes(q));
   head=`<h2>${list.length} found</h2><p>Topics and cards with “${esc(query)}”</p>`}
- $('topics').innerHTML=head+list.map(t=>row(t.id,false,t.title,opinion(t),nums(count([t.id])))).join('')+(query?'':adder('topic','Add a topic')+(T.own&&ready&&!list.length?'<button class="add" data-drop>Delete this theme</button>':''));
+ $('topics').innerHTML=head+list.map(t=>row(t.id,false,t.title,opinion(t),(newIn(t.id)?`<span class="fresh">${newIn(t.id)} new</span>`:'')+nums(count([t.id])))).join('')+(query?'':adder('topic','Add a topic')+(T.own&&ready&&!list.length?'<button class="add" data-drop>Delete this theme</button>':''));
  if(adding)$('new-'+adding)?.focus()}
 $('tree').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
  if(d.up)$('tree').dataset.at=d.up;
@@ -192,6 +239,7 @@ addEventListener('hashchange',route);addEventListener('popstate',route);
 /* ---- diagram ---- */
 const nodes=new Map();let pos={};
 function draw(){
+ tally();
  $('tree').hidden=!!topic;$('board').hidden=!topic;$('wait').hidden=true;
  if(topic&&!get('topics',topic)){topic=null;return draw()}
  if(!topic)return drawTree();
@@ -201,14 +249,14 @@ function drawPath(){const t=get('topics',topic),a=areaOf(theme),L=topicsOf(theme
 $('path').addEventListener('click',e=>{const g=e.target.closest('button')?.dataset.go;if(g)go(g)});
 
 function inner(c){const m=talkOf(topic,c.id==='root'?null:c.id),last=m.at(-1);
- const foot=m.length?`<div class="m">${esc(last.text.length>90?last.text.slice(0,88)+'…':last.text)}${m.length>1?`<br><b>${m.length} comments</b>`:''}</div>`:'';
+ const foot=m.length?`<div class="m${sentM[last.id]?' old':''}">${esc(last.text.length>90?last.text.slice(0,88)+'…':last.text)}${m.length>1?`<br><b>${m.length} comments</b>`:''}</div>`:'';
  if(c.id==='root')return`<div class="big">${esc(c.text)}</div>${foot}<span class="dot" title="Drag to a card to connect"></span>`;
- return`<div class="k">${ic(c.kind)}${c.kind==='yes'?'Yes, do this':'No, avoid this'}${c.start?'<i>Suggested</i>':''}</div>${edit===c.id?`<textarea aria-label="Card text" maxlength="600"></textarea>`:`<div>${esc(c.text)||'<i>Empty card</i>'}</div>`}${foot}<span class="dot" title="Drag to a card to connect"></span>`}
+ return`<div class="k">${ic(c.kind)}${c.kind==='yes'?'Yes, do this':'No, avoid this'}${c.start?'<i>Suggested</i>':isSent(c)?'<i>Copied</i>':''}</div>${edit===c.id?`<textarea aria-label="Card text" maxlength="600"></textarea>`:`<div>${esc(c.text)||'<i>Empty card</i>'}</div>`}${foot}<span class="dot" title="Drag to a card to connect"></span>`}
 function drawNodes(){
  const list=[{id:'root',kind:'root',text:get('topics',topic).title},...cardsOf(topic)],keep=new Set();
  for(const c of list){const k=topic+'|'+c.id;keep.add(k);let el=nodes.get(k);
   if(!el){el=document.createElement('div');el.tabIndex=0;el.setAttribute('role','group');el.dataset.id=c.id;$('world').append(el);nodes.set(k,el)}
-  const h=inner(c),was=el.className;el.className='node '+c.kind+(sel===c.id?' sel':'');
+  const h=inner(c),was=el.className;el.className='node '+c.kind+(c.id!=='root'&&isSent(c)?' sent':'')+(sel===c.id?' sel':'');
   el.setAttribute('aria-label',c.id==='root'?'Topic: '+c.text:(c.kind==='yes'?'Yes card: ':'No card: ')+c.text);
   if(el._h!==h){if(!(edit===c.id&&el._e)){el.innerHTML=h;el._h=h;el._e=edit===c.id;
     if(edit===c.id){const a=el.querySelector('textarea');a.value=c.text;a.style.height=Math.max(76,a.scrollHeight)+'px';a.focus();a.select()}}}
@@ -324,7 +372,7 @@ function drawSide(){
  const t=get('topics',topic),c=sel&&sel!=='root'&&get('cards',sel),card=c?sel:null,k=topic+'|'+card;
  $('who').innerHTML=c?`<h3>${c.kind==='yes'?'Yes card':'No card'}</h3><p>${esc(c.text)}</p>${c.start?'<p class="soft">Claude suggested this card from the transcripts. Choose Keep to accept it, or edit or delete it.</p>':''}`:`<h3>${esc(t.title)}</h3><p>${esc(t.about||'You added this topic.')}</p><p class="soft">${esc(opinion(t))}</p>`;
  $('ch').textContent=c?'Comments on this card':'Comments on this topic';
- $('msgs').innerHTML=talkOf(topic,card).map(m=>`<div class="msg"><div>${esc(m.text)}<small>${esc(new Date(m.at).toLocaleString([],{dateStyle:'medium',timeStyle:'short'}))}</small></div><button data-m="${esc(m.id)}" aria-label="Delete comment">${ic('bin')}</button></div>`).join('');
+ $('msgs').innerHTML=talkOf(topic,card).map(m=>`<div class="msg${sentM[m.id]?' old':''}"><div>${esc(m.text)}<small>${sentM[m.id]?'Copied, ':''}${esc(new Date(m.at).toLocaleString([],{dateStyle:'medium',timeStyle:'short'}))}</small></div><button data-m="${esc(m.id)}" aria-label="Delete comment">${ic('bin')}</button></div>`).join('');
  $('send').disabled=$('say').disabled=!ready;
  const s=c?[]:t.sources||[];if(sideKey!==k){sideKey=k;$('src').innerHTML=s.length?'<h3>From the transcripts</h3>'+s.map(x=>`<details><summary>${x.at[0]==='T'?'Video '+Number(x.at.slice(1,4))+' at '+esc(x.at.slice(5)):esc(x.at)}</summary><p>${esc(x.text)}</p></details>`).join(''):''}}
 $('msgs').addEventListener('click',e=>{const m=e.target.closest('button')?.dataset.m;if(m)act(()=>put('comments',m,null))});
