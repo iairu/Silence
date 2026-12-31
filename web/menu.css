@@ -1,0 +1,59 @@
+/* The menu, built from the drawn interface kit in ui/. High contrast drops the drawings. */
+@font-face { font-family: "Patrick Hand"; src: url(ui/patrick-hand.woff2); font-display: swap; }
+@font-face { font-family: "Patrick Hand SC"; src: url(ui/patrick-hand-sc.woff2); font-display: swap; }
+
+dialog {
+  --ink: #f6ecd2; --dim: #d3cdb6; --edge: #8a5a34; --panel: #17302f; --night: #0c1717;
+  width: min(56rem, 96vw); height: min(40rem, 88dvh); max-width: none; max-height: none; overflow: visible;
+  margin: auto; translate: 0 1rem; padding: 2.6rem 2.2rem 1.9rem; border: 0; color: var(--ink);
+  background: none; font: 1.12rem/1.3 "Patrick Hand", ui-rounded, "Segoe UI", system-ui, sans-serif;
+  border-image: url(ui/window.webp) 60 60 90 160 fill / 2.8rem 2.8rem 4.2rem 7.4rem;
+}
+dialog[open] { display: flex; flex-direction: column; }
+dialog::backdrop { background: #0009; }
+#heading { position: absolute; left: 50%; top: -2.2rem; translate: -50%; display: grid; place-items: center;
+  width: 17rem; height: 4.9rem; margin: 0; background: url(ui/header.webp) center / 100% 100% no-repeat; }
+dialog :is(h1, h2, strong, button, .tag) { font-family: "Patrick Hand SC", "Patrick Hand", ui-rounded, system-ui, sans-serif; font-weight: 400; letter-spacing: .02em; }
+#heading { font-size: 1.9rem; }
+h2 { font-size: 1.4rem; margin: 1.1rem 0 .5rem; color: #ecb765; } #page p { margin: .3rem 0; color: var(--dim); }
+#closeMenu { position: absolute; right: -.5rem; top: -.7rem; width: 3.2rem; min-height: 3.2rem; padding: 0; background: url(ui/close.webp) center / 100% no-repeat; border: 0; }
+
+.tabs { display: flex; justify-content: center; gap: .3rem; }
+.tabs button { display: grid; justify-items: center; width: 5.4rem; padding: .8rem .2rem .85rem; line-height: 1; font-size: 1rem;
+  background: none; border: 0; border-image: url(ui/tab.webp) 14 fill / .8rem; }
+.tabs img { width: 2.7rem; height: 2.7rem; }
+.tabs button[aria-selected=true] { color: var(--ink); background: none; border-image-source: url(ui/tab-open.webp); }
+
+#page { flex: 1; overflow: auto; padding: .2rem .6rem .6rem; margin-top: .4rem; touch-action: pan-y; outline: none; scrollbar-color: #b3372f #0c1717; }
+#page button { min-height: 2.75rem; padding: .3rem 1rem .4rem; background: none; border: 0; font-size: 1.1rem;
+  border-image: url(ui/button.webp) 15 16 17 16 fill / .6rem .65rem .7rem .65rem; }
+#page button:is(:hover, [aria-pressed=true]):not(:disabled) { color: var(--ink); border-image-source: url(ui/button-lit.webp); border-image-slice: 18 20 20 20 fill; }
+#page button:disabled { opacity: .45; filter: saturate(.3); }
+
+.items { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(17.5rem, 100%), 1fr)); gap: .5rem; }
+.item { display: grid; grid-template-columns: 4.6rem 1fr; gap: 0 .7rem; align-content: start; padding: .95rem 1rem 1.1rem; border-image: url(ui/card.webp) 16 fill / .85rem; }
+.item > :not(.icon) { grid-column: 2; }
+.item strong { font-size: 1.25rem; line-height: 1.1; } .item small { font-size: 1rem; color: #eadfc4; }
+.item .row { margin-top: .4rem; flex-wrap: wrap; gap: .3rem; }
+.icon { grid-row: 1 / span 5; align-self: start; width: 4.6rem; height: 4.6rem; padding: .45rem; background: url(ui/slot.webp) center / 100% no-repeat; }
+.icon.bare { padding: 0; background: none; }
+.r1 strong { color: #7fe0a4; } .r2 strong { color: #9cc4ff; } .r3 strong { color: #dcb0ff; }
+.empty { opacity: .75; }
+.known { border-image-source: url(ui/card-known.webp); } .known small { color: var(--ink); }
+.key { font-size: 1rem; color: #ecb765; }
+
+.setting { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding: .45rem .3rem; border-bottom: 2px solid #8a5a3466; }
+.setting .row { gap: .3rem; flex-wrap: wrap; } input[type=range] { width: 12rem; min-height: 2.75rem; accent-color: #e0453a; }
+#page .switch { width: 6rem; min-height: 2.8rem; border-image: none; background: url(ui/off.webp) center / 100% no-repeat; }
+#page .switch[aria-checked=true] { background-image: url(ui/on.webp); }
+
+@media (max-width: 40rem) { dialog { padding: 2.4rem 1.4rem 1.5rem; } .tabs button { width: 4.6rem; font-size: .85rem; } #closeMenu { right: 0; } }
+@media (max-height: 30rem) { dialog { height: 84dvh; padding-top: 2rem; } #heading { height: 3.6rem; width: 13rem; top: -1.7rem; font-size: 1.4rem; }
+  .tabs button { display: flex; align-items: center; gap: .2rem; width: auto; padding: .3rem .7rem; } .tabs img { width: 1.6rem; height: 1.6rem; } }
+
+.contrast dialog { --ink: #fff; --dim: #fff; font-family: ui-rounded, "Segoe UI", system-ui, sans-serif; background: #000; border: 3px solid #fff; border-image: none; }
+.contrast dialog :is(h1, h2, strong, button) { font-family: inherit; color: #fff; }
+.contrast #heading { background: #000; }
+.contrast .item, .contrast #page button:not(.switch), .contrast .tabs button { border: 2px solid #fff; border-image: none; background: #000; }
+.contrast .known { border-width: 4px; }
+.contrast #page button[aria-pressed=true], .contrast .tabs button[aria-selected=true] { background: #fff; color: #000; }

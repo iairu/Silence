@@ -1,0 +1,145 @@
+//! The only place where the page and the game talk to each other.
+//!
+//! The page sends inputs, menu choices and settings in; it reads one small
+//! JSON picture of the player and a list of things that just happened.
+
+use crate::look::Look;
+use rpg_core::math::v2;
+use rpg_core::world::Save;
+use rpg_core::{Command, Input};
+use std::cell::RefCell;
+use wasm_bindgen::prelude::*;
+
+#[derive(Default)]
+pub struct Bridge {
+    pub input: Input,
+    pub commands: Vec<Command>,
+    pub look: Option<Look>,
+    pub speed: f32,
+    pub paused: bool,
+    pub start_from: Option<Save>,
+    pub view: String,
+    pub notes: Vec<String>,
+    pub save: String,
+}
+
+thread_local! {
+    pub static BRIDGE: RefCell<Bridge> = RefCell::new(Bridge {
+        speed: 1.0,
+        paused: true,
+        ..Default::default()
+    });
+}
+
+pub fn with<T>(f: impl FnOnce(&mut Bridge) -> T) -> T {
+    BRIDGE.with_borrow_mut(f)
+}
+
+/// Held buttons, one bit each. The page uses the same numbers.
+const ATTACK: u32 = 1;
+const GUARD: u32 = 2;
+const SPRINT: u32 = 4;
+const DODGE: u32 = 8;
+const INTERACT: u32 = 16;
+const EAT: u32 = 32;
+/// The first of seven bits, one per ability.
+const ABILITY: u32 = 64;
+
+/// `pressed` holds buttons that went down since the last call; they stay set
+/// until the rules have seen them, so a quick tap is never lost.
+#[wasm_bindgen]
+pub fn set_input(mx: f32, my: f32, aim_x: f32, aim_y: f32, held: u32, pressed: u32) {
+    with(|b| {
+        let i = &mut b.input;
+        let mv = v2(mx, my);
+        i.mv = if mv.is_finite() { mv } else { v2(0.0, 0.0) };
+        let aim = v2(aim_x, aim_y);
+        i.aim = (aim.is_finite() && aim.len() > 0.01).then_some(aim);
+        i.attack = (held | pressed) & ATTACK != 0;
+        i.guard = (held | pressed) & GUARD != 0;
+        i.sprint = held & SPRINT != 0;
+        i.dodge |= pressed & DODGE != 0;
+        i.interact |= pressed & INTERACT != 0;
+        i.eat |= pressed & EAT != 0;
+        i.ability =
+            (0..rpg_core::abilities::COUNT).find(|n| pressed & (ABILITY << n) != 0).or(i.ability);
+    });
+}
+
+/// A menu choice, for example `{"do":"equip","id":4}`.
+#[wasm_bindgen]
+pub fn command(json: &str) -> Result<(), JsError> {
+    let c: Command = serde_json::from_str(json)?;
+    with(|b| b.commands.push(c));
+    Ok(())
+}
+
+#[wasm_bindgen]
+pub fn set_look(
+    map: bool,
+    blend: u32,
+    step: u32,
+    strokes: f32,
+    rich: f32,
+    blur: f32,
+    contrast: bool,
+    calm: bool,
+    bars: bool,
+) {
+    let near = |v: f32, low: f32, high: f32| if v.is_finite() { v.clamp(low, high) } else { 1.0 };
+    with(|b| {
+        b.look = Some(Look {
+            flat_goal: map as u32 as f32,
+            flat: 0.0,
+            blend: blend.min(2),
+            step: step.min(2),
+            strokes: near(strokes, 0.0, 2.0),
+            rich: near(rich, 0.0, 2.0),
+            blur: near(blur, 0.3, 3.0),
+            contrast,
+            calm,
+            bars,
+            pale: 0.0,
+        })
+    });
+}
+
+#[wasm_bindgen]
+pub fn set_pace(speed: f32, paused: bool) {
+    with(|b| {
+        b.speed = if speed.is_finite() { speed.clamp(0.3, 1.0) } else { 1.0 };
+        b.paused = paused;
+    });
+}
+
+#[wasm_bindgen]
+pub fn view() -> String {
+    with(|b| b.view.clone())
+}
+
+/// Takes everything that happened since the last call, as a JSON list.
+#[wasm_bindgen]
+pub fn take_notes() -> String {
+    with(|b| format!("[{}]", std::mem::take(&mut b.notes).join(",")))
+}
+
+/// The newest save, or an empty text when nothing changed.
+#[wasm_bindgen]
+pub fn take_save() -> String {
+    with(|b| std::mem::take(&mut b.save))
+}
+
+/// Starts the game from a save. An unreadable or newer save is refused, so the
+/// page can keep it instead of writing over it.
+#[wasm_bindgen]
+pub fn start(save: &str) -> Result<(), JsError> {
+    if !save.is_empty() {
+        let s: Save = serde_json::from_str(save)?;
+        if s.version != rpg_core::world::SAVE_VERSION {
+            return Err(JsError::new("this save is from another version of the game"));
+        }
+        with(|b| b.start_from = Some(s));
+    }
+    crate::run();
+    Ok(())
+}

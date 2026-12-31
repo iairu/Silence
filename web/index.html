@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The Untitled RPG</title>
+<meta name="claude:search" content="A playable browser action RPG in an early test. The player explores a meadow, parries enemies, stores echoes of their attacks and releases them, collects gear and learns skills. Drawn in 2.5D, with a 2D map and hardly any interface. Works with keyboard, mouse, touch and gamepad.">
+<meta name="description" content="A small action RPG in 2.5D, drawn in brush strokes.">
+<meta name="theme-color" content="#14131c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="menu.css">
+</head>
+<body>
+<div id="stage"><canvas id="game" aria-label="Game view" tabindex="-1"></canvas></div>
+
+<div id="low" aria-hidden="true"></div>
+<div id="hud" hidden>
+  <p id="lowText" class="unseen" role="status"></p>
+  <section class="vitals" aria-label="You">
+    <div class="bar health"><i></i><b id="healthText"></b></div>
+    <div class="bar stamina"><i></i></div>
+    <div class="row"><span id="level"></span><span id="meals"></span></div>
+    <div id="echoes" aria-label="Echoes"></div>
+  </section>
+  <p id="goal"></p>
+  <div id="boss" hidden><span></span><div class="bar"><i></i></div></div>
+  <nav class="corner">
+    <button id="mapButton" type="button" aria-label="Map" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></svg></button>
+    <button id="menuButton" type="button" aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  </nav>
+  <p id="talk" role="status" aria-live="polite" hidden></p>
+  <button id="near" type="button" hidden></button>
+  <div id="feed" role="status" aria-live="polite"></div>
+  <div id="numbers" aria-hidden="true"></div>
+  <div id="spells" role="group" aria-label="Abilities"></div>
+  <div id="touch" hidden>
+    <div id="stick"><i></i></div>
+    <div class="pads">
+      <button type="button" data-hold="attack">Attack</button>
+      <button type="button" data-hold="guard">Guard</button>
+      <button type="button" data-tap="dodge">Dodge</button>
+      <button type="button" data-tap="eat">Eat</button>
+      <button type="button" id="spellsButton" aria-expanded="false" aria-controls="spells">Abilities</button>
+    </div>
+  </div>
+</div>
+
+<main id="title">
+  <h1>The Untitled RPG</h1>
+  <p id="loading" role="status">Loading the meadow…</p>
+  <div id="startButtons" hidden>
+    <button id="play" class="big" type="button">Play</button>
+    <button id="titleSettings" type="button">Settings</button>
+    <button id="install" type="button" hidden>Install for offline play</button>
+  </div>
+  <p id="installHint" hidden>To play offline, tap Share and then “Add to Home Screen”.</p>
+</main>
+
+<dialog id="menu" aria-labelledby="heading">
+  <h1 id="heading"></h1>
+  <div class="tabs" role="tablist"></div>
+  <div id="page" role="tabpanel" tabindex="-1"></div>
+  <button id="closeMenu" type="button" aria-label="Back to the game"></button>
+</dialog>
+<script type="module" src="main.js"></script>
+</body>
+</html>

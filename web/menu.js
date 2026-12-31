@@ -1,0 +1,226 @@
+// The menu: gear, skills, settings, controls.
+import { settings, change, KEYS, FIXED } from "./settings.js";
+
+const TABS = ["Inventory", "Skills", "Settings", "Controls"];
+const dialog = document.querySelector("#menu");
+const tabs = dialog.querySelector(".tabs");
+const page = document.querySelector("#page");
+let tab = "Inventory";
+let game;
+
+/// Makes an element. Text always goes in as text, never as markup.
+export function el(tag, props = {}, ...children) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === "on") e.addEventListener("click", v);
+    else if (k.includes("-") || k === "role") e.setAttribute(k, v);
+    else e[k] = v;
+  }
+  e.append(...children.filter((c) => c != null));
+  return e;
+}
+const button = (text, on, more = {}) => el("button", { type: "button", on, ...more }, text);
+
+/// A drawing from ui/. The words beside it say the same, so it stays silent.
+const art = (name, className = "") => el("img", { src: `ui/${name}.webp`, alt: "", className, draggable: false });
+const icon = (name, bare) => art(name, bare ? "icon bare" : "icon");
+const DRAWN = { "Blade and shield": "sword", Greatsword: "sword", Bow: "bow", Armour: "tunic", Charm: "amulet" };
+const ABILITY = ["spin", "let-go", "leap", "shout", "ward", "mend", "chorus"];
+
+export function setup(api) {
+  game = api;
+  for (const name of TABS) {
+    const t = button("", () => show(name), { role: "tab", id: "tab-" + name });
+    t.append(art(name.toLowerCase()), name);
+    tabs.append(t);
+  }
+  tabs.addEventListener("keydown", (e) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (!step) return;
+    show(TABS[(TABS.indexOf(tab) + step + TABS.length) % TABS.length]);
+    document.querySelector("#tab-" + tab).focus();
+  });
+  document.querySelector("#closeMenu").addEventListener("click", () => dialog.close());
+  dialog.addEventListener("close", () => game.closed());
+}
+
+export const at = () => tab;
+export const isOpen = () => dialog.open;
+export const close = () => dialog.close();
+
+export function open(name = tab) {
+  if (!dialog.open) dialog.showModal();
+  show(name);
+}
+
+function show(name) {
+  tab = name;
+  document.querySelector("#heading").textContent = name;
+  for (const t of tabs.children) {
+    const here = t.id === "tab-" + name;
+    t.setAttribute("aria-selected", here);
+    t.tabIndex = here ? 0 : -1;
+  }
+  page.setAttribute("aria-labelledby", "tab-" + name);
+  page.scrollTop = 0;
+  draw();
+}
+
+/// Rebuilds the open page, keeping the scroll position and the focused button.
+export function draw() {
+  if (!dialog.open) return;
+  const top = page.scrollTop;
+  const buttons = () => [...page.querySelectorAll("button, input")];
+  const at = buttons().indexOf(document.activeElement);
+  page.replaceChildren(...{ Inventory: gear, Skills: skills, Settings: options, Controls: controls }[tab]());
+  page.scrollTop = top;
+  if (at >= 0) (buttons()[at] ?? buttons().at(-1) ?? page).focus();
+}
+
+const send = (command) => { game.command(command); };
+
+function card(item, view, ...actions) {
+  return el("div", { className: "item r" + item.rarity },
+    icon(DRAWN[item.kind] ?? "amulet"),
+    el("strong", {}, item.name),
+    el("small", {}, `${view.rarities[item.rarity]} · ${item.kind} · power ${item.power}`),
+    item.trait && el("small", {}, item.trait),
+    actions.length ? el("div", { className: "row" }, ...actions) : null);
+}
+
+function gear() {
+  const v = game.view();
+  if (!v) return [el("p", {}, "Start the game first.")];
+  const empty = (name, drawing) => el("div", { className: "item empty" }, icon(drawing), el("strong", {}, name), el("small", {}, "Nothing yet"));
+  const worn = [card(v.weapon, v),
+    v.armor ? card(v.armor, v) : empty("Armour", "no-tunic"),
+    v.charm ? card(v.charm, v) : empty("Charm", "no-amulet")];
+  return [
+    el("p", {}, `Level ${v.level}, ${Math.floor(v.xp * 100)}% of the way to the next. Meals: ${v.meals}. Next: ${v.goal}.`),
+    el("h2", {}, "Wearing"),
+    el("div", { className: "items" }, ...worn),
+    el("h2", {}, `Bag (${v.bag.length} of 24)`),
+    v.bag.length ? null : el("p", {}, "Empty. Enemies and chests drop gear."),
+    el("div", { className: "items" }, ...v.bag.map((i) => card(i, v,
+      button("Wear", () => send({ do: "equip", id: i.id }), { "aria-label": "Wear " + i.name }),
+      button("Salvage", () => send({ do: "salvage", id: i.id }), { "aria-label": "Salvage " + i.name })))),
+    el("h2", {}, "Forge"),
+    el("p", {}, `${v.forgeCost} scrap of one rarity make a new item of that rarity. Salvaged gear sometimes gives better scrap than it was.`),
+    ...v.rarities.map((name, r) => el("div", { className: "setting" },
+      el("span", {}, `${name} scrap: ${v.scrap[r]}`),
+      el("div", { className: "row" }, ...v.kinds.map((kind, k) =>
+        button(kind, () => send({ do: "forge", rarity: r, kind: k }),
+          { disabled: v.scrap[r] < v.forgeCost, "aria-label": `Forge ${name} ${kind}` }))))),
+  ].filter(Boolean);
+}
+
+function skills() {
+  const v = game.view();
+  if (!v) return [el("p", {}, "Start the game first.")];
+  const branches = [...new Set(v.skills.map((s) => s.branch))];
+  return [
+    el("div", { className: "setting" },
+      el("strong", {}, `${v.points} points to spend`),
+      button("Take all points back", () => send({ do: "forget_all" }))),
+    el("h2", {}, "Abilities"),
+    el("div", { className: "items" }, ...v.abilities.map((a, i) => el("div", { className: "item" },
+      icon(ABILITY[i]), el("strong", {}, a.name), el("span", { className: "key" }, "Key " + a.keys), el("small", {}, a.text), el("small", {}, `Ready again after ${a.rest} s`)))),
+    el("h2", {}, "Skill points"),
+    el("p", {}, "You gain a point with every level. Taking points back is always free."),
+    ...branches.flatMap((b) => [
+      el("h2", {}, b),
+      el("div", { className: "items" }, ...v.skills.filter((s) => s.branch === b).map((s) =>
+        el("div", { className: "item" + (s.known ? " known" : "") },
+          icon(s.known ? s.branch.toLowerCase() : "unknown", true),
+          el("strong", {}, s.name), el("small", {}, s.text),
+          el("div", { className: "row" }, s.known ? "Learned" :
+            button("Learn", () => send({ do: "learn", skill: s.id }),
+              { disabled: !s.open || !v.points, "aria-label": "Learn " + s.name }))))),
+    ]),
+  ];
+}
+
+function choice(label, key, values) {
+  return el("div", { className: "setting", role: "group", "aria-label": label },
+    el("span", {}, label),
+    el("div", { className: "row" }, ...values.map(([text, value]) =>
+      button(text, () => { change({ [key]: value }); draw(); }, { "aria-pressed": settings[key] === value }))));
+}
+
+function slider(label, key, min, max, step) {
+  const input = el("input", { type: "range", min, max, step, value: settings[key], "aria-label": label });
+  input.addEventListener("change", () => change({ [key]: Number(input.value) }));
+  return el("div", { className: "setting" }, el("span", {}, label), input);
+}
+
+function toggle(label, key) {
+  return el("div", { className: "setting" }, el("span", {}, label),
+    el("button", { type: "button", className: "switch", role: "switch", "aria-label": label, "aria-checked": settings[key],
+      on: () => { change({ [key]: !settings[key] }); draw(); } }));
+}
+let sure = false;
+
+function options() {
+  const wipe = button(sure ? "Yes, delete my progress" : "Start over", () => {
+    if (sure) game.wipe();
+    sure = !sure;
+    draw();
+  });
+  return [
+    toggle("Bars and numbers", "bars"),
+    choice("Game speed", "speed", [["Full", 1], ["85%", 0.85], ["70%", 0.7], ["50%", 0.5]]),
+    choice("Text size", "size", [["Normal", 1], ["Large", 1.25], ["Largest", 1.5]]),
+    toggle("High contrast", "contrast"),
+    toggle("Calm motion", "calm"),
+    toggle("Sharpest picture (slower)", "sharp"),
+    toggle("Swap touch sides", "mirror"),
+    slider("Volume", "volume", 0, 1, 0.05),
+    el("h2", {}, "Art lab"),
+    el("p", {}, "Compare versions of the look on everything at once."),
+    choice("Base blend", "base", [["Difference", 0], ["Exclusion", 1], ["None", 2]]),
+    choice("Show", "step", [["Finished", 0], ["Masks only", 1], ["Before colour", 2]]),
+    slider("Brush strokes", "strokes", 0, 2, 0.25),
+    slider("Overlay colour", "rich", 0, 2, 0.25),
+    slider("Blur radius", "blur", 0.4, 2.6, 0.2),
+    el("h2", {}, "Progress"),
+    el("div", { className: "setting" }, el("span", {}, "Progress is saved on this device."), wipe),
+  ];
+}
+
+const NAMES = {
+  up: "Up", down: "Down", left: "Left", right: "Right", attack: "Attack, hold for a heavy one",
+  guard: "Guard, just in time to parry", dodge: "Dodge", sprint: "Sprint",
+  eat: "Eat", map: "Map", menu: "Menu",
+};
+
+function controls() {
+  const row = (name) => {
+    const b = button(settings.keys[name].replace(/^Key|^Digit/, ""), () => {
+      b.textContent = "Press a key…";
+      const take = (e) => {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (e.code !== "Escape" && !FIXED[e.code]) {
+          const keys = { ...settings.keys };
+          // A key does one thing: whoever had it gets the old key instead.
+          const other = Object.keys(keys).find((k) => keys[k] === e.code);
+          if (other) keys[other] = keys[name];
+          keys[name] = e.code;
+          change({ keys });
+        }
+        draw();
+      };
+      addEventListener("keydown", take, { capture: true, once: true });
+    }, { "aria-label": `${NAMES[name]}: ${settings.keys[name]}. Change key` });
+    return el("div", { className: "setting" }, el("span", {}, NAMES[name]), b);
+  };
+  return [
+    el("p", {}, "Mouse: left attacks, right guards. Arrow keys also move. Without a mouse, attacks turn to the nearest enemy."),
+    el("p", {}, "Gamepad: X attack, left shoulder guard, B dodge, right shoulder sprint, A use, Y eat, back button map. Directional pad: four abilities, three more while holding the right shoulder."),
+    el("p", {}, "Touch: drag the stick past its edge to sprint."),
+    ...[["Inventory", "B"], ["Interact", "F"], ["Abilities, explained under Skills", "Q, E, R, T, G, Y or Z, X"]].map(([name, key]) => el("div", { className: "setting" },
+      el("span", {}, name), el("span", {}, key))),
+    ...Object.keys(NAMES).map(row),
+    button("Reset keys", () => { change({ keys: { ...KEYS } }); draw(); }),
+  ];
+}

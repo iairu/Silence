@@ -1,0 +1,19 @@
+//! The rules of the game. No graphics, no browser, no clock: the same inputs
+//! always give the same result, so every rule here can be tested on its own.
+
+pub mod abilities;
+pub mod combat;
+pub mod enemy;
+pub mod healer;
+pub mod items;
+pub mod math;
+pub mod player;
+pub mod skills;
+pub mod tuning;
+pub mod world;
+
+pub use math::V2;
+pub use world::{Command, Event, Input, Save, World};
+
+/// The rules advance in fixed steps of this many seconds.
+pub const STEP: f32 = 1.0 / 60.0;

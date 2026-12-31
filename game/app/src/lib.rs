@@ -1,0 +1,219 @@
+//! The browser game: draws the rules from `rpg-core` and listens to the page.
+
+mod actors;
+mod bridge;
+mod brushwork;
+mod look;
+mod recipes;
+mod stage;
+
+use bevy::prelude::*;
+use bevy::window::WindowResolution;
+use bridge::with;
+use look::{Look, smooth};
+use rpg_core::abilities::ABILITIES;
+use rpg_core::items::{KINDS, RARITIES};
+use rpg_core::math::V2;
+use rpg_core::skills::{SKILLS, open};
+use rpg_core::{Event, STEP, World as Rules};
+use serde_json::{Value, json};
+
+/// The rules, and what happened during this frame.
+#[derive(Resource)]
+pub struct Game {
+    pub rules: Rules,
+    pub events: Vec<Event>,
+    left_over: f32,
+    /// Seconds of slow motion left, after a parry.
+    slow: f32,
+}
+
+fn run() {
+    let rules = match with(|b| b.start_from.take()) {
+        Some(save) => Rules::from_save(save),
+        None => Rules::new(2026),
+    };
+    App::new()
+        .insert_resource(Game { rules, events: vec![], left_over: 0.0, slow: 0.0 })
+        .insert_resource(ClearColor(Color::srgb_u8(168, 190, 200)))
+        .add_plugins(DefaultPlugins.set(WindowPlugin {
+            primary_window: Some(Window {
+                canvas: Some("#game".into()),
+                fit_canvas_to_parent: true,
+                // The page handles keys, mouse and touch.
+                prevent_default_event_handling: false,
+                resolution: WindowResolution::default(),
+                ..default()
+            }),
+            ..default()
+        }))
+        .add_plugins((look::LookPlugin, stage::StagePlugin, actors::ActorsPlugin))
+        .add_systems(PreUpdate, advance)
+        .add_systems(Last, tell_page)
+        .run();
+}
+
+fn advance(time: Res<Time>, mut game: ResMut<Game>, mut look: ResMut<Look>) {
+    let game = &mut *game;
+    game.events.clear();
+    let (mut input, commands, new_look, speed, paused) =
+        with(|b| (b.input, std::mem::take(&mut b.commands), b.look.take(), b.speed, b.paused));
+    if let Some(l) = new_look {
+        let (flat, pale) = (look.flat, look.pale);
+        look.set_if_neq(Look { flat, pale, ..l });
+    }
+    for c in commands {
+        game.rules.command(c);
+    }
+    if !paused {
+        let mut dt = time.delta_secs().min(0.1) * speed;
+        if game.slow > 0.0 && !look.calm {
+            game.slow -= time.delta_secs();
+            dt *= 0.35;
+        }
+        game.left_over += dt;
+        let mut stepped = false;
+        while game.left_over >= STEP {
+            game.left_over -= STEP;
+            game.rules.step(input);
+            (input.dodge, input.interact, input.eat) = (false, false, false);
+            input.ability = None;
+            stepped = true;
+        }
+        if stepped {
+            with(|b| {
+                (b.input.dodge, b.input.interact, b.input.eat) = (false, false, false);
+                b.input.ability = None;
+            });
+        }
+    }
+    game.events = std::mem::take(&mut game.rules.events);
+    if game.events.iter().any(|e| matches!(e, Event::Parried { .. })) {
+        game.slow = 0.14;
+    }
+}
+
+/// Turns what happened into notes the page can show, play and read out.
+fn note(event: &Event, screen: &dyn Fn(V2) -> Value) -> Option<Value> {
+    Some(match event {
+        Event::Swing { heavy } => json!({"k": if *heavy { "heavy" } else { "swing" }}),
+        Event::Hit { at, amount, heavy } => {
+            json!({"k": "hit", "at": screen(*at), "n": amount, "heavy": heavy})
+        }
+        Event::Hurt { at, amount } => json!({"k": "hurt", "at": screen(*at), "n": amount}),
+        Event::Blocked { .. } => json!({"k": "block"}),
+        Event::Parried { at, shape } => {
+            json!({"k": "parry", "at": screen(*at), "text": shape.name()})
+        }
+        Event::Released { shapes, .. } => {
+            json!({"k": "release", "n": shapes.len()})
+        }
+        Event::Ring { friendly, .. } => json!({"k": if *friendly { "ring" } else { "slam" }}),
+        Event::Died { foe, .. } => json!({"k": "died", "text": foe.stats().name}),
+        Event::LevelUp { level } => json!({"k": "level", "n": level}),
+        Event::Got { text } => json!({"k": "got", "text": text}),
+        Event::Rested => json!({"k": "rest"}),
+        Event::Lifted { .. } => json!({"k": "lifted"}),
+        Event::Fell => json!({"k": "fell"}),
+        Event::Cast { ability, .. } => json!({"k": "cast", "n": ability}),
+        Event::NotReady { ability, left } => {
+            json!({"k": "wait", "n": ability, "left": left.ceil()})
+        }
+        Event::Ate => json!({"k": "eat"}),
+        Event::Saved => return None,
+    })
+}
+
+fn tell_page(
+    game: Res<Game>,
+    camera: Single<(&Camera, &GlobalTransform), With<Camera3d>>,
+    mut frame: Local<u32>,
+) {
+    let (camera, eye) = *camera;
+    let screen = |p: V2| -> Value {
+        match camera.world_to_viewport(eye, stage::ground(p) + Vec3::Y * 1.4) {
+            Ok(v) => json!([v.x as i32, v.y as i32]),
+            Err(_) => Value::Null,
+        }
+    };
+    let rules = &game.rules;
+    let notes: Vec<String> =
+        game.events.iter().filter_map(|e| note(e, &screen)).map(|v| v.to_string()).collect();
+    let save = (game.events.contains(&Event::Saved))
+        .then(|| serde_json::to_string(&rules.save()).unwrap_or_default());
+
+    // Bars do not need more than twenty updates a second.
+    *frame += 1;
+    let view = (*frame % 3 == 1 || !game.events.is_empty()).then(|| picture(rules).to_string());
+    with(|b| {
+        b.notes.extend(notes);
+        // A page in the background does not collect notes. Keep only the newest.
+        let extra = b.notes.len().saturating_sub(200);
+        b.notes.drain(..extra);
+        if let Some(s) = save {
+            b.save = s;
+        }
+        if let Some(v) = view {
+            b.view = v;
+        }
+    });
+}
+
+fn item(i: &rpg_core::items::Item) -> Value {
+    json!({
+        "id": i.id,
+        "name": i.name(),
+        "kind": i.kind.name(),
+        "rarity": i.rarity as usize,
+        "power": i.power,
+        "trait": i.special.map(|t| t.text()),
+    })
+}
+
+fn picture(w: &Rules) -> Value {
+    let (h, b) = (&w.hero, &w.body);
+    let boss = w
+        .foes
+        .iter()
+        .find(|f| f.foe == rpg_core::enemy::Foe::Warden && f.in_fight())
+        .map(|f| json!({"name": f.foe.stats().name, "health": f.health / f.max_health}));
+    json!({
+        "at": [b.at.x, b.at.y],
+        "health": b.health.ceil(),
+        "maxHealth": h.max_health(),
+        "stamina": b.stamina,
+        "xp": h.xp as f32 / h.xp_needed() as f32,
+        "level": h.level,
+        "points": h.points_left(),
+        "meals": h.meals,
+        "echoes": b.echoes.iter().map(|e| e.shape.name()).collect::<Vec<_>>(),
+        "echoSlots": h.max_echoes(),
+        "primed": b.primed > 0.0,
+        "goal": w.goal(),
+        "near": w.nearby(),
+        // What the healer says. The price is never sent to the page.
+        "talk": w.talk.as_ref().map(|t| t.now()),
+        "spirit": b.spirit,
+        "abilities": ABILITIES.iter().zip(b.rests).map(|(a, left)| json!({
+            "keys": a.keys, "name": a.name, "text": a.text, "rest": a.rest, "left": left.ceil(),
+        })).collect::<Vec<_>>(),
+        "boss": boss,
+        "weapon": item(&h.weapon),
+        "armor": h.armor.as_ref().map(item),
+        "charm": h.charm.as_ref().map(item),
+        "bag": h.bag.iter().map(item).collect::<Vec<_>>(),
+        "scrap": h.scrap,
+        "forgeCost": rpg_core::items::FORGE_COST,
+        "rarities": RARITIES.map(|r| format!("{r:?}")),
+        "kinds": KINDS.map(|k| k.name()),
+        "skills": SKILLS.iter().enumerate().map(|(i, s)| json!({
+            "id": s.id, "branch": s.branch, "name": s.name, "text": s.text,
+            "known": h.knows(s.id), "open": open(i, &h.known),
+        })).collect::<Vec<_>>(),
+    })
+}
+
+/// How far the world has folded flat, from 0 (the game) to 1 (the map).
+pub fn flatness(look: &Look) -> f32 {
+    smooth(look.flat)
+}
