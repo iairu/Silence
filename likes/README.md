@@ -8,7 +8,8 @@ The design background for the game. Each entry says what is liked, why, by whom,
 | `diagrams/` | Your diagrams, one file per entry |
 | `transcripts/` | Clear text of each video |
 | `polls/` | Results of community flashcard polls. Created with the first poll |
-| `tools/` | Two small scripts for adding and checking |
+| `board/` | The interactive board: areas, themes, and a diagram for each topic |
+| `tools/` | Small scripts for adding, checking and filling the board |
 
 ## Themes
 
@@ -37,7 +38,13 @@ The levels are:
 - **Undecided**: no clear opinion yet.
 - **Rejects**: disliked or decided against.
 
-## Add a diagram
+Below the text, each entry lists its cards. **Yes** says what to do and **No** says what not to do. Cards start as Claude's suggestions, based on the transcripts, until Ondrej keeps or changes them on the board.
+
+## Update the board
+
+Run `python3 tools/board.py`, then publish `board/index.html` and `board/likes.json` together. Changes made on the board are saved with the board itself, not here. Copy accepted cards back into `entries/`.
+
+## Add a diagram file
 
 1. Pick an entry and note its id, such as `combat-04`.
 2. Save the diagram in `diagrams/` under that id: `combat-04.png`, `.jpg`, `.svg`, or a `.md` file with a Mermaid chart.
