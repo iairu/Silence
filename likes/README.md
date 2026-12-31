@@ -1,12 +1,13 @@
-# Things Asmongold really likes
+# Things Asmongold and the community really like
 
-The design background for the game. Each entry says what he likes, why, and where he said it.
+The design background for the game. Each entry says what is liked, why, by whom, and where that comes from.
 
 | Folder | What is in it |
 | --- | --- |
 | `entries/` | The database, one file per theme |
 | `diagrams/` | Your diagrams, one file per entry |
 | `transcripts/` | Clear text of each video |
+| `polls/` | Results of community flashcard polls. Created with the first poll |
 | `tools/` | Two small scripts for adding and checking |
 
 ## Themes
@@ -21,12 +22,20 @@ The design background for the game. Each entry says what he likes, why, and wher
 [Avoid](entries/avoid.md) ·
 [Undecided](entries/undecided.md)
 
-Each entry has one level:
+Under its title, each entry has one line per voice, **Asmongold** or **Community**, with a level and the sources. The two can disagree:
 
-- **Loves**: he praises it strongly, or built the game around it.
-- **Likes**: he wants it or approves of it.
-- **Undecided**: he has not made up his mind.
-- **Rejects**: he dislikes it or decided against it.
+```
+**Loves** · Asmongold · [T002 4:19](../transcripts/002-great-sword-loot-and-world.md)
+
+**Rejects** · Community · [P001](../polls/001-example.md)
+```
+
+The levels are:
+
+- **Loves**: strong praise, or the game is built around it.
+- **Likes**: wanted or approved.
+- **Undecided**: no clear opinion yet.
+- **Rejects**: disliked or decided against.
 
 ## Add a diagram
 
@@ -51,9 +60,15 @@ Each entry has one level:
 3. Update the entries. If he repeats something, add the source to the entry. If he changes his mind, move the entry and say so. Never reuse an id.
 4. Run `python3 tools/check.py`.
 
+## Add a poll
+
+1. Save the result as `polls/NNN-short-title.md`: the date, the number of voters, and the keep, drop and comment counts per card. Leave out names and other personal details.
+2. Add a Community line to each matching entry, on its own line with a blank line before it. If nothing matches, make a new entry with only a Community line.
+3. Run `python3 tools/check.py`.
+
 ## Rules for using it
 
-- Only his own opinions count. He reads chat aloud and talks to AI voices, and those are not his views unless he agrees.
+- In transcripts, only his own opinions count. He reads chat aloud and talks to AI voices. Those are not his views unless he agrees, and they are not Community votes either.
 - An entry is a preference, not something to copy. Make original characters, names and art.
 - Raw transcripts stay out of this repository, because it is public.
 - His secret boss is modeled on a real streamer. Keep the greedy boss idea and leave out the person and the sexualized design.
