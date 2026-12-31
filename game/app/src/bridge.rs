@@ -93,6 +93,7 @@ pub fn set_look(
             blur: near(blur, 0.3, 3.0),
             contrast,
             calm,
+            pale: 0.0,
         })
     });
 }

@@ -58,8 +58,8 @@ fn advance(time: Res<Time>, mut game: ResMut<Game>, mut look: ResMut<Look>) {
     let (mut input, commands, new_look, speed, paused) =
         with(|b| (b.input, std::mem::take(&mut b.commands), b.look.take(), b.speed, b.paused));
     if let Some(l) = new_look {
-        let flat = look.flat;
-        look.set_if_neq(Look { flat, ..l });
+        let (flat, pale) = (look.flat, look.pale);
+        look.set_if_neq(Look { flat, pale, ..l });
     }
     for c in commands {
         game.rules.command(c);
@@ -108,6 +108,7 @@ fn note(event: &Event, screen: &dyn Fn(V2) -> Value) -> Option<Value> {
         Event::LevelUp { level } => json!({"k": "level", "n": level}),
         Event::Got { text } => json!({"k": "got", "text": text}),
         Event::Rested => json!({"k": "rest"}),
+        Event::Lifted { .. } => json!({"k": "lifted"}),
         Event::Fell => json!({"k": "fell"}),
         Event::Ate => json!({"k": "eat"}),
         Event::Saved => return None,
@@ -181,6 +182,9 @@ fn picture(w: &Rules) -> Value {
         "primed": b.primed > 0.0,
         "goal": w.goal(),
         "near": w.nearby(),
+        // What the healer says. The price is never sent to the page.
+        "talk": w.talk.as_ref().map(|t| t.now()),
+        "spirit": b.spirit,
         "boss": boss,
         "weapon": item(&h.weapon),
         "armor": h.armor.as_ref().map(item),

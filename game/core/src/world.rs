@@ -1,6 +1,7 @@
 use crate::STEP;
 use crate::combat::*;
 use crate::enemy::*;
+use crate::healer::*;
 use crate::items::*;
 use crate::math::*;
 use crate::player::*;
@@ -88,18 +89,51 @@ pub enum Command {
 /// Something that happened, for the picture, the sound and the messages.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
-    Swing { heavy: bool },
-    Hit { at: V2, amount: u32, heavy: bool },
-    Hurt { at: V2, amount: u32 },
-    Blocked { at: V2 },
-    Parried { at: V2, shape: Shape },
-    Released { at: V2, shapes: Vec<Shape> },
-    Ring { at: V2, radius: f32, friendly: bool },
-    Died { at: V2, foe: Foe },
-    LevelUp { level: u32 },
-    Got { text: String },
+    Swing {
+        heavy: bool,
+    },
+    Hit {
+        at: V2,
+        amount: u32,
+        heavy: bool,
+    },
+    Hurt {
+        at: V2,
+        amount: u32,
+    },
+    Blocked {
+        at: V2,
+    },
+    Parried {
+        at: V2,
+        shape: Shape,
+    },
+    Released {
+        at: V2,
+        shapes: Vec<Shape>,
+    },
+    Ring {
+        at: V2,
+        radius: f32,
+        friendly: bool,
+    },
+    Died {
+        at: V2,
+        foe: Foe,
+    },
+    LevelUp {
+        level: u32,
+    },
+    Got {
+        text: String,
+    },
     Rested,
+    /// The player became a spirit where they stood.
     Fell,
+    /// A healer stood the player up again.
+    Lifted {
+        at: V2,
+    },
     Ate,
     Saved,
 }
@@ -136,6 +170,11 @@ pub struct Save {
     pub goals: Goals,
     pub rng: Rng,
     pub next_id: u32,
+    #[serde(default)]
+    pub unseen: Unseen,
+    /// Where the spirit is, if the player has fallen.
+    #[serde(default)]
+    pub spirit: Option<V2>,
 }
 
 pub struct World {
@@ -148,6 +187,8 @@ pub struct World {
     pub drops: Vec<Drop>,
     pub events: Vec<Event>,
     pub rng: Rng,
+    pub unseen: Unseen,
+    pub talk: Option<Talk>,
     next_id: u32,
     guard_was: bool,
     attack_was: bool,
@@ -161,6 +202,8 @@ impl World {
             goals: Goals::default(),
             rng: Rng::new(seed),
             next_id: 1,
+            unseen: Unseen::default(),
+            spirit: None,
         })
     }
 
@@ -175,11 +218,16 @@ impl World {
             drops: vec![],
             events: vec![],
             rng: s.rng,
+            unseen: s.unseen,
+            talk: None,
             next_id: s.next_id,
             guard_was: false,
             attack_was: false,
         };
         w.fill();
+        if let Some(at) = s.spirit.filter(|at| at.is_finite()) {
+            w.body = Body { spirit: true, ..Body::new(keep_out(at, BODY), 0.0) };
+        }
         w
     }
 
@@ -190,6 +238,8 @@ impl World {
             goals: self.goals.clone(),
             rng: self.rng.clone(),
             next_id: self.next_id,
+            unseen: self.unseen.clone(),
+            spirit: self.body.spirit.then_some(self.body.at),
         }
     }
 
@@ -226,6 +276,9 @@ impl World {
 
     /// The one thing to try next.
     pub fn goal(&self) -> &'static str {
+        if self.body.spirit {
+            return "Find a healer, south of the pond or far north, or walk back to the fire";
+        }
         let g = &self.goals;
         if g.kills == 0 {
             "Defeat a boar in the meadow"
@@ -246,12 +299,30 @@ impl World {
 
     /// What the interact button would do here.
     pub fn nearby(&self) -> Option<&'static str> {
+        let fallen = self.body.spirit;
+        if let Some(t) = &self.talk {
+            return Some(match (t.last(), fallen) {
+                (false, _) => "Go on",
+                (true, true) => "Stand up",
+                (true, false) => "Goodbye",
+            });
+        }
         if self.body.at.dist(CAMP) < 2.4 {
-            return Some("Rest at the fire");
+            return Some(if fallen { "Wake at the fire" } else { "Rest at the fire" });
+        }
+        if self.healer().is_some() {
+            return Some("Talk to the healer");
+        }
+        if fallen {
+            return None;
         }
         self.chests()
             .any(|(at, open)| !open && self.body.at.dist(at) < 1.8)
             .then_some("Open the chest")
+    }
+
+    fn healer(&self) -> Option<usize> {
+        HEALERS.iter().position(|h| h.dist(self.body.at) < 2.2)
     }
 
     pub fn command(&mut self, c: Command) {
@@ -304,10 +375,24 @@ impl World {
     // ---- one step -------------------------------------------------------
 
     pub fn step(&mut self, input: Input) {
-        self.move_player(input);
+        if self.body.spirit {
+            self.move_spirit(input);
+        } else {
+            self.move_player(input);
+        }
         self.move_foes();
         self.move_shots();
-        self.pick_up();
+        if !self.body.spirit {
+            self.pick_up();
+        }
+        // Walking off or being attacked ends a conversation.
+        if self
+            .talk
+            .as_ref()
+            .is_some_and(|t| self.body.fight > 0.0 || HEALERS[t.who].dist(self.body.at) > 3.0)
+        {
+            self.talk = None;
+        }
         self.guard_was = input.guard;
         self.attack_was = input.attack;
     }
@@ -491,6 +576,20 @@ impl World {
         self.body.at = keep_out(self.body.at, BODY);
     }
 
+    /// Spirits are quick, cannot fight, and no enemy sees them.
+    fn move_spirit(&mut self, input: Input) {
+        let push = input.mv.len().min(1.0);
+        self.body.moving = if push > 0.1 { 7.5 * push } else { 0.0 };
+        if push > 0.1 {
+            self.body.facing = input.mv.norm();
+            self.body.at += self.body.facing * (self.body.moving * STEP);
+        }
+        self.body.at = keep_out(self.body.at, BODY);
+        if input.interact {
+            self.interact();
+        }
+    }
+
     fn start_attack(&mut self) {
         if self.body.primed > 0.0 {
             self.body.primed = 0.0;
@@ -657,7 +756,9 @@ impl World {
             while self.hero.xp >= self.hero.xp_needed() {
                 self.hero.xp -= self.hero.xp_needed();
                 self.hero.level += 1;
-                self.body.health = self.hero.max_health();
+                if !self.body.spirit {
+                    self.body.health = self.hero.max_health();
+                }
                 self.events.push(Event::LevelUp { level: self.hero.level });
             }
             self.events.push(Event::Saved);
@@ -671,9 +772,37 @@ impl World {
     }
 
     fn interact(&mut self) {
+        if let Some(mut t) = self.talk.take() {
+            if !t.last() {
+                t.line += 1;
+                self.talk = Some(t);
+            } else if self.body.spirit {
+                self.unseen.lift(t.who);
+                self.stand_up(self.hero.max_health() * self.tuning.lifted_health);
+                self.events.push(Event::Lifted { at: self.body.at });
+                self.events.push(Event::Saved);
+            } else {
+                self.unseen.chats[t.who] += 1;
+                self.events.push(Event::Saved);
+            }
+            return;
+        }
         if self.body.at.dist(CAMP) < 2.4 {
+            if self.body.spirit {
+                self.unseen.walk_back();
+                self.stand_up(self.hero.max_health());
+            }
             self.rest();
             self.events.push(Event::Rested);
+            return;
+        }
+        if let Some(who) = self.healer() {
+            self.body.facing = (HEALERS[who] - self.body.at).norm();
+            let words = self.unseen.words(who, self.body.spirit);
+            self.talk = Some(Talk { who, words, line: 0 });
+            return;
+        }
+        if self.body.spirit {
             return;
         }
         for (i, (at, kind, rarity)) in CHESTS.into_iter().enumerate() {
@@ -683,6 +812,26 @@ impl World {
                 self.events.push(Event::Saved);
             }
         }
+    }
+
+    fn stand_up(&mut self, health: f32) {
+        self.body = Body { facing: self.body.facing, ..Body::new(self.body.at, health.ceil()) };
+    }
+
+    /// Falling takes nothing away. Enemies lose interest and recover, and
+    /// those already defeated stay so until the player rests.
+    fn fall(&mut self) {
+        self.stand_up(0.0);
+        self.body.spirit = true;
+        self.talk = None;
+        self.shots.clear();
+        for f in &mut self.foes {
+            f.mood = Mood::Idle;
+            f.step = 0;
+            f.health = f.max_health;
+        }
+        self.events.push(Event::Fell);
+        self.events.push(Event::Saved);
     }
 
     fn rest(&mut self) {
@@ -718,7 +867,8 @@ impl World {
     }
 
     fn move_foe(&mut self, i: usize) {
-        let target = self.body.at;
+        // Nobody sees a spirit.
+        let target = if self.body.spirit { v2(1e4, 1e4) } else { self.body.at };
         let f = &mut self.foes[i];
         let stats = f.foe.stats();
         let to = target - f.at;
@@ -847,6 +997,9 @@ impl World {
 
     /// An enemy attack reaches the player. Parries work from every side.
     fn hit_player(&mut self, damage: f32, shape: Shape, by: Option<usize>) {
+        if self.body.spirit {
+            return;
+        }
         self.body.fight = 4.0;
         let at = self.body.at;
         let mut window = self.tuning.parry_window;
@@ -891,10 +1044,7 @@ impl World {
         self.body.healing = 0.0;
         self.events.push(Event::Hurt { at, amount: amount as u32 });
         if self.body.health <= 0.0 {
-            // Falling costs nothing but the walk back.
-            self.events.push(Event::Fell);
-            self.body = Body::new(CAMP + v2(1.8, 0.6), self.hero.max_health());
-            self.rest();
+            self.fall();
         }
     }
 
@@ -988,7 +1138,11 @@ impl World {
 
 /// Moves a point out of the pond, the props and the edge of the map.
 pub fn keep_out(mut p: V2, size: f32) -> V2 {
-    let round = PROPS.iter().map(|o| (o.1, o.2)).chain([POND]);
+    let round = PROPS.iter().map(|o| (o.1, o.2)).chain([
+        POND,
+        (HEALERS[0], HEALER_SIZE),
+        (HEALERS[1], HEALER_SIZE),
+    ]);
     for (c, r) in round {
         let away = p - c;
         if away.len() < r + size {

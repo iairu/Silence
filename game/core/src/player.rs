@@ -133,6 +133,8 @@ pub struct Body {
     pub healing: f32,
     /// Counts down after the last contact with an enemy.
     pub fight: f32,
+    /// Fallen, and walking the meadow unseen until someone or the fire helps.
+    pub spirit: bool,
 }
 
 impl Body {
@@ -151,6 +153,7 @@ impl Body {
             parry_rest: 0.0,
             healing: 0.0,
             fight: 0.0,
+            spirit: false,
         }
     }
 }

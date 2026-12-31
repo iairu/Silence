@@ -20,6 +20,7 @@ Where to change something:
 
 - How hard the game is: `game/core/src/tuning.rs`
 - Enemies and their attack patterns: `game/core/src/enemy.rs`
+- Spirit healers, what they say and their hidden price: `game/core/src/healer.rs`
 - Weapons and echoes: `game/core/src/combat.rs`
 - Gradient maps, patterns and blend modes of each thing: `game/app/src/recipes.rs`
 - Things built out of strokes, edges included: `game/app/src/brushwork.rs`

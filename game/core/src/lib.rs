@@ -3,6 +3,7 @@
 
 pub mod combat;
 pub mod enemy;
+pub mod healer;
 pub mod items;
 pub mod math;
 pub mod player;

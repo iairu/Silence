@@ -27,7 +27,7 @@ struct Blob {
     map: vec4<f32>,
     // x: mask scale, y: base blend (0 = difference), z: flatness (1 = 2D), w: rim strength
     look: vec4<f32>,
-    // x: base tone, y: accent, w: glow
+    // x: base tone, y: accent, z: how pale a spirit sees it, w: glow
     tone: vec4<f32>,
     // x: 0 actor, 1 scenery, 2 ground, y: relief,
     // z: 1 for high contrast, w: 0 to hold the sun shafts still
@@ -281,6 +281,9 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     color = mix(blend(1, color, vec3(0.62, 0.72, 1.0)), color, open);
     color = mix(color, blend(7, color, vec3(0.42, 0.30, 0.08)), sun * open);
     color += gradient(0.85) * blob.tone.w * 0.35;
+
+    // To a spirit the world is a pencil drawing on cold paper.
+    color = mix(color, vec3(0.80, 0.90, 1.0) * (0.10 + 0.95 * grey(color)), 0.88 * blob.tone.z);
 
     // A dark rim keeps characters readable against any ground.
     let rim = 1.0 - abs(dot(normalize(pbr.world_normal), pbr.V));

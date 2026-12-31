@@ -77,6 +77,13 @@ try {
   await page.keyboard.up("d");
   await picture("fight");
 
+  // The player has fallen; the save says so, next to a healer.
+  await page.evaluate(() => {
+    const key = "untitled-rpg.save";
+    const save = JSON.parse(localStorage.getItem(key));
+    localStorage.setItem(key, JSON.stringify({ ...save, spirit: { x: 7.8, y: 15.8 } }));
+  });
+
   // With the network gone, the installed copy still starts, save and all.
   await page.evaluate(() => navigator.serviceWorker.ready);
   server.close();
@@ -87,6 +94,16 @@ try {
   assert.equal(await page.locator("#play").textContent(), "Continue");
   await start();
   assert.equal(await page.locator("#viewButton").textContent(), "View: 2D");
+
+  // The healer talks, then lifts the player where they stand.
+  assert.match(await health(), /^0 /);
+  await page.keyboard.press("e");
+  await page.locator("#talk").waitFor();
+  await picture("healer");
+  await page.locator("#near", { hasText: "Go on" }).click();
+  await page.locator("#near", { hasText: "Stand up" }).click();
+  await page.locator("#talk").waitFor({ state: "hidden" });
+  assert.match(await health(), /^[1-9]/);
   assert.deepEqual(errors, []);
   console.log("The browser game works, online and offline.");
 } catch (e) {

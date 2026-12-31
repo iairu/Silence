@@ -69,6 +69,8 @@ pub struct Look {
     pub blur: f32,
     pub contrast: bool,
     pub calm: bool,
+    /// How far the colour has left the world: 1 while the player is a spirit.
+    pub pale: f32,
 }
 
 impl Default for Look {
@@ -83,6 +85,7 @@ impl Default for Look {
             blur: 1.0,
             contrast: false,
             calm: false,
+            pale: 0.0,
         }
     }
 }
@@ -301,7 +304,7 @@ fn follow_look(
     }
     *shown = Some(*look);
     let flat = smooth(look.flat);
-    for handle in paint.by_name.values() {
+    for (name, handle) in &paint.by_name {
         if let Some(mut m) = materials.get_mut(handle) {
             let blob = &mut m.extension;
             blob.look.y = look.blend as f32;
@@ -309,6 +312,7 @@ fn follow_look(
             (blob.map.y, blob.map.z, blob.map.w) = (look.step as f32, look.strokes, look.rich);
             // Only high contrast draws an outline, and only around those who act.
             blob.look.w = (look.contrast && blob.more.x < 0.5) as u32 as f32 * 0.95;
+            blob.tone.z = if *name == "spirit" { 0.0 } else { look.pale };
             blob.more.z = look.contrast as u32 as f32;
             blob.more.w = !look.calm as u32 as f32;
         }

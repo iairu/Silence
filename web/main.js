@@ -73,7 +73,7 @@ function happened(n) {
     case "got": return say("Found " + n.text);
     case "level": return say(`Level ${n.n}. You have a skill point`);
     case "rest": return say("Rested. The meadow is full again");
-    case "fell": return say("You fell, and woke at the fire with all your things");
+    case "fell": return say("You fell. Your things are safe");
     case "died": return n.text === "The Warden" ? say("The Warden is defeated") : null;
   }
 }
@@ -99,6 +99,9 @@ function hud() {
     }));
   }
   box.classList.toggle("primed", v.primed);
+  $("#talk").hidden = !v.talk;
+  setText($("#talk"), v.talk ?? "");
+  root.classList.toggle("spirit", v.spirit);
   $("#near").hidden = !v.near;
   if (v.near) setText($("#near"), v.near);
   $("#boss").hidden = !v.boss;

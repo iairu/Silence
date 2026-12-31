@@ -43,6 +43,8 @@ button[aria-pressed=true], button[aria-selected=true] { background: var(--ink); 
 #hud:has(#touch:not([hidden])) #boss { bottom: 5.5rem; }
 .corner { position: absolute; right: max(.8rem, env(safe-area-inset-right)); display: flex; gap: .5rem; }
 #near { position: absolute; left: 50%; bottom: 24%; transform: translateX(-50%); background: var(--ink); color: var(--night); text-shadow: none; }
+#talk { position: absolute; left: 50%; bottom: calc(24% + 3.4rem); transform: translateX(-50%); margin: 0; width: max-content; max-width: min(30rem, 86vw); padding: .7rem 1.1rem; border-radius: 1rem; background: #0d0c14e0; text-align: center; font-size: 1.05rem; line-height: 1.4; }
+.spirit .stamina, .spirit #echoes, .spirit .pads { visibility: hidden; }
 #feed { position: absolute; left: max(.8rem, env(safe-area-inset-left)); top: 9.5rem; display: grid; gap: .2rem; font-size: .9rem; }
 #numbers span { position: fixed; font-weight: 800; font-size: 1.1rem; translate: -50% -50%; animation: rise .7s ease-out forwards; }
 #numbers .heavy { font-size: 1.6rem; } #numbers .hurt { color: #ffb3a6; } #numbers .word { color: var(--accent); font-size: 1.3rem; }
@@ -76,4 +78,4 @@ h2 { font-size: 1.1rem; margin: 1rem 0 .4rem; } #page p { margin: .3rem 0; color
 .known { border-color: var(--accent); }
 .setting { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding: .5rem 0; border-bottom: 1px solid var(--panel); }
 .setting .row { gap: .4rem; flex-wrap: wrap; } input[type=range] { width: 12rem; min-height: 2.75rem; accent-color: var(--accent); }
-@media (max-width: 40rem) { .vitals { width: 36vw; } .corner { gap: .3rem; } .corner button { padding: .4rem .7rem; } #goal { top: 9.4rem; left: auto; right: .8rem; transform: none; text-align: right; max-width: 46vw; } #hud:has(#touch:not([hidden])) #boss { bottom: 12rem; } #near { bottom: 34%; } }
+@media (max-width: 40rem) { .vitals { width: 36vw; } .corner { gap: .3rem; } .corner button { padding: .4rem .7rem; } #goal { top: 9.4rem; left: auto; right: .8rem; transform: none; text-align: right; max-width: 46vw; } #hud:has(#touch:not([hidden])) #boss { bottom: 12rem; } #near { bottom: 34%; } #talk { bottom: calc(34% + 3.4rem); } }

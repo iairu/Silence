@@ -1,8 +1,10 @@
 use rpg_core::combat::{Shape, moves};
 use rpg_core::enemy::{Foe, Mood};
+use rpg_core::healer::{HEALERS, Unseen};
 use rpg_core::items::*;
 use rpg_core::math::{Rng, v2};
 use rpg_core::player::Act;
+use rpg_core::world::CAMP;
 use rpg_core::{Command, Event, Input, World};
 
 /// A world with one enemy right next to the player, in open ground.
@@ -102,16 +104,77 @@ fn sprinting_is_free_outside_a_fight_and_costs_stamina_inside_one() {
 }
 
 #[test]
-fn falling_brings_you_back_with_everything_you_own() {
+fn a_healer_lifts_you_where_you_are_and_keeps_your_progress() {
     let mut w = duel(Foe::Mauler);
     w.body.health = 1.0;
     w.hero.scrap[0] = 5;
     for _ in 0..240 {
         w.step(Input::default());
     }
-    assert!(w.events.contains(&Event::Fell));
+    assert_eq!(w.events.iter().filter(|e| **e == Event::Fell).count(), 1);
+    assert!(w.body.spirit && w.body.at.dist(v2(-9.0, 0.0)) < 1.0, "a spirit where it fell");
+    assert!(w.foes.iter().all(|f| f.mood == Mood::Idle), "no enemy sees a spirit");
+
+    // A spirit stays one after a reload.
+    let text = serde_json::to_string(&w.save()).unwrap();
+    assert!(World::from_save(serde_json::from_str(&text).unwrap()).body.spirit);
+
+    lift(&mut w, 0);
     assert_eq!(w.hero.scrap[0], 5);
+    assert_eq!(w.foes.len(), 1, "the defeated stay defeated");
+    assert_eq!(w.body.health, w.hero.max_health() * 0.5);
+}
+
+/// Talks a fallen player back onto their feet; returns what the healer said.
+fn lift(w: &mut World, who: usize) -> Vec<&'static str> {
+    w.body.spirit = true;
+    w.body.at = HEALERS[who] + v2(1.2, 0.0);
+    let mut said = vec![];
+    while w.body.spirit {
+        w.step(Input { interact: true, ..Default::default() });
+        said.extend(w.talk.as_ref().map(|t| t.now()));
+        assert!(said.len() < 9);
+    }
+    said
+}
+
+#[test]
+fn no_enemy_can_see_a_healer() {
+    for f in World::new(1).foes {
+        assert!(HEALERS.iter().all(|h| h.dist(f.home) > f.foe.stats().sight + 1.0));
+    }
+}
+
+#[test]
+fn leaning_on_healers_turns_their_advice_and_the_fire_sets_it_right() {
+    let mut w = World::new(1);
+    let honest: Vec<_> =
+        (0..4).map(|n| Unseen { lifted: [n, 0], ..Default::default() }.words(0, true)[1]).collect();
+    // The first time with each of them is free.
+    assert_eq!(lift(&mut w, 0)[1], honest[0]);
+    assert_eq!(lift(&mut w, 1)[1], honest[1]);
+    assert_eq!(w.unseen.lies, 0);
+    for _ in 0..3 {
+        lift(&mut w, 0);
+    }
+    assert_eq!(w.unseen.lies, 3);
+    assert_ne!(lift(&mut w, 0)[1], honest[1], "advice heard before has changed");
+
+    let lies = w.unseen.lies;
+    w.body.spirit = true;
+    w.body.at = CAMP + v2(1.5, 0.0);
+    w.step(Input { interact: true, ..Default::default() });
+    assert!(!w.body.spirit);
     assert_eq!(w.body.health, w.hero.max_health());
+    assert_eq!(w.unseen.lies, lies - 1);
+}
+
+#[test]
+fn saves_from_before_the_healers_still_load() {
+    let mut old = serde_json::to_value(World::new(1).save()).unwrap();
+    old.as_object_mut().unwrap().retain(|k, _| k != "unseen" && k != "spirit");
+    let save: rpg_core::Save = serde_json::from_value(old).unwrap();
+    assert!(!World::from_save(save).body.spirit);
 }
 
 #[test]

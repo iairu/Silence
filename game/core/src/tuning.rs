@@ -8,9 +8,16 @@ pub struct Tuning {
     pub enemy_damage: f32,
     /// Seconds in which raising the guard still counts as a parry.
     pub parry_window: f32,
+    /// Share of full health after a healer has lifted the player.
+    pub lifted_health: f32,
     /// Chance that an ordinary enemy drops an item.
     pub loot_chance: f32,
 }
 
-pub const NORMAL: Tuning =
-    Tuning { enemy_health: 1.0, enemy_damage: 1.0, parry_window: 0.2, loot_chance: 0.3 };
+pub const NORMAL: Tuning = Tuning {
+    enemy_health: 1.0,
+    enemy_damage: 1.0,
+    parry_window: 0.2,
+    lifted_health: 0.5,
+    loot_chance: 0.3,
+};

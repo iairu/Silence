@@ -112,7 +112,7 @@ const SCENERY: Recipe = Recipe { place: Place::Scenery, rough: 0.95, ..BASE };
 const GROUND: Recipe = Recipe { place: Place::Ground, rough: 0.95, ..BASE };
 
 #[rustfmt::skip]
-pub const RECIPES: [Recipe; 20] = [
+pub const RECIPES: [Recipe; 22] = [
     // Cold hollows, moss, lichen, then dry straw where the sun lies.
     Recipe {
         name: "ground", base: 0.64, scale: 0.022, accent: 0.04,
@@ -250,6 +250,22 @@ pub const RECIPES: [Recipe; 20] = [
         map: &[(0.0, 0x5a0618), (0.3, 0xd6240f), (0.55, 0xff7a14), (0.78, 0xffcf3f), (1.0, 0xfffbe0)],
         layers: &[lay(Middle, 0.40, 0.5, 0.10), lay(Wide, 0.45, 0.5, 0.15), lay(Cracks, 0.4, 0.6, 0.15)],
         brush: brush(Dabs, 0.25, 0.40), rich: 0.4,
+        ..BASE
+    },
+    // A healer's robe: moth grey to faded rose. Says nothing about its wearer.
+    Recipe {
+        name: "robe", base: 0.62, scale: 0.20, accent: 0.06,
+        map: &[(0.0, 0x1c1a2c), (0.3, 0x4c4658), (0.55, 0x8d8288), (0.78, 0xc9b9b0), (1.0, 0xf6ecdf)],
+        layers: &[lay(Wide, 0.34, 0.5, 0.12), lay(Brushed, 0.18, 0.5, 0.15), lay(Rise, 0.3, 0.5, 0.5)],
+        brush: brush(Pencil, 0.60, 0.50), rich: 0.3,
+        ..BASE
+    },
+    // The player after falling: breath on cold glass.
+    Recipe {
+        name: "spirit", base: 0.74, scale: 0.22, glow: 0.30, accent: 0.08,
+        map: &[(0.0, 0x2a3560), (0.3, 0x5f7fb4), (0.55, 0x9fc4dc), (0.8, 0xd8efef), (1.0, 0xffffff)],
+        layers: &[lay(Wide, 0.36, 0.5, 0.15), lay(Rise, 0.4, 0.5, 0.5)],
+        brush: brush(Dabs, 0.35, 0.40), rich: 0.3,
         ..BASE
     },
     Recipe {
