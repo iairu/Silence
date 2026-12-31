@@ -21,6 +21,9 @@ pub struct Filter {
     /// Up and down, then left and right: which channel, and how far it is
     /// blurred, in pixels of a screen 1080 pixels high.
     blur: Vec4,
+    /// How much of each blur shows over the sharp picture: up and down, then
+    /// left and right.
+    opacity: Vec4,
 }
 
 impl Default for Filter {
@@ -28,6 +31,7 @@ impl Default for Filter {
         Filter {
             table: std::array::from_fn(|i| Vec4::splat(i as f32 / (STEPS - 1) as f32)),
             blur: Vec4::ZERO,
+            opacity: Vec4::ZERO,
         }
     }
 }
@@ -36,12 +40,13 @@ impl Filter {
     /// The table goes red, green, blue, red, green, blue and so on.
     pub fn read(values: &[f32], blur: &[f32]) -> Option<Filter> {
         let ok = values.len() == STEPS * 3
-            && blur.len() == 4
+            && blur.len() == 6
             && values.iter().chain(blur).all(|v| v.is_finite());
         ok.then(|| Filter {
             table: std::array::from_fn(|i| {
                 Vec3::from_slice(&values[i * 3..]).clamp(Vec3::ZERO, Vec3::ONE).extend(1.0)
             }),
+            opacity: Vec4::new(blur[4], blur[5], 0.0, 0.0).clamp(Vec4::ZERO, Vec4::ONE),
             blur: Vec4::from_slice(blur).clamp(Vec4::ZERO, Vec4::new(2.0, 24.0, 2.0, 24.0)),
         })
     }
@@ -49,7 +54,7 @@ impl Filter {
     fn changes_nothing(&self) -> bool {
         let straight = Filter::default().table;
         let apart = |(a, b): (&Vec4, &Vec4)| (*a - *b).truncate().abs().max_element();
-        self.blur.y + self.blur.w == 0.0
+        self.blur.y * self.opacity.x + self.blur.w * self.opacity.y == 0.0
             && self.table.iter().zip(&straight).map(apart).all(|d| d < 0.001)
     }
 }

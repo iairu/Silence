@@ -3,7 +3,7 @@
 // A curve is a list of points [in, out], each from 0 to 255. Red, green and
 // blue go through their own curve first, then all three through the combined one.
 // The blurs come before the curves: one channel only up and down, one only left and right.
-import { settings, change } from "./settings.js";
+import { settings, change, LOOK } from "./settings.js";
 import { el } from "./menu.js";
 
 const STEPS = 64; // the same number as in filter.rs
@@ -42,23 +42,23 @@ function bend(points) {
 
 /// Hands everything to the game: the unsaved ones while the panel is open.
 export function send() {
-  const now = draft ?? settings.curves ?? straight();
+  const now = draft ?? settings.curves;
   const all = bend(now.all);
   const own = ["r", "g", "b"].map((k) => bend(now[k]));
   const table = new Float32Array(STEPS * 3);
   for (let i = 0; i < STEPS; i++) own.forEach((f, k) => { table[i * 3 + k] = all(f(i / (STEPS - 1) * 255)) / 255; });
-  const blur = Object.keys(LAYERS).flatMap((k) => {
-    const s = (smear ?? settings.smear)[k];
+  const layers = Object.keys(LAYERS).map((k) => (smear ?? settings.smear)[k]);
+  const blur = layers.flatMap((s) => {
     // Players who ask for high contrast get a sharp picture.
     return ["rgb".indexOf(s.channel), settings.contrast ? 0 : s.size];
   });
-  game.filter(table, new Float32Array(blur));
+  game.filter(table, new Float32Array([...blur, ...layers.map((s) => s.opacity)]));
 }
 
 export const isOpen = () => !panel.hidden;
 
 export function open() {
-  draft = copy(settings.curves ?? straight());
+  draft = copy(settings.curves);
   smear = copy(settings.smear);
   line = "all";
   panel.hidden = false;
@@ -101,6 +101,14 @@ function save() {
   note.textContent = "Saved for the whole game.";
 }
 
+/// Some windows keep pages away from the clipboard; the text is then selected instead.
+async function take() {
+  values.focus();
+  values.select();
+  const done = await navigator.clipboard?.writeText(values.value).then(() => true, () => false) || document.execCommand("copy");
+  note.textContent = done ? "Copied." : "Press Ctrl+C to copy the selected text.";
+}
+
 let graph;
 let note;
 let values;
@@ -120,29 +128,34 @@ function draw() {
     graph,
     el("div", { className: "row" },
       button("Reset this curve", () => { draft[line] = straight()[line]; changed(); }),
-      button("Reset all curves", () => { draft = straight(); changed(); })),
+      button("Reset all curves", () => { draft = straight(); changed(); }),
+      button("Back to the game's look", () => { draft = copy(LOOK.curves); smear = copy(LOOK.smear); draw(); })),
     el("p", {}, "Tap the graph to add a point and drag it. Drag a point far outside to remove it. Arrow keys move a chosen point, Delete removes it."),
     ...Object.keys(LAYERS).map(layer),
-    el("label", {}, "Values, to copy", values));
+    el("label", {}, "Values, to copy", values),
+    button("Copy values", take));
   changed();
 }
 
-/// The settings of one blur: its channel, and how far it reaches.
+/// The settings of one blur: its channel, how far it reaches and how much of it shows.
 function layer(k) {
   const name = LAYERS[k];
-  const size = el("span", {}, "");
-  const range = el("input", { type: "range", min: 0, max: 24, step: 0.5, "aria-label": name + " size" });
+  const slide = (key, label, max, step, tell) => {
+    const range = el("input", { type: "range", min: 0, max, step, value: smear[k][key], "aria-label": `${name} ${label}` });
+    const value = el("span", {}, tell(smear[k][key]));
+    range.addEventListener("input", () => { smear[k][key] = Number(range.value); value.textContent = tell(smear[k][key]); told(); });
+    return el("label", { className: "slide" }, label, range, value);
+  };
   const picks = ["r", "g", "b"].map((c) => button(NAMES[c], () => { smear[k].channel = c; show(); }, { "aria-label": `${name}: ${NAMES[c]}` }));
   const show = () => {
-    range.value = smear[k].size;
-    size.textContent = smear[k].size || "Off";
     picks.forEach((b, i) => b.setAttribute("aria-pressed", "rgb"[i] === smear[k].channel));
     told();
   };
-  range.addEventListener("input", () => { smear[k].size = Number(range.value); show(); });
   show();
   return el("div", { className: "blur", role: "group", "aria-label": name },
-    el("div", { className: "row" }, el("strong", {}, name), size), el("div", { className: "row" }, ...picks), range);
+    el("strong", {}, name), el("div", { className: "row" }, ...picks),
+    slide("size", "size", 24, 0.5, (v) => v || "Off"),
+    slide("opacity", "opacity", 1, 0.05, (v) => Math.round(v * 100) + "%"));
 }
 
 function changed(focus = -1) {
@@ -165,7 +178,7 @@ function changed(focus = -1) {
 /// Shows the new values, on the game too, and whether they are saved.
 function told() {
   values.value = JSON.stringify({ curves: draft, blur: smear });
-  const saved = JSON.stringify({ curves: settings.curves ?? straight(), blur: settings.smear });
+  const saved = JSON.stringify({ curves: settings.curves, blur: settings.smear });
   note.textContent = values.value === saved ? "Nothing to save." : "Not saved yet.";
   send();
 }

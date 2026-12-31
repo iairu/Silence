@@ -13,11 +13,23 @@ export const FIXED = {
   KeyG: "ability4", KeyY: "ability5", KeyZ: "ability5", KeyX: "ability6",
 };
 
+/// The look of the whole picture, as Ondrej set it in the debug panel. Curves are
+/// points [in, out] from 0 to 255. One channel (r, g or b) is blurred only up and
+/// down, one only left and right.
+export const LOOK = {
+  curves: {
+    all: [[0, 0], [26, 5], [54, 46], [117, 115], [157, 161], [197, 184], [255, 255]],
+    r: [[0, 0], [21, 43], [63, 60], [94, 104], [146, 171], [155, 238], [255, 255]],
+    g: [[0, 0], [255, 255]],
+    b: [[0, 0], [42, 51], [81, 66], [255, 255]],
+  },
+  smear: { down: { channel: "r", size: 4, opacity: 0.4 }, across: { channel: "b", size: 4, opacity: 0.4 } },
+};
+
 const start = {
   bars: false, base: 0, step: 0, strokes: 1, rich: 1, blur: 1, contrast: matchMedia("(prefers-contrast: more)").matches,
   calm: matchMedia("(prefers-reduced-motion: reduce)").matches, speed: 1, volume: 0.5, size: 1,
-  // One channel (r, g or b) blurred only up and down, one only left and right.
-  curves: null, smear: { down: { channel: "r", size: 4 }, across: { channel: "b", size: 4 } }, mirror: false, sharp: false, keys: { ...KEYS },
+  curves: LOOK.curves, smear: LOOK.smear, mirror: false, sharp: false, keys: { ...KEYS },
 };
 
 function read() {
@@ -26,6 +38,9 @@ function read() {
 
 const saved = read();
 export const settings = { ...start, ...saved, keys: { ...KEYS } };
+for (const k of ["down", "across"]) settings.smear[k] = { ...start.smear[k], ...saved.smear?.[k] };
+// Versions before this look kept "nothing chosen" as null.
+settings.curves ??= LOOK.curves;
 // Only keys that still do something are taken over.
 for (const k of Object.keys(KEYS)) {
   const key = saved.keys?.[k];

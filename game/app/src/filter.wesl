@@ -6,6 +6,8 @@ struct Filter {
     table: array<vec4<f32>, 64>,
     // Up and down: which channel (0 red, 1 green, 2 blue) and how far. Then left and right.
     blur: vec4<f32>,
+    // How much of each blur shows over the sharp picture.
+    opacity: vec4<f32>,
 }
 
 @group(0) @binding(0) var picture: texture_2d<f32>;
@@ -53,11 +55,16 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let size = vec2<f32>(textureDimensions(picture));
     let far = filter_with.blur.yw * min(size.x, size.y) / 1080.0;
     let channel = vec2<i32>(round(filter_with.blur.xz));
-    if channel.x == channel.y {
-        if max(far.x, far.y) > 0.0 { light[channel.x] = blurred(at_pixel, channel.x, far); }
+    let share = filter_with.opacity.xy * step(vec2(0.001), far);
+    // Both on one channel: the second goes over the first, so it blurs that too.
+    if channel.x == channel.y && share.x * share.y > 0.0 {
+        let c = channel.x;
+        let down = mix(light[c], blurred(at_pixel, c, vec2(far.x, 0.0)), share.x);
+        let across = mix(blurred(at_pixel, c, vec2(0.0, far.y)), blurred(at_pixel, c, far), share.x);
+        light[c] = mix(down, across, share.y);
     } else {
-        if far.x > 0.0 { light[channel.x] = blurred(at_pixel, channel.x, vec2(far.x, 0.0)); }
-        if far.y > 0.0 { light[channel.y] = blurred(at_pixel, channel.y, vec2(0.0, far.y)); }
+        if share.x > 0.0 { light[channel.x] = mix(light[channel.x], blurred(at_pixel, channel.x, vec2(far.x, 0.0)), share.x); }
+        if share.y > 0.0 { light[channel.y] = mix(light[channel.y], blurred(at_pixel, channel.y, vec2(0.0, far.y)), share.y); }
     }
     let at = to_seen(clamp(light.rgb, vec3(0.0), vec3(1.0))) * 63.0;
     let low = vec3<u32>(min(at, vec3(62.0)));

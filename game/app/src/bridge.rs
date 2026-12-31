@@ -108,7 +108,7 @@ pub fn set_look(
 
 /// Colour curves and blurs for the whole picture: red, green and blue for each
 /// step from black to white, then the channel and size of the blur up and down
-/// and of the one left and right. Anything else is ignored.
+/// and of the one left and right, then the opacity of both. Anything else is ignored.
 #[wasm_bindgen]
 pub fn set_filter(table: &[f32], blur: &[f32]) {
     if let Some(filter) = Filter::read(table, blur) {

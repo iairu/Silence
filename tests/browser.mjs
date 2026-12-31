@@ -105,6 +105,7 @@ try {
 
   // Taking all red out with a curve takes it out of the picture; saving keeps it.
   await page.keyboard.press("F2");
+  await page.locator("#debug button", { hasText: "Reset all curves" }).click();
   await page.locator("#debug [data-line=r]").click();
   await page.locator("#debug circle").last().focus();
   for (let i = 0; i < 26; i++) await page.keyboard.press("Shift+ArrowDown");
@@ -130,7 +131,7 @@ try {
   await page.locator("#debug").waitFor({ state: "hidden" });
   assert.deepEqual(await kept(), [[0, 0], [255, 255]]);
   assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("untitled-rpg.settings")).smear),
-    { down: { channel: "g", size: 4 }, across: { channel: "b", size: 10 } });
+    { down: { channel: "g", size: 4, opacity: 0.4 }, across: { channel: "b", size: 10, opacity: 0.4 } });
 
   // B opens the inventory, switches to it from another page, and closes it.
   const inventory = page.locator("#menu[open] #tab-Inventory[aria-selected=true]");
