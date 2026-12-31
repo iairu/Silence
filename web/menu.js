@@ -21,10 +21,18 @@ export function el(tag, props = {}, ...children) {
 }
 const button = (text, on, more = {}) => el("button", { type: "button", on, ...more }, text);
 
+/// A drawing from ui/. The words beside it say the same, so it stays silent.
+const art = (name, className = "") => el("img", { src: `ui/${name}.webp`, alt: "", className, draggable: false });
+const icon = (name, bare) => art(name, bare ? "icon bare" : "icon");
+const DRAWN = { "Blade and shield": "sword", Greatsword: "sword", Bow: "bow", Armour: "tunic", Charm: "amulet" };
+const ABILITY = ["spin", "let-go", "leap", "shout", "ward", "mend", "chorus"];
+
 export function setup(api) {
   game = api;
   for (const name of TABS) {
-    tabs.append(button(name, () => show(name), { role: "tab", id: "tab-" + name }));
+    const t = button("", () => show(name), { role: "tab", id: "tab-" + name });
+    t.append(art(name.toLowerCase()), name);
+    tabs.append(t);
   }
   tabs.addEventListener("keydown", (e) => {
     const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
@@ -47,6 +55,7 @@ export function open(name = tab) {
 
 function show(name) {
   tab = name;
+  document.querySelector("#heading").textContent = name;
   for (const t of tabs.children) {
     const here = t.id === "tab-" + name;
     t.setAttribute("aria-selected", here);
@@ -72,6 +81,7 @@ const send = (command) => { game.command(command); };
 
 function card(item, view, ...actions) {
   return el("div", { className: "item r" + item.rarity },
+    icon(DRAWN[item.kind] ?? "amulet"),
     el("strong", {}, item.name),
     el("small", {}, `${view.rarities[item.rarity]} · ${item.kind} · power ${item.power}`),
     item.trait && el("small", {}, item.trait),
@@ -81,11 +91,14 @@ function card(item, view, ...actions) {
 function gear() {
   const v = game.view();
   if (!v) return [el("p", {}, "Start the game first.")];
-  const worn = [v.weapon, v.armor, v.charm].filter(Boolean);
+  const empty = (name, drawing) => el("div", { className: "item empty" }, icon(drawing), el("strong", {}, name), el("small", {}, "Nothing yet"));
+  const worn = [card(v.weapon, v),
+    v.armor ? card(v.armor, v) : empty("Armour", "no-tunic"),
+    v.charm ? card(v.charm, v) : empty("Charm", "no-amulet")];
   return [
     el("p", {}, `Level ${v.level}, ${Math.floor(v.xp * 100)}% of the way to the next. Meals: ${v.meals}. Next: ${v.goal}.`),
     el("h2", {}, "Wearing"),
-    el("div", { className: "items" }, ...worn.map((i) => card(i, v))),
+    el("div", { className: "items" }, ...worn),
     el("h2", {}, `Bag (${v.bag.length} of 24)`),
     v.bag.length ? null : el("p", {}, "Empty. Enemies and chests drop gear."),
     el("div", { className: "items" }, ...v.bag.map((i) => card(i, v,
@@ -110,14 +123,15 @@ function skills() {
       el("strong", {}, `${v.points} points to spend`),
       button("Take all points back", () => send({ do: "forget_all" }))),
     el("h2", {}, "Abilities"),
-    el("div", { className: "items" }, ...v.abilities.map((a) => el("div", { className: "item" },
-      el("strong", {}, `${a.keys}: ${a.name}`), el("small", {}, a.text), el("small", {}, `Ready again after ${a.rest} s`)))),
+    el("div", { className: "items" }, ...v.abilities.map((a, i) => el("div", { className: "item" },
+      icon(ABILITY[i]), el("strong", {}, a.name), el("span", { className: "key" }, "Key " + a.keys), el("small", {}, a.text), el("small", {}, `Ready again after ${a.rest} s`)))),
     el("h2", {}, "Skill points"),
     el("p", {}, "You gain a point with every level. Taking points back is always free."),
     ...branches.flatMap((b) => [
       el("h2", {}, b),
       el("div", { className: "items" }, ...v.skills.filter((s) => s.branch === b).map((s) =>
         el("div", { className: "item" + (s.known ? " known" : "") },
+          icon(s.known ? s.branch.toLowerCase() : "unknown", true),
           el("strong", {}, s.name), el("small", {}, s.text),
           el("div", { className: "row" }, s.known ? "Learned" :
             button("Learn", () => send({ do: "learn", skill: s.id }),
@@ -139,7 +153,11 @@ function slider(label, key, min, max, step) {
   return el("div", { className: "setting" }, el("span", {}, label), input);
 }
 
-const yesNo = [["Off", false], ["On", true]];
+function toggle(label, key) {
+  return el("div", { className: "setting" }, el("span", {}, label),
+    el("button", { type: "button", className: "switch", role: "switch", "aria-label": label, "aria-checked": settings[key],
+      on: () => { change({ [key]: !settings[key] }); draw(); } }));
+}
 let sure = false;
 
 function options() {
@@ -149,13 +167,13 @@ function options() {
     draw();
   });
   return [
-    choice("Bars and numbers", "bars", yesNo),
+    toggle("Bars and numbers", "bars"),
     choice("Game speed", "speed", [["Full", 1], ["85%", 0.85], ["70%", 0.7], ["50%", 0.5]]),
     choice("Text size", "size", [["Normal", 1], ["Large", 1.25], ["Largest", 1.5]]),
-    choice("High contrast", "contrast", yesNo),
-    choice("Calm motion", "calm", yesNo),
-    choice("Sharpest picture (slower)", "sharp", yesNo),
-    choice("Swap touch sides", "mirror", yesNo),
+    toggle("High contrast", "contrast"),
+    toggle("Calm motion", "calm"),
+    toggle("Sharpest picture (slower)", "sharp"),
+    toggle("Swap touch sides", "mirror"),
     slider("Volume", "volume", 0, 1, 0.05),
     el("h2", {}, "Art lab"),
     el("p", {}, "Compare versions of the look on everything at once."),

@@ -13,6 +13,7 @@
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="menu.css">
 </head>
 <body>
 <div id="stage"><canvas id="game" aria-label="Game view" tabindex="-1"></canvas></div>
@@ -60,10 +61,11 @@
   <p id="installHint" hidden>To play offline, tap Share and then “Add to Home Screen”.</p>
 </main>
 
-<dialog id="menu" aria-label="Menu">
+<dialog id="menu" aria-labelledby="heading">
+  <h1 id="heading"></h1>
   <div class="tabs" role="tablist"></div>
   <div id="page" role="tabpanel" tabindex="-1"></div>
-  <footer><button id="closeMenu" type="button">Back to the game</button></footer>
+  <button id="closeMenu" type="button" aria-label="Back to the game"></button>
 </dialog>
 <script type="module" src="main.js"></script>
 </body>

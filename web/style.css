@@ -91,18 +91,4 @@ button[aria-pressed=true], button[aria-selected=true] { background: var(--ink); 
 #startButtons { display: flex; flex-direction: column; align-items: flex-start; gap: .6rem; }
 .big { font-size: 1.4rem; padding: .6rem 2.4rem; background: var(--ink); color: var(--night); border-color: var(--ink); }
 
-dialog { width: min(52rem, 96vw); height: min(40rem, 92dvh); max-width: none; max-height: none; padding: 0; border: 2px solid var(--edge); border-radius: 1.2rem; background: var(--night); color: var(--ink); }
-dialog[open] { display: flex; flex-direction: column; }
-dialog::backdrop { background: #0009; }
-.tabs { display: flex; flex-wrap: wrap; gap: .4rem; padding: .8rem; }
-#page { flex: 1; overflow: auto; padding: 0 .9rem .9rem; touch-action: pan-y; outline: none; }
-dialog footer { padding: .7rem .9rem; border-top: 2px solid var(--panel); }
-h2 { font-size: 1.1rem; margin: 1rem 0 .4rem; } #page p { margin: .3rem 0; color: var(--dim); }
-.items { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr)); gap: .6rem; }
-.item { padding: .7rem; border: 2px solid var(--edge); border-radius: .9rem; background: var(--panel); }
-.item small { color: var(--dim); display: block; } .item .row { margin-top: .5rem; flex-wrap: wrap; gap: .4rem; }
-.r1 { border-color: #5bd987; } .r2 { border-color: #6aa5ff; } .r3 { border-color: #c98bff; border-width: 3px; }
-.known { border-color: var(--accent); }
-.setting { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding: .5rem 0; border-bottom: 1px solid var(--panel); }
-.setting .row { gap: .4rem; flex-wrap: wrap; } input[type=range] { width: 12rem; min-height: 2.75rem; accent-color: var(--accent); }
 @media (max-width: 40rem) { .spells:not(.spirit, .map) #hud:has(#touch:not([hidden])) #spells { grid-template-columns: repeat(4, auto); right: 1rem; bottom: 16rem; } .spells #hud:has(#touch:not([hidden])) #near { left: 1rem; bottom: 10.4rem; transform: none; padding: .4rem .8rem; } .vitals { width: 36vw; } #goal { top: 4.4rem; max-width: 80vw; width: max-content; } #hud:has(#touch:not([hidden])) #boss { bottom: 12rem; } #near { bottom: 34%; } #talk { bottom: calc(34% + 3.4rem); } }
