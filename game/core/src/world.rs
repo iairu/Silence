@@ -43,12 +43,21 @@ pub struct Input {
     pub sprint: bool,
     /// True only on the step the button went down.
     pub dodge: bool,
+    pub jump: bool,
     pub interact: bool,
     pub eat: bool,
     /// Throws the seed in hand.
     pub throw: bool,
     /// Which ability button went down on this step.
     pub ability: Option<usize>,
+}
+
+impl Input {
+    /// A press counts for one step only.
+    pub fn taken(&mut self) {
+        (self.dodge, self.jump, self.interact, self.eat, self.throw) = Default::default();
+        self.ability = None;
+    }
 }
 
 /// Choices made in the menus.
@@ -137,6 +146,9 @@ pub enum Event {
         deep: bool,
     },
     Drowned,
+    /// Off the ground, and back on it.
+    Jumped,
+    Landed,
     /// Off in a straight line, cutting through.
     Dash,
     /// A blow on somebody peaceful.
@@ -325,6 +337,10 @@ const EXIT_FAR: f32 = 6.0;
 /// next one hears a fight.
 const NEXT_PACK: f32 = 5.0;
 const HEARD: f32 = 34.0;
+/// Whoever fights this near counts as part of the crowd.
+const CROWD: f32 = 9.0;
+/// Seconds between falling on a road and waking in a town.
+const FADES: f32 = 1.4;
 
 /// What stays behind in a place when the player leaves it.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -345,6 +361,9 @@ pub struct Save {
     /// Where the spirit is, if the player has fallen.
     #[serde(default)]
     pub spirit: Option<V2>,
+    /// Whether that was on a road.
+    #[serde(default)]
+    pub far: bool,
     /// Where the player left the game.
     #[serde(default)]
     pub place: String,
@@ -498,6 +517,7 @@ impl World {
             next_id: 1,
             unseen: Unseen::default(),
             spirit: None,
+            far: false,
             place: NOONSTEAD.id.clone(),
             side: 0,
             heard: Heard::default(),
@@ -568,7 +588,13 @@ impl World {
             // Older saves counted from somewhere else.
             let near = if land.road { w.body.at } else { land.healers[0] + v2(1.5, 0.0) };
             let at = if land.holds(at) { at } else { near };
-            w.body = Body { spirit: true, ..Body::new(keep_out(at, BODY), 0.0) };
+            let gone = if s.far || land.road { FADES } else { 0.0 };
+            w.body = Body { spirit: true, gone, ..Body::new(keep_out(at, BODY), 0.0) };
+            if land.road {
+                w.back_to_town();
+                w.arrive();
+                w.events.clear();
+            }
         }
         w
     }
@@ -602,6 +628,7 @@ impl World {
             next_id: self.next_id,
             unseen: self.unseen.clone(),
             spirit: self.body.spirit.then_some(self.body.at),
+            far: self.body.gone > 0.0,
             place: self.land().id.clone(),
             side: self.side,
             heard: self.heard.clone(),
@@ -679,15 +706,22 @@ impl World {
         }
         if self.body.spirit {
             if land.road {
-                return "Walk on to the nearest town";
+                return "You fell";
             }
             if !self.in_demo() && land.id != NOONSTEAD.id {
                 return match self.unseen.anyone() {
+                    true if self.body.gone > 0.0 => "Find the healer in this town",
                     true => "Find a healer, or walk back to the fire",
                     false => "No healer is left to lift you",
                 };
             }
             let town = !self.in_demo();
+            if town && self.body.gone > 0.0 && self.unseen.anyone() {
+                return match self.unseen.lives(0) {
+                    true => "Find the healer in the square",
+                    false => "Find the healer by the road east",
+                };
+            }
             return match [0, 1].map(|who| self.unseen.lives(who)) {
                 [true, true] if town => {
                     "Find a healer, in the square or by the road east, or walk back to the fire"
@@ -827,7 +861,9 @@ impl World {
     }
 
     pub fn by_the_fire(&self) -> bool {
-        self.land().fire && self.body.at.dist(self.land().camp) < 2.4
+        // Whoever fell on a road needs a healer.
+        let lifts = !self.body.spirit || self.body.gone == 0.0;
+        self.land().fire && lifts && self.body.at.dist(self.land().camp) < 2.4
     }
 
     /// Who is talking, and where they stand.
@@ -853,7 +889,8 @@ impl World {
         let land = self.land();
         self.body.spirit
             && if land.road {
-                !land.exits.iter().any(|e| self.help_in(&e.to))
+                // The last town is where a spirit wakes.
+                !self.help_in(&land.exits[self.side].to)
             } else {
                 !self.unseen.anyone()
             }
@@ -890,23 +927,36 @@ impl World {
             self.held =
                 self.foes.iter().any(begun) || self.held && self.foes.iter().any(Enemy::opposes);
         }
+        if land.road && self.body.spirit {
+            // However far they came, whoever falls on a road wakes at the gate they left by.
+            self.body.gone += STEP;
+            if self.body.gone > FADES {
+                self.back_to_town();
+            }
+            return;
+        }
         let Some(exit) = near(EXIT_NEAR).filter(|_| self.armed).map(|i| &land.exits[i]) else {
             return;
         };
         let Some(there) = Land::named(&exit.to) else { return };
-        if self.held && exit.to == land.exits[self.side].to {
+        if self.body.spirit {
+            self.notice = Some("A spirit cannot go far. Find the healer first");
+        } else if self.held && exit.to == land.exits[self.side].to {
             self.notice = Some("You can’t turn back while you’re in a fight");
         } else if self.shut(exit) {
             self.notice = Some("The gate is shut");
         } else if !land.road && !self.knows(&exit.to) {
             self.notice = Some("You don’t know this way, try asking around");
-        } else if self.body.spirit && !land.road {
-            self.notice = Some("A spirit cannot go far. Find a healer first");
-        } else if self.body.spirit && !self.help_in(&exit.to) {
-            self.notice = Some("Nobody answers from there. Try the other way");
         } else if let Some(side) = there.exits.iter().position(|e| e.to == land.id) {
             self.leave(there.index(), there.exits[side].come, side);
         }
+    }
+
+    fn back_to_town(&mut self) {
+        let land = self.land();
+        let Some(town) = Land::named(&land.exits[self.side].to) else { return };
+        let Some(side) = town.exits.iter().position(|e| e.to == land.id) else { return };
+        self.leave(town.index(), town.exits[side].come, side);
     }
 
     pub(crate) fn leave(&mut self, place: usize, at: V2, side: usize) {
@@ -926,8 +976,8 @@ impl World {
         self.unseen = Unseen { lies: self.unseen.lies, ..there.unseen };
         self.goals.chests = there.chests;
         let facing = (lands()[place].mid - at).norm();
-        let (health, spirit) = (self.body.health, self.body.spirit);
-        self.body = Body { facing, spirit, ..Body::new(keep_out(at, BODY), health) };
+        let (health, spirit, gone) = (self.body.health, self.body.spirit, self.body.gone);
+        self.body = Body { facing, spirit, gone, ..Body::new(keep_out(at, BODY), health) };
         (self.side, self.held, self.armed) = (side, false, false);
         if !lands()[place].road {
             self.heard.thrown.clear();
@@ -937,7 +987,8 @@ impl World {
         self.line = None;
         self.lay_out();
         self.fill();
-        self.events.push(Event::Arrived);
+        // Whoever comes back later comes back to this place, not to the last one.
+        self.events.extend([Event::Arrived, Event::Saved]);
     }
 
     pub fn command(&mut self, c: Command) {
@@ -1093,7 +1144,8 @@ impl World {
         self.rested &= self.by_the_fire();
         self.expel();
         self.time_runs();
-        self.notice = self.notice.or(self.hand_notice()).or(self.tip.map(|t| t.0));
+        self.notice =
+            self.notice.or(self.hand_notice()).or(self.bag_notice()).or(self.tip.map(|t| t.0));
         self.blow_passes();
         self.guard_was = input.guard;
         self.attack_was = input.attack;
@@ -1235,6 +1287,27 @@ impl World {
             let parry = self.body.parry_rest == 0.0;
             self.body.parry_rest = PARRY_REST;
             self.body.act = Act::Guard { t: 0.0, parry };
+            // The guard goes up in a dash, as long as there is breath for it. Whoever stands
+            // still before an enemy holds their ground instead of running into it.
+            let steers = input.mv.len() > 0.1;
+            let near = |f: &Enemy| f.in_fight() && f.at.dist(self.body.at) < 14.0;
+            if (steers || !self.foes.iter().any(near)) && self.spend(GLIDE_COST) {
+                let dir = if steers { input.mv.norm() } else { self.body.facing };
+                self.body.push = dir * GLIDE;
+                self.body.after_dodge = 0.5;
+            }
+        }
+
+        let b = &mut self.body;
+        if b.air > 0.0 {
+            b.air += STEP;
+            if b.air > JUMP_TIME {
+                b.air = 0.0;
+                self.events.push(Event::Landed);
+            }
+        } else if input.jump && !locked && b.sunk == 0.0 {
+            b.air = STEP;
+            self.events.push(Event::Jumped);
         }
 
         if let Some(i) = input.ability {
@@ -1435,7 +1508,7 @@ impl World {
         // Walking. Sprinting is free outside a fight.
         let push = input.mv.len().min(1.0);
         // Water pulls at the legs, and where it is deep there is no way back for long.
-        let wade = self.land().wade(was);
+        let wade = if self.body.air > 0.0 { 0.0 } else { self.land().wade(was) };
         if wade > 0.0 {
             slow *= if wade > SHALLOW { 0.3 } else { 0.75 };
         }
@@ -1466,6 +1539,9 @@ impl World {
 
     /// Nobody can swim. Whoever gets out of the deep at once is only wet.
     fn sink(&mut self, before: f32) {
+        if self.body.air > 0.0 {
+            return;
+        }
         let wade = self.land().wade(self.body.at);
         if before == 0.0 && wade > 0.0 {
             self.events.push(Event::Splash { deep: false });
@@ -2107,7 +2183,7 @@ impl World {
             return;
         }
         self.stand_up(0.0);
-        self.body.spirit = true;
+        (self.body.spirit, self.body.gone) = (true, 0.0);
         self.talk = None;
         self.held = false;
         self.shots.clear();
@@ -2207,10 +2283,12 @@ impl World {
     fn move_foe(&mut self, i: usize) {
         // Nobody sees a spirit.
         let target = if self.body.spirit { v2(1e4, 1e4) } else { self.body.at };
-        // One attacks at a time, and on dangerous roads two or three. The others circle
-        // and wait for their turn.
+        // One attacks at a time, on dangerous roads two or three, and of a crowd half. The
+        // others circle and wait for their turn.
         let busy = |f: &Enemy| matches!(f.mood, Mood::Windup { .. } | Mood::Rushing { .. });
-        let at_once = 1 + self.land().danger as usize;
+        let around = |f: &&Enemy| f.in_fight() && f.at.dist(target) < CROWD;
+        let crowd = self.foes.iter().filter(around).count() * 3 / 5;
+        let at_once = crowd.max(1 + self.land().danger as usize);
         let taken =
             self.foes.iter().enumerate().filter(|(k, f)| *k != i && busy(f)).count() >= at_once;
         match (self.foes[i].foe, self.foes[i].mood) {
@@ -2467,9 +2545,16 @@ impl World {
         let to = (target - sum * (1.0 / held.len().max(1) as f32)).norm();
         let slot = line.iter().position(|k| *k == i).unwrap_or(0) as f32;
         let across = v2(-to.y, to.x);
-        let place = target - to * self.foes[i].ring() + across * ((slot - (n - 1.0) * 0.5) * 1.5);
-        let first = line.iter().min_by_key(|k| self.foes[**k].step);
-        (place, first == Some(&i))
+        let (ring, aside) = (self.foes[i].ring(), (slot - (n - 1.0) * 0.5) * 1.5);
+        let place = if n > 3.0 {
+            // A long line bends, so that its ends reach the player too.
+            let (s, c) = (aside / ring.max(1.0)).sin_cos();
+            target - to * (ring * c) + across * (ring * s)
+        } else {
+            target - to * ring + across * aside
+        };
+        let before = |k: &&usize| (self.foes[**k].step, **k) < (self.foes[i].step, i);
+        (place, line.iter().filter(before).count() < (line.len() / 3).max(1))
     }
 
     /// A charging boar knocks other enemies out of its way.
@@ -2506,7 +2591,10 @@ impl World {
         self.foes[i].veiled = false;
         if foe == Foe::Even {
             self.foes[i].loose = true;
-            self.foes.iter_mut().filter(|f| f.foe == Foe::Even).for_each(|f| f.wait = 2.2);
+            // The more there are, the faster they take turns.
+            let evens = || self.foes.iter().filter(|f| f.foe == Foe::Even && f.in_fight());
+            let wait = 2.2 * (3.0 / evens().count().max(1) as f32).min(1.0).powi(2);
+            self.foes.iter_mut().filter(|f| f.foe == Foe::Even).for_each(|f| f.wait = wait);
         }
         match shape {
             Shape::Rush => {
@@ -2584,10 +2672,13 @@ impl World {
             self.events.push(Event::Blocked { at: self.foes[i].at });
             return false;
         }
-        let mut through = self.tuning.enemy_damage * self.hero.softness();
+        let harder = 1.0 + self.tuning.per_level * (self.hero.level - 1) as f32;
+        let mut through = self.tuning.enemy_damage * harder * self.hero.softness();
         let warded = self.body.ward > 0.0;
         match self.body.act {
             Act::Leap { .. } => return false,
+            // What runs along the ground passes beneath.
+            _ if shape == Shape::Slam && self.body.high() > 0.45 => return false,
             Act::Dodge { t, .. } if t < DODGE_SAFE => {
                 if self.hero.has(Trait::SlipEcho) {
                     self.store_echo(shape);
@@ -2751,6 +2842,14 @@ impl World {
         shots.append(&mut self.shots);
         self.shots = shots;
         self.bury();
+    }
+
+    /// Said beside loot for as long as there is no room for it.
+    fn bag_notice(&self) -> Option<&'static str> {
+        let full = self.hero.bag.len() >= BAG_SIZE;
+        let lies = |d: &Drop| matches!(d.loot, Loot::Item(_)) && d.at.dist(self.body.at) < 4.0;
+        (full && !self.body.spirit && self.drops.iter().any(lies))
+            .then_some("Your bag is full. Salvage something first {bag}")
     }
 
     fn pick_up(&mut self) {

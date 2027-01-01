@@ -136,15 +136,22 @@ pub fn paint(d: &Person) -> Image {
     }
     // Skin under a shaved or short beard is the colour of the hair.
     if d.beard == "short" || d.beard == "long" {
+        // No hair grows on the lips.
+        let lips = oval(v(0.0, -0.385), v(0.235, 0.12));
         let jaw = |p: Vec2| {
             let edge = -0.24 - 0.10 * (p.x * 2.4).cos() + (p.x.abs() - 0.35).max(0.0) * 1.1;
-            (p.y - edge).max(-(p - v(0.0, -0.40)).length() + 0.0)
+            // Towards the ears it thins out, well before the picture ends.
+            let side = (p.length() - 0.75 - 0.03 * (p.y * 46.0).sin()) * 0.24;
+            (p.y - edge).max(-lips(p)).max(side)
         };
         s.lay(mid.lerp(dark, 0.25), 0.92, 0.05, jaw);
         for i in 0..26 {
             let x = (i as f32 * 0.618).fract() * 1.3 - 0.65;
             let y = -0.36 - 0.34 * (i as f32 * 0.414).fract();
             let hair = arc(v(x, y), v(x * 0.92, y - 0.13), 0.0);
+            if hair.iter().any(|p| lips(*p) < 0.02) {
+                continue;
+            }
             s.lay(if i % 2 == 0 { light } else { dark }, 0.5, 0.02, stroke(hair, 0.012));
         }
     }
@@ -261,14 +268,14 @@ pub fn paint(d: &Person) -> Image {
     if d.beard == "moustache" || d.beard == "long" {
         for x in [-1.0, 1.0] {
             let half =
-                vec![v(0.0, -0.245), v(0.12 * x, -0.255), v(0.22 * x, -0.30), v(0.30 * x, -0.27)];
-            s.lay(dark, 1.0, 0.025, stroke(half.clone(), 0.062));
-            s.lay(mid, 1.0, 0.03, stroke(half.iter().map(|p| *p + v(0.0, 0.012)).collect(), 0.042));
+                vec![v(0.0, -0.215), v(0.12 * x, -0.22), v(0.22 * x, -0.26), v(0.30 * x, -0.235)];
+            s.lay(dark, 1.0, 0.025, stroke(half.clone(), 0.046));
+            s.lay(mid, 1.0, 0.03, stroke(half.iter().map(|p| *p + v(0.0, 0.008)).collect(), 0.031));
             s.lay(
                 light,
                 0.7,
                 0.025,
-                stroke(half.iter().map(|p| *p + v(0.0, 0.026)).collect(), 0.012),
+                stroke(half.iter().map(|p| *p + v(0.0, 0.02)).collect(), 0.010),
             );
         }
     }

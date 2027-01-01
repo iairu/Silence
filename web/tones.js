@@ -10,7 +10,8 @@ const PARTS = { dark: "Dark parts", middle: "Middle parts", light: "Light parts"
 const WAYS = ["Cyan to red", "Magenta to green", "Yellow to blue"];
 const plain = () => ({ from: 0, to: 255, middle: 1, low: 0, high: 255 });
 const even = () => ({ dark: [0, 0, 0], middle: [0, 0, 0], light: [0, 0, 0] });
-export const neutral = () => ({ levels: { all: plain(), r: plain(), g: plain(), b: plain() }, balance: even() });
+export const neutral = () => ({ levels: { all: plain(), r: plain(), g: plain(), b: plain() }, balance: even(), pin: none() });
+const none = () => ({ ...LOOK.tones.pin, opacity: 0 });
 const copy = (v) => JSON.parse(JSON.stringify(v));
 const clamp = (v) => Math.min(1, Math.max(0, v));
 
@@ -21,7 +22,8 @@ let game;
 let note;
 let values;
 
-const saved = () => settings.tones ?? (settings.colours === "map" ? LOOK.tones : neutral());
+const saved = () => ({ ...(settings.colours === "map" ? LOOK.tones : neutral()), ...settings.tones });
+export const pin = () => (draft ?? saved()).pin;
 
 /// What one brightness from 0 to 1 becomes in channel `k` (0 red, 1 green, 2 blue).
 export function graded(v, k) {
@@ -80,6 +82,13 @@ function draw() {
       slide("darkest", name, l, "low", [0, 255, 1]), slide("brightest", name, l, "high", [0, 255, 1])),
     ...Object.entries(PARTS).map(([k, n]) => el("div", { className: "blur", role: "group", "aria-label": n }, el("strong", {}, n),
       ...WAYS.map((way, i) => slide(way, `${n}:`, draft.balance[k], i, [-100, 100, 1], signed)))),
+    el("div", { className: "blur", role: "group", "aria-label": "Gradient map" }, el("strong", {}, "Gradient map over everything"),
+      slide("Opacity", "Gradient map:", draft.pin, "opacity", [0, 1, 0.01], (v) => Math.round(v * 100) + "%"),
+      ...draft.pin.stops.map((s, i) => {
+        const color = el("input", { type: "color", value: s[1], "aria-label": `Colour ${i + 1}` });
+        color.addEventListener("input", () => { s[1] = color.value; told(); });
+        return el("div", { className: "row" }, color, slide(`Colour ${i + 1} at`, "Gradient map:", s, 0, [0, 1, 0.005], (v) => Math.round(v * 100) + "%"));
+      })),
     el("div", { className: "row" },
       button("Reset these levels", () => { draft.levels[line] = plain(); draw(); }),
       button("Reset all levels", () => { draft.levels = neutral().levels; draw(); }),

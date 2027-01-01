@@ -118,7 +118,8 @@ fn spread(
     mut plain: ResMut<Assets<StandardMaterial>>,
     mut rings: Query<(&Ring, &mut Transform)>,
 ) {
-    let t = if look.calm { 0.0 } else { time.elapsed_secs() * 0.22 };
+    // Water never stands still, not even with calm motion. Then it is only slower.
+    let t = time.elapsed_secs() * if look.calm { 0.12 } else { 0.22 };
     let age = |i: usize| (t + i as f32 / RINGS as f32).fract();
     for (i, paint) in ripples.paints.iter().enumerate() {
         if let Some(mut m) = plain.get_mut(paint) {

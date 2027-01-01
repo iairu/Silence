@@ -62,6 +62,7 @@ const EAT: u32 = 32;
 /// The first of seven bits, one per ability.
 const ABILITY: u32 = 64;
 const THROW: u32 = ABILITY << 7;
+const JUMP: u32 = ABILITY << 8;
 
 /// `pressed` holds buttons that went down since the last call; they stay set
 /// until the rules have seen them, so a quick tap is never lost.
@@ -77,6 +78,7 @@ pub fn set_input(mx: f32, my: f32, aim_x: f32, aim_y: f32, held: u32, pressed: u
         i.guard = (held | pressed) & GUARD != 0;
         i.sprint = held & SPRINT != 0;
         i.dodge |= pressed & DODGE != 0;
+        i.jump |= pressed & JUMP != 0;
         i.interact |= pressed & INTERACT != 0;
         i.eat |= pressed & EAT != 0;
         i.throw |= pressed & THROW != 0;

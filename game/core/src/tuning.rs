@@ -6,6 +6,8 @@
 pub struct Tuning {
     pub enemy_health: f32,
     pub enemy_damage: f32,
+    /// How much harder they hit for each level the player has gained.
+    pub per_level: f32,
     /// How much of its damage an attack does in its very middle. It fades to
     /// nothing at the edge.
     pub middle: f32,
@@ -21,7 +23,8 @@ pub struct Tuning {
 
 pub const NORMAL: Tuning = Tuning {
     enemy_health: 1.0,
-    enemy_damage: 1.0,
+    enemy_damage: 1.5,
+    per_level: 0.08,
     middle: 1.3,
     parry_window: 0.2,
     lifted_health: 0.5,

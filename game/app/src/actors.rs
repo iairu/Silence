@@ -18,13 +18,13 @@ use rpg_core::abilities::{CAST_TIME, LEAP_TIME, MEND, SPIN, SPIN_REACH, SPIN_TIM
 use rpg_core::combat::{Shape, Zone, moves, strength};
 use rpg_core::enemy::{Enemy, Foe, Gift, LEADER_SIZE, Mood};
 use rpg_core::fish::Sign;
-use rpg_core::items::{FIRST, Kind, Rarity};
+use rpg_core::items::{FIRST, Kind};
 use rpg_core::land::Prop;
 use rpg_core::math::V2;
 use rpg_core::player::Act;
 use rpg_core::thirds::RING;
 use rpg_core::who::Who;
-use rpg_core::world::{BODY, DROWN, Loot};
+use rpg_core::world::{BODY, DROWN};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 pub struct ActorsPlugin;
@@ -38,7 +38,7 @@ impl Plugin for ActorsPlugin {
                 draw_echoes,
                 draw_foes,
                 draw_shots,
-                draw_loot,
+                (crate::loot::draw, draw_chests),
                 settle,
                 draw_healers,
                 draw_people,
@@ -74,7 +74,7 @@ pub struct Kit {
     /// The faces of everybody one can play.
     pub faces: HashMap<&'static str, Handle<StandardMaterial>>,
     disc: Handle<Mesh>,
-    ring: Handle<Mesh>,
+    pub ring: Handle<Mesh>,
     fan: Handle<Mesh>,
     strip: Handle<Mesh>,
     warn_soft: Handle<StandardMaterial>,
@@ -86,7 +86,8 @@ pub struct Kit {
     glow: Handle<StandardMaterial>,
     bar_back: Handle<StandardMaterial>,
     bar_fill: Handle<StandardMaterial>,
-    rarity: [Handle<StandardMaterial>; 5],
+    /// The light over loot, by rarity.
+    pub gleam: [Handle<StandardMaterial>; 5],
     paint: HashMap<&'static str, Handle<BlobMaterial>>,
 }
 
@@ -121,11 +122,11 @@ struct Rig {
 }
 
 #[derive(Resource, Default)]
-struct Cast {
+pub struct Cast {
     player: Option<(Rig, Figure)>,
     foes: HashMap<u32, Rig>,
     shots: HashMap<u32, Entity>,
-    loot: HashMap<u32, Entity>,
+    pub loot: HashMap<u32, Entity>,
     echoes: Vec<(Shape, Entity)>,
     ward: Option<Entity>,
     chests: Vec<(Entity, Entity)>,
@@ -146,7 +147,7 @@ struct Cast {
 
 /// Things a map would not know about: enemies, loot and chests.
 #[derive(Component)]
-struct Secret;
+pub struct Secret;
 
 /// Enemy health bars, shown only on request.
 #[derive(Component)]
@@ -261,12 +262,12 @@ fn prepare(
         glow: see_through(Color::srgba(0.92, 0.98, 1.0, 0.6)),
         bar_back: see_through(Color::srgba(0.05, 0.05, 0.1, 0.75)),
         bar_fill: see_through(Color::srgb(1.0, 0.85, 0.35)),
-        rarity: [
-            see_through(Color::srgb(0.95, 0.95, 0.95)),
-            see_through(Color::srgb(0.35, 0.85, 0.5)),
-            see_through(Color::srgb(0.62, 0.86, 1.0)),
-            see_through(Color::srgb(0.78, 0.45, 1.0)),
-            see_through(Color::srgb(1.0, 0.62, 0.2)),
+        gleam: [
+            see_through(Color::srgba(0.95, 0.95, 0.95, 0.5)),
+            see_through(Color::srgba(0.35, 0.85, 0.5, 0.5)),
+            see_through(Color::srgba(0.62, 0.86, 1.0, 0.5)),
+            see_through(Color::srgba(0.78, 0.45, 1.0, 0.5)),
+            see_through(Color::srgba(1.0, 0.62, 0.2, 0.5)),
         ],
         paint: paint.by_name.clone(),
     };
@@ -573,7 +574,7 @@ fn spawn_player(commands: &mut Commands, kit: &Kit, figure: Figure, at: V2) -> R
                             .with_scale(Vec3::splat(0.62));
                         p.spawn((back, Visibility::default())).with_children(|p| {
                             if !(own && dress::tool_of(p, kit, who)) {
-                                weapon_parts(p, kit, weapon, who);
+                                weapon_parts(p, kit, weapon, Some(who));
                             }
                         });
                     }
@@ -585,7 +586,7 @@ fn spawn_player(commands: &mut Commands, kit: &Kit, figure: Figure, at: V2) -> R
                                 let hand = [0.0, 0.0, 0.05];
                                 p.spawn(kit.part("dot", dress::hand(who), hand, [0.07; 3]));
                             } else if !spirit && !(own && dress::tool(p, kit, who)) {
-                                weapon_parts(p, kit, weapon, who);
+                                weapon_parts(p, kit, weapon, Some(who));
                                 p.spawn(kit.part(
                                     "dot",
                                     dress::hand(who),
@@ -602,7 +603,8 @@ fn spawn_player(commands: &mut Commands, kit: &Kit, figure: Figure, at: V2) -> R
     Rig { root, body, arm, bar: None, warn: vec![] }
 }
 
-fn weapon_parts(p: &mut ChildSpawnerCommands, kit: &Kit, weapon: Kind, who: Who) {
+/// Without `who`, it lies somewhere and no hand holds it.
+pub fn weapon_parts(p: &mut ChildSpawnerCommands, kit: &Kit, weapon: Kind, who: Option<Who>) {
     // Whoever began with such a weapon carries the finest one. All others look like it.
     let like = match weapon {
         Kind::Staff => Some(Who::Helper),
@@ -651,7 +653,9 @@ fn weapon_parts(p: &mut ChildSpawnerCommands, kit: &Kit, weapon: Kind, who: Who)
                 let blade = kit.part("cone", "steel", [x, 0.0, 0.46], [0.15, 0.52, 0.05]);
                 p.spawn(turned(blade, ahead));
             }
-            p.spawn(kit.part("dot", dress::hand(who), [-0.72, 0.0, 0.1], [0.07; 3]));
+            if let Some(who) = who {
+                p.spawn(kit.part("dot", dress::hand(who), [-0.72, 0.0, 0.1], [0.07; 3]));
+            }
         }
         Kind::Sling => {
             for x in [-0.06, 0.06] {
@@ -769,9 +773,11 @@ fn draw_player(
             lift = 0.05;
         }
         Act::Dodge { t, .. } => {
-            lean = Quat::from_rotation_x(TAU * (t / rpg_core::combat::DODGE_TIME).min(1.0));
-            squash = Vec3::splat(0.8);
-            lift = 0.25;
+            // Behind a raised guard, low and leaning into it.
+            let k = (PI * (t / rpg_core::combat::DODGE_TIME).min(1.0)).sin();
+            lean = Quat::from_rotation_x(0.22 * k);
+            squash = Vec3::new(1.06, 0.92, 1.0 + 0.1 * k);
+            (turn, raise) = (1.1, 0.4);
         }
         Act::Guard { .. } => {
             (turn, raise) = (1.1, 0.4);
@@ -805,6 +811,21 @@ fn draw_player(
         if let Some(rpg_core::fish::Now::Pull { .. }) = game.rules.line.as_ref().map(|l| l.now) {
             lean = Quat::from_rotation_x(-0.22);
         }
+    }
+    if b.air > 0.0 {
+        lift += b.high();
+        // Stretched on the way up, and the knees give on the way down.
+        let up = 1.0 - 2.0 * b.air / rpg_core::combat::JUMP_TIME;
+        squash *= Vec3::new(1.0 - 0.07 * up, 1.0 + 0.12 * up, 1.0 - 0.07 * up);
+        if matches!(b.act, Act::Free) {
+            raise += 0.5 * b.high();
+        }
+    }
+    if b.bound.sits > 0.0 {
+        // On the ground, whether they like it or not.
+        (lean, squash, lift) = (Quat::from_rotation_x(-0.12), Vec3::new(1.1, 0.62, 1.1), 0.0);
+    } else if b.bound.sorry && matches!(b.act, Act::Free) {
+        lean *= Quat::from_rotation_x(0.35);
     }
     // No bar shows stamina: a tired body bends and pants instead.
     if b.stamina < 30.0 && matches!(b.act, Act::Free) && !b.spirit {
@@ -847,6 +868,7 @@ fn draw_player(
         };
     }
     if let Ok(mut m) = transforms.get_mut(rig.arm) {
+        m.scale = Vec3::splat(if b.bound.empty > 0.0 { 0.01 } else { 1.0 });
         let goal = Quat::from_rotation_y(turn) * Quat::from_rotation_x(-raise);
         m.rotation = m.rotation.slerp(goal, 1.0 - (-40.0 * time.delta_secs()).exp());
         // Flow shows only on the character: the weapon grows with every step.
@@ -1565,6 +1587,11 @@ fn draw_foes(
             }
             _ => {}
         }
+        if f.bound.sits > 0.0 {
+            (lean, squash.y) = (-0.12, 0.6);
+        } else if f.bound.sorry && matches!(f.mood, Mood::Staggered { .. }) {
+            lean = 0.6;
+        }
         // No bar shows their health either: the badly hurt sag.
         if f.health < f.max_health * 0.35 {
             lean += 0.22;
@@ -1605,6 +1632,7 @@ fn draw_foes(
                 }
             } else {
                 m.rotation = m.rotation.slerp(Quat::from_rotation_x(arm), ease);
+                m.scale = Vec3::splat(if f.bound.empty > 0.0 { 0.01 } else { 1.0 });
             }
         }
         if let Some((mut m, _)) = rig.bar.and_then(|b| transforms.get_mut(b).ok()) {
@@ -1749,65 +1777,7 @@ fn draw_ground(
     }
 }
 
-fn draw_loot(
-    mut commands: Commands,
-    kit: Res<Kit>,
-    game: Res<Game>,
-    time: Res<Time>,
-    mut cast: ResMut<Cast>,
-    mut stands: Query<&mut Stands>,
-    mut transforms: Query<&mut Transform>,
-) {
-    let drops = &game.rules.drops;
-    cast.loot.retain(|id, e| {
-        let keep = drops.iter().any(|d| d.id == *id);
-        if !keep {
-            commands.entity(*e).despawn();
-        }
-        keep
-    });
-    let bob = 0.45 + 0.1 * (time.elapsed_secs() * 3.0).sin();
-    for d in drops {
-        if let Some(&e) = cast.loot.get(&d.id) {
-            if let Ok(mut s) = stands.get_mut(e) {
-                s.0 = d.at;
-            }
-            continue;
-        }
-        let (rarity, big) = match &d.loot {
-            Loot::Item(i) => (i.rarity, 0.3),
-            Loot::Scrap(r) => (*r, 0.16),
-            Loot::Coin(_) => (Rarity::Rare, 0.2),
-            Loot::Find(_) => (Rarity::Common, 0.14),
-        };
-        let tint = kit.rarity[rarity as usize].clone();
-        let coin = matches!(d.loot, Loot::Coin(_));
-        let body = if coin { kit.bar_fill.clone() } else { tint.clone() };
-        let e = commands
-            .spawn((Stands(d.at), Secret))
-            .with_children(|p| {
-                p.spawn((
-                    Mesh3d(kit.dot.clone()),
-                    MeshMaterial3d(body),
-                    Transform::from_xyz(0.0, bob, 0.0).with_scale(Vec3::splat(big)),
-                ));
-                if rarity >= Rarity::Uncommon {
-                    // A beam, so good loot is seen from afar without its colour.
-                    p.spawn((
-                        Mesh3d(kit.dot.clone()),
-                        MeshMaterial3d(tint),
-                        Transform::from_xyz(0.0, 1.6, 0.0).with_scale(Vec3::new(
-                            0.03 * rarity as u32 as f32,
-                            1.2,
-                            0.03,
-                        )),
-                        NotShadowCaster,
-                    ));
-                }
-            })
-            .id();
-        cast.loot.insert(d.id, e);
-    }
+fn draw_chests(game: Res<Game>, cast: Res<Cast>, mut transforms: Query<&mut Transform>) {
     let open: Vec<bool> = game.rules.chests().map(|c| c.1).collect();
     for ((_, lid), open) in cast.chests.iter().zip(open) {
         if let Ok(mut t) = transforms.get_mut(*lid) {

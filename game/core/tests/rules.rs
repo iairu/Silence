@@ -497,9 +497,10 @@ fn the_start_is_calm_and_the_warden_waits_in_the_test_level() {
 }
 
 #[test]
-fn only_one_enemy_attacks_at_a_time() {
+fn of_a_few_enemies_only_one_attacks_at_a_time() {
     let mut w = World::demo(World::new(3));
     w.foes.retain(|f| f.foe == Foe::Boar);
+    w.foes.truncate(3);
     w.body.at = v2(-9.0, -3.0);
     for (i, f) in w.foes.iter_mut().enumerate() {
         f.at = w.body.at + v2(2.5, i as f32 - 1.0);
@@ -667,6 +668,7 @@ const WALK: Input = Input {
     guard: false,
     sprint: false,
     dodge: false,
+    jump: false,
     interact: false,
     eat: false,
     throw: false,
@@ -774,19 +776,16 @@ fn one_can_turn_back_on_a_road_unless_a_fight_there_is_unfinished() {
 }
 
 #[test]
-fn a_spirit_on_a_road_walks_on_to_a_healer() {
+fn nobody_wakes_where_the_last_healer_is_gone() {
     let mut w = World::new(1);
     w.command(Command::KnowAll);
     w.unseen.wounds = [1.0; 2];
     walk_out(&mut w, 0).unwrap();
     w.command(Command::Arrive);
     (w.body.spirit, w.body.health) = (true, 0.0);
+    assert!(w.over(), "nobody is left in the town behind");
+    w.side = 1 - w.side;
     assert!(!w.over());
-    let back = w.side;
-    assert_eq!(walk_out(&mut w, back), None, "nobody is left there");
-    walk_out(&mut w, 1 - back).unwrap();
-    w.command(Command::Arrive);
-    assert!(w.body.spirit && !w.over() && !w.land().road);
 }
 
 // ---- quests -----------------------------------------------------------------
@@ -2749,4 +2748,138 @@ fn a_blow_for_the_tallest_is_a_blow_for_the_next_one() {
         w.step(WALK);
     }
     assert!(w.foes.len() < 2 || w.foes[1].health < before);
+}
+
+#[test]
+fn a_jump_clears_what_runs_along_the_ground_and_nothing_else() {
+    let mut w = World::new(5);
+    w.foes.clear();
+    w.step(Input { jump: true, ..WALK });
+    let mut high: f32 = 0.0;
+    let mut steps = 1;
+    while w.body.air > 0.0 {
+        w.step(Input::default());
+        high = high.max(w.body.high());
+        steps += 1;
+    }
+    assert!((1.2..1.3).contains(&high) && (30..45).contains(&steps), "{high} {steps}");
+    assert!(w.events.contains(&Event::Jumped) && w.events.contains(&Event::Landed));
+    // Nobody jumps twice without coming down.
+    w.step(Input { jump: true, ..WALK });
+    let before = w.body.air;
+    w.step(Input { jump: true, ..WALK });
+    assert!(w.body.air > before);
+}
+
+#[test]
+fn a_jump_in_time_lets_a_blow_on_the_ground_pass() {
+    let after = |jumps: bool| {
+        let mut w = field(Foe::Mauler, 1);
+        for _ in 0..600 {
+            let lands = matches!(w.foes[0].mood, Mood::Windup { shape: Shape::Slam, t }
+                if t > w.foes[0].windup(Shape::Slam) - 0.25);
+            let air = w.body.air;
+            w.step(Input { jump: jumps && lands, ..WALK });
+            if lands && !jumps || air > 0.0 && w.body.air == 0.0 {
+                (0..20).for_each(|_| w.step(WALK));
+                break;
+            }
+        }
+        w.hero.max_health() - w.body.health
+    };
+    assert!(after(false) > 1.0, "nobody was hit");
+    assert_eq!(after(true), 0.0);
+}
+
+/// Seconds until somebody who only stands there falls.
+fn stands_for(foe: Foe, n: usize, level: u32) -> f32 {
+    let mut w = field(foe, n);
+    w.hero.level = level;
+    if level > 1 {
+        let mut worn = Item::make(77, Kind::Armor, Rarity::Uncommon, level, &mut Rng::new(1));
+        worn.power = 10;
+        w.hero.armor = Some(worn);
+    }
+    w.body.health = w.hero.max_health();
+    for (k, f) in w.foes.iter_mut().enumerate() {
+        let (s, c) = (k as f32 * 0.45).sin_cos();
+        f.at = w.body.at + v2(c, s) * 4.0;
+        f.mood = Mood::Chase;
+    }
+    let falls = |_: &i32| {
+        w.step(WALK);
+        w.body.spirit
+    };
+    (0..60 * 60).find(falls).map_or(60.0, |t| t as f32 / 60.0)
+}
+
+#[test]
+fn seven_enemies_bring_down_whoever_stands_still_within_five_seconds() {
+    for foe in [Foe::Boar, Foe::Crow, Foe::Spitter, Foe::Flourling, Foe::Even] {
+        let times = [1, 3, 7].map(|n| [1, 12].map(|level| stands_for(foe, n, level)));
+        println!("{foe:?}: {times:?}");
+        assert!(times[2].iter().all(|t| *t < 5.0), "{foe:?}: {times:?}");
+    }
+}
+
+#[test]
+fn whoever_falls_on_a_road_wakes_at_the_gate_and_needs_the_healer() {
+    for side in [0, 1] {
+        let mut w = World::new(1);
+        w.command(Command::KnowAll);
+        go_to(&mut w, "ashmere-noonstead");
+        let road = w.land();
+        w.side = side;
+        // Nearly through.
+        w.body.at = road.exits[1 - side].come;
+        w.foes = vec![Enemy::new(900, Foe::Boar, w.body.at + v2(1.0, 0.0), 1.0)];
+        w.body.health = 0.5;
+        w.foes[0].mood = Mood::Chase;
+        for _ in 0..60 * 20 {
+            w.step(WALK);
+        }
+        let town = Land::named(&road.exits[side].to).unwrap();
+        assert!(w.events.contains(&Event::Fell));
+        assert!(w.events.contains(&Event::Leave { place: town.index() }));
+        // Closing the game now changes nothing.
+        let text = serde_json::to_string(&w.save()).unwrap();
+        let again = World::from_save(serde_json::from_str(&text).unwrap());
+        w.command(Command::Arrive);
+        for mut w in [w, again] {
+            assert!(w.body.spirit && w.land().id == town.id && !w.over());
+            let gate = town.exits.iter().position(|e| e.to == road.id).unwrap();
+            assert!(w.body.at.dist(town.exits[gate].come) < 1.0);
+            // Neither a gate nor the fire helps, only the healer.
+            for exit in 0..town.exits.len() {
+                assert_eq!(walk_out(&mut w, exit), None);
+            }
+            assert!(w.notice.is_some_and(|n| n.contains("healer")));
+            w.body.at = town.camp + v2(1.0, 0.0);
+            w.step(WALK);
+            assert!(!w.by_the_fire());
+            w.body.at = town.healers[0] + v2(1.0, 0.0);
+            for _ in 0..8 {
+                w.step(Input { interact: true, ..WALK });
+                w.step(WALK);
+            }
+            assert!(!w.body.spirit && w.body.health > 0.0);
+        }
+    }
+}
+
+#[test]
+fn a_full_bag_is_said_beside_loot() {
+    let mut w = World::new(1);
+    let at = w.body.at;
+    w.drops = vec![rpg_core::world::Drop {
+        id: 1,
+        at,
+        loot: rpg_core::world::Loot::Item(w.hero.weapon.clone()),
+    }];
+    w.hero.bag = vec![w.hero.weapon.clone(); 24];
+    w.step(WALK);
+    assert!(w.drops.len() == 1 && w.notice.is_some_and(|n| n.contains("full")));
+    w.hero.bag.pop();
+    w.step(WALK);
+    assert!(w.drops.is_empty());
 }

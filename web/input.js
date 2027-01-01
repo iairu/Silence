@@ -5,6 +5,10 @@ import { settings, FIXED } from "./settings.js";
 const BIT = { attack: 1, guard: 2, sprint: 4, dodge: 8, interact: 16, eat: 32 };
 for (let i = 0; i < 7; i++) BIT["ability" + i] = 64 << i;
 BIT.throw = 64 << 7;
+BIT.jump = 64 << 8;
+/// Two presses of a direction within this many milliseconds are a dodge that way.
+const TWICE = 280;
+let last = { name: "", at: 0 };
 const ARROWS = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
 
 const down = new Set();
@@ -133,6 +137,11 @@ export function listen(canvas, isPlaying) {
     if (name === "attack" || name === "guard") aim = null;
     down.add(name);
     tap(name);
+    if (["up", "down", "left", "right"].includes(name)) {
+      const twice = last.name === name && e.timeStamp - last.at < TWICE;
+      if (twice) tap("dodge");
+      last = { name: twice ? "" : name, at: e.timeStamp };
+    } else last.name = "";
   });
   addEventListener("keyup", (e) => { const n = named(e.code); if (n) down.delete(n); });
   addEventListener("blur", letGo);
@@ -257,7 +266,7 @@ function gamepad() {
   if (!p) return null;
   const is = (i) => p.buttons[i]?.pressed ?? false;
   const held = (is(2) || is(7) ? BIT.attack : 0) | (is(4) || is(6) ? BIT.guard : 0) | (is(5) || is(10) ? BIT.sprint : 0);
-  const taps = (is(1) ? BIT.dodge : 0) | (is(0) ? BIT.interact : 0) | (is(3) ? BIT.eat : 0) | (is(7) ? BIT.throw : 0);
+  const taps = (is(1) ? BIT.dodge : 0) | (is(0) ? BIT.interact : 0) | (is(3) ? BIT.eat : 0) | (is(7) ? BIT.throw : 0) | (is(11) ? BIT.jump : 0);
   const extra = (is(9) ? 1 << 20 : 0) | (is(8) ? 1 << 21 : 0);
   // Directional pad: four abilities, and three more with the right shoulder held.
   const pad = [12, 15, 13, 14].findIndex(is);
@@ -274,7 +283,7 @@ function gamepad() {
   if (is3D) turnPad = Math.hypot(ax, ay) > 0.2 ? [ax, ay] : [0, 0];
   else if (Math.hypot(ax, ay) > 0.4) aim = [ax, ay];
   else if (fresh) aim = null;
-  return { mv: Math.hypot(x, y) > 0.2 ? [x, y] : [0, 0], held, fresh: fresh & 0x1fff };
+  return { mv: Math.hypot(x, y) > 0.2 ? [x, y] : [0, 0], held, fresh: fresh & 0x7fff };
 }
 
 /// Everything held or pressed since the last call.

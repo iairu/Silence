@@ -42,6 +42,12 @@ pub const FLOW: u8 = 4;
 /// Blows in a row that the whole picture feels.
 pub const MILESTONES: [u32; 4] = [10, 25, 50, 100];
 pub const DODGE_TIME: f32 = 0.38;
+/// How fast a raised guard sets off, and the breath that takes.
+pub const GLIDE: f32 = 20.0;
+pub const GLIDE_COST: f32 = 12.0;
+/// Seconds in the air, and how high.
+pub const JUMP_TIME: f32 = 0.6;
+pub const JUMP_HIGH: f32 = 1.25;
 /// Part of the dodge, from its start, in which nothing can hit you.
 pub const DODGE_SAFE: f32 = 0.28;
 pub const SLAM_RADIUS: f32 = 3.0;

@@ -547,7 +547,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         color = painted_map;
         // Where the ground is sunk the map shows water: pale strokes of light run over it.
         let deep = smoothstep(-0.35, -0.6, in.world_position.y) * (1.0 - flat);
-        let run = globals.time * 0.012 * blob.more.w;
+        let run = globals.time * (0.010 + 0.010 * blob.more.w);
         var a = 0.5;
         var b = 0.5;
         var gleam = 0.0;

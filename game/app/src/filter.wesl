@@ -16,6 +16,9 @@ struct Filter {
     soft: vec4<f32>,
     // Where the sun stands in the picture, how strong its shafts are, and how wide the picture is.
     sun: vec4<f32>,
+    // The gradient map over everything: four colours, and the brightness each stands for.
+    pin: array<vec4<f32>, 4>,
+    pinned: vec4<f32>,
 }
 
 @group(0) @binding(0) var picture: texture_2d<f32>;
@@ -207,6 +210,20 @@ fn calmed(c: vec3<f32>) -> vec3<f32> {
     return c * (bright - over + 0.42 * (1.0 - exp(-over / 0.42))) / max(bright, 0.001);
 }
 
+// The gradient map over the finished picture, in pin light: where it is dark it only darkens,
+// where it is bright it only brightens, and what lies between stays.
+fn pinned(c: vec3<f32>) -> vec3<f32> {
+    let bright = dot(c, vec3(0.3, 0.59, 0.11));
+    var over = filter_with.pin[0].rgb;
+    for (var i = 1; i < 4; i++) {
+        let least = filter_with.pin[i - 1].a;
+        let share = clamp((bright - least) / max(filter_with.pin[i].a - least, 0.001), 0.0, 1.0);
+        over = mix(over, filter_with.pin[i].rgb, share);
+    }
+    let pin = select(max(c, over * 2.0 - 1.0), min(c, over * 2.0), over < vec3(0.5));
+    return mix(c, pin, filter_with.pinned.x);
+}
+
 @fragment
 fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     var light = textureSample(picture, picture_sampler, in.uv);
@@ -232,5 +249,5 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let low = vec3<u32>(min(at, vec3(62.0)));
     let below = vec3(filter_with.table[low.r].r, filter_with.table[low.g].g, filter_with.table[low.b].b);
     let above = vec3(filter_with.table[low.r + 1u].r, filter_with.table[low.g + 1u].g, filter_with.table[low.b + 1u].b);
-    return vec4(to_light(mix(below, above, at - vec3<f32>(low))), 1.0);
+    return vec4(to_light(pinned(mix(below, above, at - vec3<f32>(low)))), 1.0);
 }

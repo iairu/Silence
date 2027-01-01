@@ -136,6 +136,7 @@ function gear() {
         button("Plant", () => send({ do: "plant", seed: s.id }), { "aria-label": "Plant " + s.name }))))),
     v.pockets.length ? el("h2", {}, "Pockets") : null,
     v.pockets.length ? el("p", {}, v.pockets.join(", ")) : null,
+    ...v.laws ? laws(v.laws) : [],
     el("h2", {}, "Forge"),
     el("p", {}, `${v.forgeCost} scrap of one rarity make a new item of that rarity. Salvaged gear sometimes gives better scrap than it was.`),
     ...v.rarities.map((name, r) => el("div", { className: "setting" },
@@ -144,6 +145,30 @@ function gear() {
         button(kind, () => send({ do: "forge", rarity: r, kind: k }),
           { disabled: v.scrap[r] < v.forgeCost, "aria-label": `Forge ${name} ${kind}` }))))),
   ].filter(Boolean);
+}
+
+// The two slips one holds together, as long as the page is open.
+const slips = { who: null, must: null };
+
+/// Two slips make a law. Everything else happens out there, with a nail.
+function laws(l) {
+  const half = (label, key) => el("div", { className: "setting", role: "group", "aria-label": label },
+    el("span", {}, label),
+    l[key].length ? el("div", { className: "row" }, ...l[key].map(([id, words]) =>
+      button(words, () => { slips[key] = slips[key] === id ? null : id; draw(); }, { "aria-pressed": slips[key] === id }))) : el("span", {}, "You need the other half"));
+  const words = (law) => ["who", "must"].map((k, i) => l[k].find(([id]) => id === law[i])?.[1]).join(" ");
+  return [
+    el("h2", {}, "Laws"),
+    l.hand ? el("p", {}, withKeys(`In your hand: “${words(l.hand)}.” Hold {attack} in front of a door, a post or a tree to nail it up.`, device))
+      : el("p", {}, "Put two slips together. Whoever is close to them has to obey, and so do you."),
+    l.counts ? null : el("p", {}, "Nobody here cares about paper. Where you found it, they do."),
+    l.up.length ? el("p", {}, withKeys(`Up here: ${l.up.map((u) => `“${u.join(" ")}.”`).join(" ")} {attack} tears it down.`, device)) : null,
+    half("First half", "who"), half("Second half", "must"),
+    el("div", { className: "row" },
+      button("Put them together", () => send({ do: "law", law: [slips.who, slips.must] }), { disabled: !slips.who || !slips.must }),
+      l.hand ? button("Put it away", () => send({ do: "law", law: null })) : null),
+    el("p", {}, l.nails > 1 ? `You have ${l.nails} nails. One more law, and the oldest comes down.` : "You have one nail. A new law takes the old one down."),
+  ];
 }
 
 function skills() {
@@ -268,7 +293,7 @@ function options() {
 
 const NAMES = {
   up: "Up", down: "Down", left: "Left", right: "Right", attack: "Attack, hold for a heavy one",
-  guard: "Guard, just in time to parry", dodge: "Dodge", sprint: "Sprint",
+  guard: "Guard with a dash, just in time to parry", jump: "Jump", dodge: "Dodge with one key, if you like", sprint: "Sprint",
   eat: "Eat", throw: "Throw the seed in hand", map: "Map", menu: "Inventory and the other pages", skills: "Skills", settings: "Settings", controls: "Controls",
   chat: "Chat", pause: "Pause, as Escape does",
   view: "Switch between 2.5D and 3D", lookLeft: "Turn left in 3D", lookRight: "Turn right in 3D", further: "Camera further away", closer: "Camera closer",
@@ -296,9 +321,9 @@ function controls() {
     return el("div", { className: "setting" }, el("span", {}, NAMES[name]), b);
   };
   return [
-    el("p", {}, "Mouse: left attacks, right guards. Arrow keys also move. Without a mouse, attacks turn to the nearest enemy."),
+    el("p", {}, "Press a direction twice to dodge that way, such as W and W again. Mouse: left attacks, right dashes behind your guard. Arrow keys also move. Without a mouse, attacks turn to the nearest enemy."),
     el("p", {}, "In 3D, the mouse, a finger on the picture or the right stick turns the view. Opening anything frees the mouse at once. The mouse wheel, two fingers or the keys below move the camera closer or further away."),
-    el("p", {}, "Gamepad: X attack, left shoulder guard, B dodge, right shoulder sprint, A use, Y eat, start button pause, back button map. In menus the directional pad moves, A picks and B goes back. Directional pad: four abilities, three more while holding the right shoulder."),
+    el("p", {}, "Gamepad: X attack, left shoulder guard, B dodge, press the right stick to jump, right shoulder sprint, A use, Y eat, start button pause, back button map. In menus the directional pad moves, A picks and B goes back. Directional pad: four abilities, three more while holding the right shoulder."),
     el("p", {}, "Touch: drag the stick past its edge to sprint."),
     ...[["Pause", "Escape"], ["Inventory", "B or I"], ["Interact", "F"], ["Abilities, explained under Skills", "Q, E, R, T, G, Y or Z, X"]].map(([name, key]) => el("div", { className: "setting" },
       el("span", {}, name), el("span", {}, key))),

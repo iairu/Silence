@@ -156,12 +156,15 @@ pub struct Bound {
     pub copies: f32,
     /// The next blow goes wide.
     pub sorry: bool,
+    /// Seconds on the ground.
+    pub sits: f32,
     paid: bool,
 }
 
 impl Bound {
     fn pass(&mut self) {
-        for t in [&mut self.rest, &mut self.empty, &mut self.sent, &mut self.copies] {
+        for t in [&mut self.rest, &mut self.empty, &mut self.sent, &mut self.copies, &mut self.sits]
+        {
             *t = (*t - STEP).max(0.0);
         }
     }
@@ -377,8 +380,14 @@ impl World {
         let big = who.is_some_and(|i| self.foes[i].foe.heavy() || self.foes[i].leads());
         let long = |t: f32| if big { t * 0.5 } else { t };
         match (must, who) {
-            (Must::Sit, Some(i)) => self.foes[i].mood = Mood::Staggered { t: long(2.0) },
-            (Must::Sit, None) => self.body.act = Act::Hurt { t: 1.4 },
+            (Must::Sit, Some(i)) => {
+                self.foes[i].bound.sits = long(2.0);
+                self.foes[i].mood = Mood::Staggered { t: long(2.0) };
+            }
+            (Must::Sit, None) => {
+                self.body.bound.sits = 1.4;
+                self.body.act = Act::Hurt { t: 1.4 };
+            }
             (Must::PutDown, Some(i)) => {
                 let f = &mut self.foes[i];
                 f.bound.empty = long(5.0);
@@ -413,7 +422,7 @@ impl World {
             }
             (Must::Copy, _) => self.bound(who).copies = long(6.0),
             (Must::Jump, Some(i)) => self.foes[i].mood = Mood::Staggered { t: long(0.7) },
-            (Must::Jump, None) => self.body.act = Act::Leap { t: 0.0, dir: V2::default() },
+            (Must::Jump, None) => self.body.air = self.body.air.max(STEP),
             (Must::Pay, Some(i)) => {
                 if !std::mem::replace(&mut self.foes[i].bound.paid, true) {
                     self.drops.push(Drop { id, at, loot: Loot::Scrap(Rarity::Uncommon) });

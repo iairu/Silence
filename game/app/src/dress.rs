@@ -375,9 +375,13 @@ fn top_of(
     match d.hair.as_str() {
         "none" => {}
         _ if d.bald > 0 => {}
-        "crop" => lock(p, [0.0, 0.20, -0.17], [0.98, 0.88, 0.93]),
+        "crop" => lock(p, [0.0, 0.22, -0.12], [1.0, 0.92, 0.98]),
         _ => {
             lock(p, [0.0, high, -0.20], [1.03, 0.84, 0.94]);
+            // The crown, so that no skin shows between the cap and the fringe.
+            if !hat {
+                lock(p, [0.0, 0.43, 0.0], [0.86, 0.73, 0.84]);
+            }
             // A fringe, parted to one side.
             if !covered {
                 t.turn(
@@ -464,10 +468,10 @@ fn top_of(
     }
     match d.beard.as_str() {
         "long" => {
-            lock(p, [0.0, -0.92, 0.42], [0.52, 0.52, 0.34]);
+            lock(p, [0.0, -0.98, 0.40], [0.50, 0.44, 0.32]);
             lock(p, [0.0, -1.32, 0.46], [0.30, 0.44, 0.22]);
         }
-        "short" => lock(p, [0.0, -0.84, 0.44], [0.46, 0.24, 0.36]),
+        "short" => lock(p, [0.0, -0.90, 0.40], [0.44, 0.20, 0.32]),
         _ => {}
     }
 
@@ -508,7 +512,9 @@ fn top_of(
             t.put(p, "dot", &c, [0.08, 1.22, -0.12], [0.07, 0.10, 0.07]);
         }
         "kerchief" => {
-            t.put(p, "ball", &c, [0.0, 0.34, -0.18], [1.10, 0.84, 1.02]);
+            // Smooth, for a loose stroke on top would look like skin.
+            t.put(p, "dot", &c, [0.0, 0.32, -0.16], [1.06, 0.80, 1.00]);
+            t.put(p, "pill", &c, [0.0, 0.40, 0.02], [1.98, 0.09, 1.86]);
             t.put(p, "ball", &c, [0.0, -0.22, -1.06], [0.34, 0.24, 0.20]);
             t.put(p, "ball", &c, [0.16, -0.56, -1.04], [0.14, 0.32, 0.10]);
         }

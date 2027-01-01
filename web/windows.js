@@ -61,20 +61,21 @@ export const chat = {
   },
 };
 
-const SHORT = { Space: "Space", ShiftLeft: "Shift", ShiftRight: "Right Shift", ControlLeft: "Ctrl", ControlRight: "Right Ctrl", AltLeft: "Alt",
+const SHORT = { "": "None", Space: "Space", ShiftLeft: "Shift", ShiftRight: "Right Shift", ControlLeft: "Ctrl", ControlRight: "Right Ctrl", AltLeft: "Alt",
   Comma: "comma", Period: "full stop", Tab: "Tab", Enter: "Enter", ArrowUp: "up arrow", ArrowDown: "down arrow", ArrowLeft: "left arrow", ArrowRight: "right arrow" };
 /// A key as people call it.
 export const keyName = (code) => SHORT[code] ?? code.replace(/^Key|^Digit/, "").replace(/([a-z])([A-Z0-9])/g, "$1 $2");
 
 const BUTTONS = {
-  touch: { dodge: "the Dodge button", guard: "the Guard button", attack: "the Attack button", eat: "the Eat button", throw: "the Throw button", interact: "the button in the middle" },
-  pad: { dodge: "B", guard: "the left shoulder button", attack: "X", eat: "Y", throw: "the right trigger", interact: "A" },
+  touch: { dodge: "the Dodge button", guard: "the Guard button", attack: "the Attack button", eat: "the Eat button", throw: "the Throw button", interact: "the button in the middle", bag: "Menu" },
+  pad: { dodge: "B", guard: "the left shoulder button", attack: "X", eat: "Y", throw: "the right trigger", interact: "A", bag: "Start" },
 };
+const TWICE = () => `${keyName(settings.keys.up)} twice`;
 const MOUSE = { attack: "left click or ", guard: "right click or " };
 
 /// Fills {dodge}, {guard} and the like with what the player would press right now.
 export const withKeys = (text, device) => text.replace(/\{(\w+)\}/g, (_, name) =>
-  `(${BUTTONS[device]?.[name] ?? (name === "interact" ? "F" : (MOUSE[name] ?? "") + keyName(settings.keys[name] ?? name))})`);
+  `(${BUTTONS[device]?.[name] ?? (name === "dodge" && !settings.keys.dodge ? TWICE() : null) ?? (name === "interact" ? "F" : name === "bag" ? "B" : (MOUSE[name] ?? "") + keyName(settings.keys[name] ?? name))})`);
 
 /// The compass. Its N is where the ground painting has its top.
 const dial = document.querySelector("#compass");

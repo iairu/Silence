@@ -123,7 +123,7 @@ impl Hero {
     }
     pub fn max_health(&self) -> f32 {
         let hardy = if self.knows("hardy") { 25.0 } else { 0.0 };
-        100.0 + 4.0 * (self.level - 1) as f32 + hardy
+        100.0 + 2.0 * (self.level - 1) as f32 + hardy
     }
     pub fn max_meals(&self) -> u32 {
         if self.knows("forager") { 5 } else { 3 }
@@ -279,15 +279,25 @@ pub struct Body {
     pub fight: f32,
     /// Fallen, and walking the meadow unseen until someone or the fire helps.
     pub spirit: bool,
+    /// Seconds since falling on a road.
+    pub gone: f32,
     /// Seconds until each ability is ready again.
     pub rests: [f32; crate::abilities::COUNT],
     /// Seconds in which the next blow is parried by itself.
     pub ward: f32,
     /// Seconds under water.
     pub sunk: f32,
+    /// Seconds since the feet left the ground, or 0 on it.
+    pub air: f32,
 }
 
 impl Body {
+    /// How high the feet are in a jump.
+    pub fn high(&self) -> f32 {
+        let k = self.air / crate::combat::JUMP_TIME;
+        crate::combat::JUMP_HIGH * 4.0 * k * (1.0 - k)
+    }
+
     /// A blow never stops the player: it slows them a little, then speeds them up.
     pub fn tempo(&self) -> f32 {
         match self.pace {
@@ -331,9 +341,11 @@ impl Body {
             healing: 0.0,
             fight: 0.0,
             spirit: false,
+            gone: 0.0,
             rests: [0.0; crate::abilities::COUNT],
             ward: 0.0,
             sunk: 0.0,
+            air: 0.0,
         }
     }
 }

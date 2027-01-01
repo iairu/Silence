@@ -6,7 +6,7 @@
 // down, the middle one only left and right. Each has its own saturation and gradient map.
 import { settings, change, LOOK } from "./settings.js";
 import { el } from "./menu.js";
-import { graded } from "./tones.js";
+import { graded, pin } from "./tones.js";
 import { LIST } from "./places-list.js";
 
 const STEPS = 64; // the same number as in filter.rs
@@ -66,9 +66,11 @@ export function send() {
     table[i * 3 + k] = v + (all(f(v * 255)) / 255 - v) * much;
   });
   const layers = Object.keys(LAYERS).map((k) => (smear ?? settings[blurs()])[k]);
+  const over = pin();
   // Players who ask for high contrast get a sharp picture without layers.
-  game.filter(table, new Float32Array(layers.flatMap((s) => ["rgb".indexOf(s.channel), s.size,
-    settings.contrast ? 0 : s.opacity, s.saturation, s.map, ...s.colors.flatMap(parts)])));
+  game.filter(table, new Float32Array([...layers.flatMap((s) => ["rgb".indexOf(s.channel), s.size,
+    settings.contrast ? 0 : s.opacity, s.saturation, s.map, ...s.colors.flatMap(parts)]),
+    ...over.stops.flatMap(([at, color]) => [...parts(color), at]), settings.contrast ? 0 : over.opacity]));
 }
 
 export const isOpen = () => !panel.hidden;

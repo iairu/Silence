@@ -129,6 +129,12 @@ impl Default for Look {
 }
 
 impl Look {
+    /// How much air lies over what is far. The camera of 2.5D looks down on everything, so there
+    /// is less in between.
+    pub fn airy(&self) -> f32 {
+        if self.glow && !self.contrast { 0.5 + 0.5 * self.deep } else { 0.0 }
+    }
+
     /// Metres from the camera to where the distance begins. The map has none.
     pub fn blurs_from(&self) -> f32 {
         let near = if self.deep_goal > 0.5 { 28.0 } else { 40.0 };
@@ -484,16 +490,11 @@ fn follow_look(
                 true => -1.0,
                 false => 0.0,
             };
-            blob.town.w = if look.glow && !look.contrast { mix_deep(look.deep) } else { 0.0 };
+            blob.town.w = look.airy();
             blob.more.z = look.contrast as u32 as f32;
             blob.more.w = !look.calm as u32 as f32;
         }
     }
-}
-
-/// The camera of 2.5D looks down on everything, so there is less air in between.
-fn mix_deep(deep: f32) -> f32 {
-    0.5 + 0.5 * deep
 }
 
 /// Everything the wind moves, and what gives way to the player's feet.

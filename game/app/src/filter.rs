@@ -17,6 +17,8 @@ pub const STEPS: usize = 64;
 const LAYER: usize = 14;
 /// Blurred up and down, left and right, and up and down once more.
 const LAYERS: usize = 3;
+/// Colours of the gradient map that lies over everything.
+const STOPS: usize = 4;
 /// The widest blur, in pixels of a screen 1080 pixels high.
 const WIDEST: f32 = 60.0;
 
@@ -37,6 +39,10 @@ pub struct Filter {
     soft: Vec4,
     /// Where the sun stands in the picture, how strong its shafts are, and the picture's shape.
     sun: Vec4,
+    /// A gradient map over all of it, in pin light: each colour and the brightness it stands for.
+    pin: [Vec4; STOPS],
+    /// How much of that shows.
+    pinned: Vec4,
 }
 
 /// The same for the shader, from whoever hangs the sun.
@@ -60,6 +66,8 @@ impl Default for Filter {
             people: [Vec4::ZERO; 2],
             soft: Vec4::ZERO,
             sun: Vec4::ZERO,
+            pin: [Vec4::ZERO; STOPS],
+            pinned: Vec4::ZERO,
         }
     }
 }
@@ -69,7 +77,7 @@ impl Filter {
     /// are listed at `set_filter`.
     pub fn read(values: &[f32], layers: &[f32]) -> Option<Filter> {
         let ok = values.len() == STEPS * 3
-            && layers.len() == LAYER * LAYERS
+            && layers.len() == LAYER * LAYERS + 4 * STOPS + 1
             && values.iter().chain(layers).all(|v| v.is_finite());
         ok.then(|| Filter {
             table: std::array::from_fn(|i| {
@@ -83,6 +91,10 @@ impl Filter {
                 let one = &layers[i / 3 * LAYER..];
                 Vec3::from_slice(&one[5 + i % 3 * 3..]).extend(one[4]).clamp(Vec4::ZERO, Vec4::ONE)
             }),
+            pin: std::array::from_fn(|i| {
+                Vec4::from_slice(&layers[LAYER * LAYERS + i * 4..]).clamp(Vec4::ZERO, Vec4::ONE)
+            }),
+            pinned: Vec4::splat(layers[LAYER * LAYERS + 4 * STOPS].clamp(0.0, 1.0)),
             ..default()
         })
     }
@@ -93,7 +105,8 @@ impl Filter {
         let idle = |(i, l): (usize, &Vec4)| {
             l.z == 0.0 || (l.y == 0.0 && l.w == 1.0 && self.map[i * 3].w == 0.0)
         };
-        self.layers.iter().enumerate().all(idle)
+        self.pinned.x == 0.0
+            && self.layers.iter().enumerate().all(idle)
             && self.table.iter().zip(&straight).map(apart).all(|d| d < 0.001)
     }
 }

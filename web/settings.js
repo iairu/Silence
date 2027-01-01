@@ -3,7 +3,7 @@ const KEY = "untitled-rpg.settings";
 
 export const KEYS = {
   up: "KeyW", down: "KeyS", left: "KeyA", right: "KeyD", attack: "KeyJ", guard: "KeyK",
-  dodge: "Space", sprint: "ShiftLeft", eat: "KeyC", throw: "Digit1", map: "KeyM", menu: "Tab",
+  jump: "Space", dodge: "", sprint: "ShiftLeft", eat: "KeyC", throw: "Digit1", map: "KeyM", menu: "Tab",
   skills: "KeyN", settings: "KeyO", controls: "KeyH", chat: "Enter", pause: "KeyP",
   view: "KeyV", lookLeft: "Comma", lookRight: "Period", further: "Minus", closer: "Equal",
 };
@@ -26,6 +26,8 @@ export const LOOK = {
   tones: {
     levels: { all: { from: 14, to: 217, middle: 0.82, low: 0, high: 255 }, r: { from: 0, to: 255, middle: 1, low: 0, high: 255 }, g: { from: 0, to: 255, middle: 1, low: 0, high: 255 }, b: { from: 0, to: 255, middle: 1, low: 0, high: 255 } },
     balance: { dark: [-10, -18, 21], middle: [6, 10, 47], light: [-1, 6, 6] },
+    // A gradient map over the finished picture, in pin light: each colour stands for one brightness.
+    pin: { opacity: 0.43, stops: [[0, "#440e0e"], [0.139, "#1d1447"], [0.534, "#25d3a7"], [1, "#ecf69f"]] },
   },
   // For places that take their colours from their own map: Ondrej's curves of 1 January lie over the map's own.
   mapCurves: {
@@ -73,6 +75,8 @@ for (const set of ["smear", "mapSmear"]) {
 }
 // Versions before this look kept "nothing chosen" as null.
 settings.curves ??= LOOK.curves;
+// Space was for dodging until jumping came. Pressing a direction twice dodges now.
+if (saved.keys && !("jump" in saved.keys) && saved.keys.dodge === "Space") saved.keys.dodge = "";
 // Only keys that still do something are taken over.
 for (const k of Object.keys(KEYS)) {
   const key = saved.keys?.[k];

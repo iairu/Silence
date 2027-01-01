@@ -15,6 +15,8 @@ mod fishing;
 mod flame;
 mod garden;
 mod look;
+mod loot;
+mod papers;
 mod places;
 mod props;
 mod recipes;
@@ -77,7 +79,7 @@ fn run() {
             far::FarPlugin,
             ripples::RipplesPlugin,
             (actors::ActorsPlugin, fishing::FishingPlugin),
-            garden::GardenPlugin,
+            (garden::GardenPlugin, papers::PapersPlugin),
         ))
         .add_systems(PreUpdate, advance)
         .add_systems(Update, rest_eyes)
@@ -115,14 +117,12 @@ fn advance(mut time: ResMut<Time<Virtual>>, mut game: ResMut<Game>, mut look: Re
         while game.left_over >= STEP {
             game.left_over -= STEP;
             game.rules.step(input);
-            (input.dodge, input.interact, input.eat) = (false, false, false);
-            input.ability = None;
+            input.taken();
             stepped = true;
         }
         if stepped {
             with(|b| {
-                (b.input.dodge, b.input.interact, b.input.eat) = (false, false, false);
-                b.input.ability = None;
+                b.input.taken();
             });
         }
     }
@@ -148,6 +148,8 @@ fn note(event: &Event, screen: &dyn Fn(V2) -> Value) -> Option<Value> {
         }
         Event::Struck { .. } => json!({"k": "struck"}),
         Event::Splash { deep } => json!({"k": if *deep { "deep" } else { "wade" }}),
+        Event::Jumped => json!({"k": "jump"}),
+        Event::Landed => json!({"k": "land"}),
         Event::Drowned => json!({"k": "drowned"}),
         Event::Dash => json!({"k": "dash"}),
         Event::Combo { count } => json!({"k": "combo", "n": count}),
@@ -175,6 +177,10 @@ fn note(event: &Event, screen: &dyn Fn(V2) -> Value) -> Option<Value> {
         Event::Yard => json!({"k": "yard"}),
         Event::Fishing { sign, .. } => json!({"k": format!("fish{sign:?}")}),
         Event::Caught { text, long } => json!({"k": "caught", "text": text, "long": long}),
+        Event::Nailed { .. } => json!({"k": "nailed"}),
+        Event::Torn { .. } => json!({"k": "torn"}),
+        Event::Law { words } => json!({"k": "law", "words": words}),
+        Event::Obeyed { at, words } => json!({"k": "obeyed", "at": screen(*at), "text": words}),
         Event::Lifted { .. } => json!({"k": "lifted"}),
         Event::Fell => json!({"k": "fell"}),
         Event::Over => json!({"k": "over"}),
@@ -276,6 +282,22 @@ fn yard(w: &Rules, y: &rpg_core::yard::Yard) -> Value {
     })
 }
 
+/// The slips one has found, the law in hand, and what hangs here.
+fn laws(w: &Rules) -> Option<Value> {
+    use rpg_core::laws::{Slip, found};
+    let (who, must) = found(&w.heard.slips);
+    (!w.heard.slips.is_empty()).then(|| {
+        json!({
+            "who": who.iter().map(|x| json!([x, Slip::Who(*x).words()])).collect::<Vec<_>>(),
+            "must": must.iter().map(|x| json!([x, Slip::Must(*x).words()])).collect::<Vec<_>>(),
+            "hand": w.hero.law,
+            "up": w.laws().map(|n| n.words()).collect::<Vec<_>>(),
+            "nails": w.nails(),
+            "counts": w.lawful(),
+        })
+    })
+}
+
 fn picture(w: &Rules) -> Value {
     let (h, b) = (&w.hero, &w.body);
     let item = |i: &rpg_core::items::Item| item(i, h.who);
@@ -323,6 +345,7 @@ fn picture(w: &Rules) -> Value {
         "over": w.over(),
         "demo": w.in_demo(),
         "yard": w.yard.as_ref().map(|y| yard(w, y)),
+        "laws": laws(w),
         "abilities": ABILITIES.iter().zip(b.rests).enumerate().map(|(i, (a, left))| json!({
             "can": w.can(i), "from": LEVELS[i],
             "keys": a.keys, "name": a.name, "text": a.text, "rest": a.rest, "left": left.ceil(),

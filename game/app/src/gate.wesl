@@ -2,7 +2,7 @@
 // against the stones when the eye moves, and mist hides it while the way is unknown.
 import bevy_pbr::render::{
     forward_io::VertexOutput,
-    mesh_view_bindings::{globals, view},
+    mesh_view_bindings::{globals, lights, view},
 };
 
 struct Gate {
@@ -12,6 +12,9 @@ struct Gate {
     out: vec4<f32>,
     // The colour of the mist.
     mist: vec4<f32>,
+    // The light and the shade of this place. w: how thick its air is, and how far one sees sharply.
+    sun: vec4<f32>,
+    shade: vec4<f32>,
 };
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> gate: Gate;
@@ -37,5 +40,15 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     seen = mix(seen, fog, clamp(max(air, gate.right.w), 0.0, 1.0));
     // The worn inside of the stones lies in shade.
     let edge = min(min(in.uv.x, 1.0 - in.uv.x) * 3.4, 1.0);
-    return vec4(seen * (0.55 + 0.45 * smoothstep(0.0, 0.35, edge)), 1.0);
+    seen *= 0.55 + 0.45 * smoothstep(0.0, 0.35, edge);
+    // The same air as before everything else, as blob.wesl has it.
+    let away = distance(view.world_position, in.world_position.xyz);
+    let to_sun = lights.directional_lights[0].direction_to_light.xyz;
+    let towards = max(dot(ray, normalize(vec3(to_sun.x, 0.25, to_sun.z))), 0.0);
+    let cool = gate.shade.rgb / max(dot(gate.shade.rgb, vec3(0.2126, 0.7152, 0.0722)), 0.05);
+    let haze = mix(cool * 0.40, gate.sun.rgb * vec3(1.0, 0.80, 0.48) * 0.80, towards * towards * 0.85);
+    // The opening is bright and flat, so it takes more of the air than a thing with shade on it.
+    let thick = (0.72 * smoothstep(12.0, 80.0, away) + 0.10 * towards * smoothstep(4.0, 30.0, away)) * gate.sun.w;
+    // Like all that is far, it is left to the filter to blur.
+    return vec4(mix(seen, haze, thick), 1.0 - 0.05 * smoothstep(0.0, 22.0, away - gate.shade.w));
 }

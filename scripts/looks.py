@@ -40,7 +40,7 @@ NOONSTEAD = {
     "Pie maker": dict(toon=1, male=0, weight=.7, muscle=.3, skin="rosy", hair="bun", hc="copper", top="#c8503c", skirt="#3f5f9a", gown=1, apron="#fbf0d8", bib=1, mouth="grin", hold="pie"),
     "Clock mender": dict(toon=1, male=0, weight=.35, muscle=.3, skin="brown", hair="bob", hc="plum", top="#a83a4f", skirt="#e8dcc8", trousers="#3f5f9a", hat=["goggles", "#c8a040"], mouth="smile", hold="clock"),
     "Bell ringer": dict(male=1, weight=.5, muscle=.8, skin="olive", hair="crop", hc="dark", top="#8a3f5a", skirt="#4a4f6a", hat=["round", "#c8a040"], beard="short", eye="#6a5a3a", hold="rope"),
-    "Sweeper": dict(toon=1, male=0, weight=.5, muscle=.3, skin="rosy", hair="curl", hc="grey", top="#2f8a7a", skirt="#7a3f7a", gown=1, apron="#fbf0d8", bib=1, hat=["kerchief", "#e0a03c"], old=1, mouth="smile", hold="broom"),
+    "Sweeper": dict(toon=1, male=0, weight=.5, muscle=.3, skin="rosy", hair="curl", hc="grey", top="#2f8a7a", skirt="#7a3f7a", gown=1, apron="#fbf0d8", bib=1, hat=["kerchief", "#4467a2"], old=1, mouth="smile", hold="broom"),
     "Tailor": dict(male=0, weight=.25, muscle=.3, skin="fair", hair="short", hc="black", top="#f0e4cc", vest="#2f7a84", skirt="#5a4a9a", gown=1, scarf="#e8c040", eye="#4a8ab8", mouth="calm", hold="scissors"),
     "Baker": dict(male=1, weight=.6, muscle=.5, skin="fair", hair="short", hc="brown", top="#5f9ac8", skirt="#6a5a5a", apron="#fbf0d8", bib=1, hat=["chef", "#fbf4ec"], beard="moustache", eye="#4a8ab8", hold="tray"),
     "Ploughman": dict(male=1, weight=.4, muscle=.7, skin="tan", hair="short", hc="brown", top="#f0e4cc", skirt="#f0e4cc", trousers="#4f6f9a", brace="#7a4a34", scarf="#2f7a84", hat=["brim", "#e0b048"], eye="#5f8a5a", hold="spade"),

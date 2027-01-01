@@ -206,6 +206,14 @@ function happened(n) {
     // First one sees the shadow fall, then Bertil has something to say.
     case "yard": return later(view?.yard?.time ? 900 : 150, () => view?.yard && !view.yard.on && !busy() && openMenu("Yard"));
     case "stole": return say("A crow took a meal. Hit it to get it back");
+    case "law": {
+      const lines = n.words.map((w) => Object.assign(document.createElement("strong"), { textContent: w }));
+      $("#caught").replaceChildren(...lines);
+      return later(3200, () => lines[0].isConnected && $("#caught").replaceChildren());
+    }
+    case "obeyed": return float(n.at, n.text, "word");
+    case "nailed": return say("Everybody close to it obeys now. You too");
+    case "torn": return say("You tore it down");
     case "lost": return say("A healer has died");
     case "began": meals = null; chat.forget(); return say("A new journey begins");
     case "deep": return say("The water is deep here. Get out");
@@ -623,7 +631,7 @@ async function leave() {
   input.free();
   root.classList.remove("still");
   pace();
-  places.show(place(), "leave");
+  places.show(places.byNumber(view.demo ? 0 : view.place)?.key ?? place(), "leave");
   coverSoon();
   const saved = new Promise((done) => { left = done; });
   // The test level is never saved. The journey is as it was before.

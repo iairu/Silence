@@ -1,8 +1,8 @@
 //! The edge of every place: what the people there have built around themselves, and the
 //! tall stone gateways at the ends of the roads, which are the only way on.
 //!
-//! In a gateway one sees where it leads, far away. While nobody has told the way it
-//! holds only mist. `LOOKS` at the end of this file says what each boundary is made of.
+//! In a gateway one sees where it leads, far away. While nobody has told the way,
+//! mist lies over it. `LOOKS` at the end of this file says what each boundary is made of.
 
 use crate::Game;
 use crate::actors::Kit;
@@ -35,7 +35,7 @@ impl Plugin for EdgesPlugin {
 #[derive(Asset, TypePath, AsBindGroup, Clone)]
 struct GateMaterial {
     #[uniform(0)]
-    gate: [Vec4; 3],
+    gate: [Vec4; 5],
     #[texture(1)]
     #[sampler(2)]
     picture: Option<Handle<Image>>,
@@ -303,6 +303,8 @@ fn surround(
                 Vec4::new(out.y, 0.0, -out.x, 1.0),
                 Vec4::new(out.x, 0.0, out.y, 1.0),
                 Vec4::ONE,
+                Vec4::ONE,
+                Vec4::ONE,
             ],
             picture: None,
             noise: paint.masks.clone(),
@@ -374,11 +376,15 @@ fn surround(
 }
 
 /// Lets the mist go when a way is known, and turns the gateways where one looks from above.
+/// How much mist lies over a town to which nobody has told the way.
+const VEILED: f32 = 0.4;
+
 fn open_gates(
     game: Res<Game>,
     look: Res<Look>,
     time: Res<Time>,
     mut seen: Local<HashMap<usize, Handle<Image>>>,
+    mut last: Local<usize>,
     mut images: ResMut<Assets<Image>>,
     mut paints: ResMut<Assets<GateMaterial>>,
     mut gates: Query<(&mut Gate, &mut Transform)>,
@@ -388,7 +394,9 @@ fn open_gates(
         seen.insert(place, images.add(sheet(wide, pixels)));
     }
     let needed = |to: &usize| land.exits.iter().any(|e| index(e) == *to);
-    if !gates.is_empty() && seen.len() > 8 {
+    // What the next place needs arrives before the player does, so old paintings go only then.
+    if *last != land.index() {
+        *last = land.index();
         seen.retain(|to, _| needed(to));
     }
     let above = 1.0 - smooth(look.deep);
@@ -397,8 +405,13 @@ fn open_gates(
         let yaw = gate.yaw + gate.lean * above * (1.0 - look.flat);
         at.rotation = Quat::from_rotation_y(yaw);
         let picture = seen.get(&index(e));
-        let known = picture.is_some() && (land.road || game.rules.knows(&e.to));
-        let goal = if known { 0.0 } else { 1.0 };
+        // The town can always be made out. Mist lies over it until somebody has told the way.
+        let known = land.road || game.rules.knows(&e.to);
+        let goal = match picture {
+            Some(_) if known => 0.0,
+            Some(_) => VEILED,
+            None => 1.0,
+        };
         let step = if look.calm { 1.0 } else { time.delta_secs() * 0.5 };
         let mist = gate.mist + (goal - gate.mist).clamp(-step, step);
         let (s, c) = yaw.sin_cos();
@@ -407,6 +420,8 @@ fn open_gates(
             Vec4::new(c, 0.0, -s, smooth(mist)),
             Vec4::new(-s, 0.0, -c, if look.calm { 0.0 } else { 1.0 }),
             light.extend(1.0),
+            look.light.sun.extend(look.airy() * (1.0 - smooth(look.flat))),
+            look.light.shade.extend(look.blurs_from()),
         ];
         gate.mist = mist;
         let changed =
