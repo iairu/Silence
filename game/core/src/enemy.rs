@@ -206,6 +206,8 @@ pub struct Enemy {
     pub loose: bool,
     /// A Flourling inside its cloud.
     pub veiled: bool,
+    /// Seconds in which it flies, and takes others down.
+    pub thrown: f32,
 }
 
 impl Enemy {
@@ -228,6 +230,7 @@ impl Enemy {
             loot: false,
             loose: false,
             veiled: false,
+            thrown: 0.0,
         }
     }
 

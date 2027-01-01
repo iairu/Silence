@@ -17,6 +17,7 @@ use rpg_core::items::{FIRST, Kind, Rarity};
 use rpg_core::land::Prop;
 use rpg_core::math::V2;
 use rpg_core::player::Act;
+use rpg_core::thirds::RING;
 use rpg_core::who::Who;
 use rpg_core::world::{BODY, Loot};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
@@ -37,6 +38,7 @@ impl Plugin for ActorsPlugin {
                 draw_healers,
                 draw_people,
                 draw_glints,
+                draw_ground,
                 veil,
                 start_effects,
                 run_effects,
@@ -117,6 +119,8 @@ struct Cast {
     others: Vec<Entity>,
     /// Glints over what a quest wants looked at, and where they are.
     glints: Vec<(V2, [Entity; 2])>,
+    /// What third blows left on the ground.
+    ground: HashMap<u32, Entity>,
     /// The number of the place all these stand in.
     place: Option<usize>,
 }
@@ -1224,6 +1228,9 @@ fn draw_shots(
     for s in shots {
         let r = s.radius;
         let (mesh, paint, scale) = match (s.friendly, s.shape) {
+            // A lid that jumps from one to the next, or an arrow through everybody.
+            (true, None) if s.seek => ("ball", "steel", Vec3::new(0.38, 0.1, 0.38)),
+            (true, None) if s.pierce => ("slab", "wave", Vec3::new(0.14, 0.14, 1.9)),
             (false, _) => ("ball", "fire", Vec3::splat(r * 1.15)),
             (true, Some(Shape::Rush)) => ("ball", "wave", Vec3::new(r, 0.55, 0.35)),
             (true, Some(_)) => ("ball", "seeker", Vec3::new(r * 0.7, r * 0.7, r * 1.3)),
@@ -1256,6 +1263,52 @@ fn draw_shots(
                 cast.shots.insert(s.id, shot);
             }
         }
+    }
+}
+
+/// A ring that heals, drawn as wide as it is, or an anvil.
+fn draw_ground(
+    mut commands: Commands,
+    kit: Res<Kit>,
+    game: Res<Game>,
+    mut cast: ResMut<Cast>,
+    mut transforms: Query<&mut Transform>,
+) {
+    let ground = &game.rules.ground;
+    cast.ground.retain(|id, e| {
+        let keep = ground.iter().any(|g| g.id == *id);
+        if !keep {
+            commands.entity(*e).despawn();
+        }
+        keep
+    });
+    for g in ground {
+        if let Some(e) = cast.ground.get(&g.id) {
+            // The ring closes in its last second.
+            if !g.anvil
+                && let Ok(mut m) = transforms.get_mut(*e)
+            {
+                m.scale = Vec3::splat(RING * g.left.min(1.0));
+            }
+            continue;
+        }
+        let e = if g.anvil {
+            let mut root = commands.spawn((Stands(g.at), Secret));
+            root.with_children(|p| {
+                p.spawn(kit.part("slab", "dark", [0.0, 0.14, 0.0], [0.55, 0.28, 0.45]));
+                p.spawn(kit.part("slab", "steel", [0.0, 0.38, 0.0], [0.34, 0.24, 0.28]));
+                p.spawn(kit.part("slab", "steel", [0.0, 0.6, 0.0], [0.85, 0.24, 0.4]));
+                p.spawn(turned(
+                    kit.part("cone", "steel", [0.6, 0.6, 0.0], [0.24, 0.5, 0.24]),
+                    Quat::from_rotation_z(-FRAC_PI_2),
+                ));
+            });
+            root.id()
+        } else {
+            let at = on_ground(g.at, 0.08, 0.0, Vec2::splat(RING));
+            commands.spawn((kit.flat(&kit.ring, &kit.glow), at)).id()
+        };
+        cast.ground.insert(g.id, e);
     }
 }
 

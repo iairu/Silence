@@ -82,6 +82,8 @@ pub struct Shot {
     pub friendly: bool,
     pub pierce: bool,
     pub seek: bool,
+    /// How many more enemies it jumps to.
+    pub bounces: u8,
     /// `None` for a plain arrow.
     pub shape: Option<Shape>,
     pub already_hit: Vec<u32>,

@@ -206,6 +206,10 @@ pub struct Body {
     pub last: Option<Move>,
     /// Blows landed in a row. It ends with the flow.
     pub combo: u32,
+    /// Blows landed since the last third one.
+    pub tally: u32,
+    /// Leftover push from one's own kick.
+    pub push: V2,
     /// Seconds of quicker movement after a landed blow. It starts with a tiny drag.
     pub pace: f32,
     /// The blow that plays now counts double.
@@ -254,6 +258,8 @@ impl Body {
             now: Move::Chain,
             last: None,
             combo: 0,
+            tally: 0,
+            push: V2::default(),
             pace: 0.0,
             finisher: false,
             echoes: vec![],

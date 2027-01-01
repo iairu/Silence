@@ -9,6 +9,7 @@ use crate::math::*;
 use crate::player::*;
 use crate::quest::{Progress, Step};
 use crate::skills;
+use crate::thirds;
 use crate::tuning::{NORMAL, Tuning};
 use crate::who::Who;
 use serde::{Deserialize, Serialize};
@@ -100,6 +101,8 @@ pub enum Event {
         at: V2,
     },
     Caw,
+    /// A great bell rings out.
+    Toll,
     /// A crow took a meal.
     Stole,
     Hit {
@@ -290,6 +293,11 @@ pub struct World {
     pub notice: Option<&'static str>,
     /// The journey, while the player is in the test level.
     aside: Option<Box<World>>,
+    /// What third blows left behind, and when the same blow lands again.
+    pub ground: Vec<thirds::Left>,
+    pub(crate) again: Vec<f32>,
+    /// The last attack an enemy used.
+    pub(crate) seen: Option<Shape>,
     /// The loudest thing the player did in this step: where, and how far it carries.
     noise: (V2, f32),
     /// Seconds since the game ended.
@@ -340,6 +348,9 @@ impl World {
             armed: false,
             notice: None,
             aside: None,
+            ground: vec![],
+            again: vec![],
+            seen: None,
             noise: (V2::default(), 0.0),
             ended: 0.0,
             next_id: s.next_id,
@@ -392,7 +403,7 @@ impl World {
         }
     }
 
-    fn id(&mut self) -> u32 {
+    pub(crate) fn id(&mut self) -> u32 {
         self.next_id += 1;
         self.next_id
     }
@@ -401,6 +412,7 @@ impl World {
     fn fill(&mut self) {
         self.foes.clear();
         self.shots.clear();
+        self.ground.clear();
         let quests = self.quest_foes();
         for &(foe, at) in self.land().foes.iter().chain(&quests) {
             if self.wandered_off(foe, at) {
@@ -459,7 +471,7 @@ impl World {
             return if g.kills == 0 {
                 "Follow the road to the red tower. Something is in the way"
             } else if g.rounds == 0 {
-                "Attack three times in a row to hit everything around you"
+                self.hero.who.third_goal()
             } else if g.dashes == 0 {
                 "Dodge, then attack at once to cut straight through"
             } else if g.parries == 0 {
@@ -760,6 +772,7 @@ impl World {
             self.move_player(input);
         }
         self.move_foes();
+        self.after_thirds();
         self.noise.1 = 0.0;
         self.move_shots();
         if !self.body.spirit {
@@ -891,6 +904,8 @@ impl World {
             self.body.queued = true;
         }
         // Flow makes every blow quicker.
+        self.body.at += self.body.push * STEP;
+        self.body.push = self.body.push * 0.88;
         let quick = STEP * (1.0 + 0.08 * self.body.flow as f32);
         let running = input.sprint && input.mv.len() > 0.1;
 
@@ -917,7 +932,8 @@ impl World {
                 }
             }
             Act::Light { t, landed, blow } => {
-                slow = 0.35;
+                // Only a courier shoots at full running speed.
+                slow = if self.hero.who == Who::Courier && m.ranged { 1.0 } else { 0.35 };
                 let t = t + quick;
                 let mut landed = landed;
                 let round = blow == 2;
@@ -934,7 +950,7 @@ impl World {
                     if round {
                         self.goals.rounds += 1;
                         self.body.now = Move::Round;
-                        self.strike(m.light_mult * 1.5, m.light_reach + 0.4, 3.2, false);
+                        self.third(&m);
                     } else {
                         self.body.now = Move::Chain;
                         self.strike(m.light_mult, m.light_reach, m.arc, false);
@@ -1161,11 +1177,12 @@ impl World {
         self.body.act = Act::Light { t: 0.0, landed: false, blow };
     }
 
-    fn strike(&mut self, mult: f32, reach: f32, arc: f32, heavy: bool) {
+    pub(crate) fn strike(&mut self, mult: f32, reach: f32, arc: f32, heavy: bool) {
         let round = arc > 3.0;
         self.events.push(Event::Swing { heavy, round });
         let damage = self.hero.strength() * mult;
         let (from, facing) = (self.body.at, self.body.facing);
+        self.strike_anvil(reach);
         if self.hero.moves().ranged {
             // A bow's third shot is three arrows.
             let fan: &[f32] = if round { &[-0.3, 0.0, 0.3] } else { &[0.0] };
@@ -1182,6 +1199,7 @@ impl World {
                     friendly: true,
                     pierce: heavy,
                     seek: false,
+                    bounces: 0,
                     shape: None,
                     already_hit: vec![],
                 });
@@ -1236,10 +1254,21 @@ impl World {
             return;
         }
         self.goals.releases += 1;
-        let (at, facing) = (self.body.at, self.body.facing);
+        let at = self.body.at;
         let loud = if self.hero.knows("loud") { 1.4 } else { 1.0 };
-        let power = self.hero.strength() * loud;
-        for &shape in &shapes {
+        self.release_as(&shapes, self.hero.strength() * loud);
+        let all_three = [Shape::Rush, Shape::Bolt, Shape::Slam].iter().all(|s| shapes.contains(s));
+        if all_three && self.hero.knows("chorus") {
+            self.body.healing += 20.0;
+        }
+        self.events.push(Event::Released { at, shapes });
+        self.bury();
+    }
+
+    /// Blows in the shapes of enemy attacks.
+    pub(crate) fn release_as(&mut self, shapes: &[Shape], power: f32) {
+        let (at, facing) = (self.body.at, self.body.facing);
+        for &shape in shapes {
             match shape {
                 Shape::Rush => self.echo_shot(shape, facing, 14.0, 0.9, power * 1.6, 0.8),
                 Shape::Bolt => {
@@ -1260,12 +1289,6 @@ impl World {
                 }
             }
         }
-        let all_three = [Shape::Rush, Shape::Bolt, Shape::Slam].iter().all(|s| shapes.contains(s));
-        if all_three && self.hero.knows("chorus") {
-            self.body.healing += 20.0;
-        }
-        self.events.push(Event::Released { at, shapes });
-        self.bury();
     }
 
     fn echo_shot(
@@ -1288,6 +1311,7 @@ impl World {
             friendly: true,
             pierce: shape == Shape::Rush,
             seek: shape == Shape::Bolt,
+            bounces: 0,
             shape: Some(shape),
             already_hit: vec![],
         });
@@ -1346,6 +1370,7 @@ impl World {
             self.hero.meals += 1;
             self.events.push(Event::Got { text: "the stolen meal".into() });
         }
+        self.body.tally += 1;
         self.events.extend(puff.map(|at| Event::Puff { at }));
         let f = &self.foes[i];
         self.body.fight = 4.0;
@@ -1833,6 +1858,7 @@ impl World {
             (f.at, f.facing, f.foe, f.enraged())
         };
         let damage = foe.stats().damage;
+        self.seen = Some(shape);
         self.foes[i].mood = Mood::Recover { t: if enraged { 0.6 } else { 1.0 } };
         self.foes[i].wait = match foe {
             Foe::Crow => 1.5,
@@ -1863,6 +1889,7 @@ impl World {
                         friendly: false,
                         pierce: false,
                         seek: false,
+                        bounces: 0,
                         shape: Some(shape),
                         already_hit: vec![],
                     });
@@ -1986,6 +2013,7 @@ impl World {
                 let near = self
                     .foes
                     .iter()
+                    .filter(|f| !s.already_hit.contains(&f.id))
                     .min_by(|a, b| a.at.dist(s.at).total_cmp(&b.at.dist(s.at)))
                     .filter(|f| f.at.dist(s.at) < 9.0);
                 if let Some(f) = near {
@@ -2029,7 +2057,10 @@ impl World {
                 }
                 s.already_hit.push(f.id);
                 self.hit_foe(i, s.damage, s.pierce, 0.6, Shape::Bolt);
-                if !s.pierce {
+                if s.bounces > 0 {
+                    s.bounces -= 1;
+                    s.left = 0.7;
+                } else if !s.pierce {
                     return false;
                 }
             }

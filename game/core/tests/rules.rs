@@ -766,6 +766,13 @@ fn a_spirit_on_a_road_walks_on_to_a_healer() {
 
 // ---- quests -----------------------------------------------------------------
 
+fn go_to(w: &mut World, place: &str) {
+    if place != w.land().id {
+        w.command(Command::Go { place: Land::named(place).unwrap().index() });
+        w.command(Command::Arrive);
+    }
+}
+
 /// Talks with somebody until they ask for an answer, or until they have said it all.
 fn hear(w: &mut World, who: &str) {
     let person = w.land().people.iter().find(|p| p.who == who).expect(who);
@@ -785,10 +792,7 @@ fn hear(w: &mut World, who: &str) {
 fn take_on(i: usize) -> World {
     let q = &QUESTS[i];
     let mut w = World::new(3);
-    if q.town != w.land().id {
-        w.command(Command::Go { place: Land::named(&q.town).unwrap().index() });
-        w.command(Command::Arrive);
-    }
+    go_to(&mut w, &q.town);
     hear(&mut w, &q.giver);
     w.command(Command::Answer { n: 0 });
     assert!(w.talk.is_none() && w.goal() == q.task, "{}", q.id);
@@ -796,6 +800,7 @@ fn take_on(i: usize) -> World {
 }
 
 fn look_around(w: &mut World, quest: usize) {
+    go_to(w, &QUESTS[quest].place);
     for spot in &QUESTS[quest].spots {
         w.foes.clear();
         w.body.at = spot.at;
@@ -807,6 +812,7 @@ fn look_around(w: &mut World, quest: usize) {
             w.step(Input { interact: true, ..WALK });
         }
     }
+    go_to(w, &QUESTS[quest].town);
 }
 
 #[test]
@@ -955,12 +961,12 @@ fn walkable(land: &Land) -> std::collections::HashMap<(i32, i32), (i32, i32)> {
 #[test]
 fn everything_in_a_quest_can_be_walked_to() {
     for q in QUESTS.iter() {
-        let land = Land::named(&q.town).unwrap();
+        let land = Land::named(&q.place).unwrap();
         let ways = walkable(land);
         let start = land.camp + v2(1.8, 0.6);
-        let giver = land.people.iter().find(|p| p.who == q.giver).unwrap().at;
+        let giver = land.people.iter().find(|p| p.who == q.giver).map(|p| p.at);
         let foes = q.foes.iter().map(|f| v2(f.1, f.2));
-        for at in q.spots.iter().map(|s| s.at).chain([giver]).chain(foes) {
+        for at in q.spots.iter().map(|s| s.at).chain(giver).chain(foes) {
             let near = |c: &(i32, i32)| (start + v2(c.0 as f32, c.1 as f32) * 0.4).dist(at) < 1.5;
             let end = ways.keys().find(|c| near(c));
             assert!(end.is_some(), "{}: no way to {:?}", q.id, at - land.mid);
@@ -977,4 +983,109 @@ fn everything_in_a_quest_can_be_walked_to() {
             }
         }
     }
+}
+
+// ---- the third blow of each character ----------------------------------------
+
+/// The third blow of a chain by `who` has just landed, with maulers standing around.
+fn chain_of(who: Who, around: &[(f32, f32)]) -> World {
+    let mut w = field(Foe::Mauler, around.len());
+    w.hero = rpg_core::player::Hero::new(who);
+    w.body.health = 60.0;
+    for (f, at) in w.foes.iter_mut().zip(around) {
+        f.at = w.body.at + v2(at.0, at.1);
+        (f.wait, f.home) = (9.0, f.at);
+    }
+    w.body.facing = v2(0.0, -1.0);
+    (w.body.chain, w.body.chain_left) = (2, 1.0);
+    for step in 0..40 {
+        w.step(Input { attack: step == 0, aim: Some(v2(0.0, -1.0)), ..WALK });
+        if matches!(w.body.act, Act::Light { landed: true, blow: 2, .. }) {
+            return w;
+        }
+    }
+    panic!("{who:?} never gets to the third blow");
+}
+
+#[test]
+fn every_character_has_a_third_blow_of_their_own() {
+    let close = [(0.0, -1.9), (0.0, -3.9)];
+    let steps = |mut w: World, n: usize| {
+        for _ in 0..n {
+            w.step(WALK);
+        }
+        w
+    };
+    // Throws one into the other.
+    let w = steps(chain_of(Who::Fighter, &close), 30);
+    assert!(w.foes[1].health < w.foes[1].max_health);
+    // A ring that heals.
+    let w = chain_of(Who::Helper, &close[..1]);
+    assert!(w.ground.len() == 1 && !w.ground[0].anvil);
+    let mut w = steps(w, 1);
+    w.foes.clear();
+    let was = w.body.health;
+    assert!(steps(w, 60).body.health > was + 3.0);
+    // Rolls back.
+    let w = chain_of(Who::Traveller, &close[..1]);
+    let was = w.body.at;
+    assert!(steps(w, 30).body.at.y > was.y + 1.2);
+    // Lands three times.
+    let w = chain_of(Who::Warden, &close[..1]);
+    let once = w.foes[0].max_health - w.foes[0].health;
+    let w = steps(w, 25);
+    assert!(w.foes[0].max_health - w.foes[0].health > once * 1.9);
+    // Pulls them together.
+    let w = chain_of(Who::Linkbearer, &[(-4.0, -3.0), (4.0, -3.0)]);
+    let w = steps(w, 35);
+    assert!(w.foes[0].at.dist(w.foes[1].at) < 4.0, "{}", w.foes[0].at.dist(w.foes[1].at));
+    // The anvil rings when struck.
+    let mut w = chain_of(Who::Smith, &close[..1]);
+    assert!(w.ground[0].anvil);
+    w = steps(w, 30);
+    w.events.clear();
+    w.step(Input { attack: true, aim: Some(v2(0.0, -1.0)), ..WALK });
+    w = steps(w, 15);
+    assert!(w.ground.is_empty(), "{:?}", w.ground);
+    // Heals for each it hits.
+    assert!(chain_of(Who::Mender, &close[..1]).body.healing > 3.0);
+    // The lid jumps on.
+    let w = steps(chain_of(Who::Hearthkeeper, &[(0.0, -1.9), (3.0, -5.0)]), 90);
+    assert!(w.foes[1].health < w.foes[1].max_health);
+    // Everything near is staggered.
+    let w = chain_of(Who::Bellringer, &[(0.0, -4.0)]);
+    assert!(matches!(w.foes[0].mood, Mood::Staggered { .. }) && w.events.contains(&Event::Toll));
+    // One arrow goes through both.
+    let w = steps(chain_of(Who::Courier, &close), 20);
+    assert!(w.foes.iter().all(|f| f.health < f.max_health));
+}
+
+#[test]
+fn a_reckoner_counts_and_a_storyteller_copies() {
+    let hit = |tally: u32| {
+        let mut w = field(Foe::Mauler, 1);
+        w.hero = rpg_core::player::Hero::new(Who::Reckoner);
+        w.foes[0].at = w.body.at + v2(0.0, -1.9);
+        (w.body.tally, w.body.chain, w.body.chain_left) = (tally, 2, 1.0);
+        swing(&mut w);
+        for _ in 0..12 {
+            w.step(WALK);
+        }
+        w.foes[0].max_health - w.foes[0].health
+    };
+    assert!(hit(10) > hit(0) * 1.7, "{} {}", hit(10), hit(0));
+
+    let mut w = duel(Foe::Spitter);
+    w.hero = rpg_core::player::Hero::new(Who::Storyteller);
+    for _ in 0..240 {
+        w.step(WALK);
+    }
+    w.shots.clear();
+    w.body.act = Act::Free;
+    (w.body.chain, w.body.chain_left) = (2, 1.0);
+    swing(&mut w);
+    for _ in 0..8 {
+        w.step(WALK);
+    }
+    assert_eq!(w.shots.iter().filter(|s| s.friendly && s.shape == Some(Shape::Bolt)).count(), 3);
 }

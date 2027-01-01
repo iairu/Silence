@@ -1,7 +1,77 @@
 [
  {
+  "id": "pie",
+  "town": "noonstead",
+  "place": "noonstead",
+  "giver": "Pie maker",
+  "begin": [
+   "You’re new. Good. New people haven’t got used to it yet.",
+   "Three pies. One of them is wrong, and nobody here will tell me which.",
+   "They all say “lovely”. All three, every day. Lovely."
+  ],
+  "task": "Taste all three pies",
+  "home": "Go back to the pie maker",
+  "spots": [
+   {
+    "x": -25,
+    "y": -23,
+    "does": "Taste the first pie",
+    "says": "The first is good."
+   },
+   {
+    "x": -23,
+    "y": -24.5,
+    "does": "Taste the second pie",
+    "says": "The second has no apples in it. It has turnips, cut to look like apples."
+   },
+   {
+    "x": -21,
+    "y": -23,
+    "does": "Taste the third pie",
+    "says": "The third is good, and still warm."
+   }
+  ],
+  "back": "Well? And don’t say “lovely”.",
+  "here": false,
+  "hunt": null,
+  "foes": [],
+  "choices": [
+   {
+    "say": "They’re all lovely.",
+    "then": [
+     "Lovely. Yes. Thank you.",
+     "…I’ll ask again tomorrow."
+    ],
+    "needs": 0
+   },
+   {
+    "say": "The second one is turnip.",
+    "then": [
+     "HA! It is! It’s turnip! I’ve been putting turnip in it for a month!",
+     "There were apples once, all the way along Orchard End. Since then I’ve been waiting for somebody to notice."
+    ],
+    "needs": 0
+   },
+   {
+    "say": "Eat the second one to the end, and ask why.",
+    "then": [
+     "You finished it? You didn’t have to finish it.",
+     "The apples came from Orchard End. I can’t make them any more, so I make them out of turnip. It’s how I miss them."
+    ],
+    "needs": 0
+   }
+  ],
+  "later": "Turnip today. It says so on the sign now. It’s selling very well.",
+  "gift": "Charm",
+  "rarity": "Common",
+  "xp": 20,
+  "teaches": null,
+  "part": ""
+ },
+ {
   "id": "bell",
   "town": "noonstead",
+  "place": "noonstead",
   "giver": "Bell ringer",
   "begin": [
    "It’s nearly noon. I have to go up.",
@@ -14,7 +84,7 @@
     "x": 3,
     "y": 14,
     "does": "Wait for the bell",
-    "says": "Everybody stops and looks up at the tower. Brooms, hammers, even the dogs. You hear nothing at all."
+    "says": "Everybody stops and looks up at the tower. Brooms, hammers, even the dogs. You hear nothing at all. Then they all look at you, and wait."
    }
   ],
   "back": "",
@@ -47,6 +117,7 @@
  {
   "id": "lines",
   "town": "noonstead",
+  "place": "noonstead",
   "giver": "Ploughman",
   "begin": [
    "Every evening I leave straight lines. Every morning there’s a crooked one.",
@@ -109,8 +180,84 @@
   "part": ""
  },
  {
+  "id": "hat",
+  "town": "noonstead",
+  "place": "highbrook-noonstead",
+  "giver": "Old blacksmith",
+  "begin": [
+   "There’s a stone halfway along Bellmetal Road. You take your hat off there. My father did, and I do.",
+   "My knees don’t get me that far any more. Would you take mine off for me? Here. It’s an old hat.",
+   "Leave it on for the walk. It’s windy. Only take it off at the stone."
+  ],
+  "task": "Take the hat to the halfway stone on Bellmetal Road",
+  "home": "Go back to the old blacksmith",
+  "spots": [
+   {
+    "x": 8,
+    "y": 3,
+    "does": "Lift a hand",
+    "says": "Somebody is standing at the stone. When you lift a hand, it lifts a hand. When you bow, it bows."
+   },
+   {
+    "x": 3,
+    "y": 7,
+    "does": "Look at the ruts",
+    "says": "Two ruts run through the grass. The ones towards Noonstead are deep. The ones going away are deeper."
+   },
+   {
+    "x": 3,
+    "y": -3,
+    "does": "Take the hat off",
+    "says": "There are worn places around the stone where people stand. None of them stand on the side with the deeper ruts."
+   }
+  ],
+  "back": "You’ve still got it. Did you get that far?",
+  "here": false,
+  "hunt": null,
+  "foes": [
+   [
+    "Nodder",
+    -8,
+    4
+   ]
+  ],
+  "choices": [
+   {
+    "say": "I took it off at the stone.",
+    "then": [
+     "Good. Was it windy?",
+     "Thank you. That’s all it is, you know. You take it off."
+    ],
+    "needs": 0
+   },
+   {
+    "say": "The ruts going away are deeper.",
+    "then": [
+     "You looked down, then. Most people look at the stone.",
+     "…I shod those horses. Nobody’s ever asked me which way they were going."
+    ],
+    "needs": 0
+   },
+   {
+    "say": "Who is it for?",
+    "then": [
+     "For the ones who hauled the bell. …So they say.",
+     "Nobody’s ever asked me that with the hat still in their hand."
+    ],
+    "needs": 0
+   }
+  ],
+  "later": "It still smells of the road. I’ve hung it by the door.",
+  "gift": "Armor",
+  "rarity": "Rare",
+  "xp": 80,
+  "teaches": null,
+  "part": ""
+ },
+ {
   "id": "door",
   "town": "plumb",
+  "place": "plumb",
   "giver": "Postman",
   "begin": [
    "I have a letter with no number on it.",
@@ -177,6 +324,7 @@
  {
   "id": "row",
   "town": "plumb",
+  "place": "plumb",
   "giver": "Surveyor",
   "begin": [
    "Forty rows. Thirty-nine are straight.",
@@ -243,6 +391,7 @@
  {
   "id": "coat",
   "town": "honeyfold",
+  "place": "honeyfold",
   "giver": "Cook",
   "begin": [
    "You’re cold. Don’t argue, you’re cold.",
@@ -303,6 +452,7 @@
  {
   "id": "flour",
   "town": "highbrook",
+  "place": "highbrook",
   "giver": "Sack sewer",
   "begin": [
    "Three sacks a week, always on the steps, always the same seam.",
@@ -387,6 +537,7 @@
  {
   "id": "spoon",
   "town": "mendwell",
+  "place": "mendwell",
   "giver": "Soup maker",
   "begin": [
    "Sit, sit! There’s plenty.",
@@ -472,6 +623,7 @@
  {
   "id": "report",
   "town": "twain",
+  "place": "twain",
   "giver": "Grandfather",
   "begin": [
    "You’re going across? Of course you are, it’s three steps.",

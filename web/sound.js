@@ -83,6 +83,7 @@ const sounds = {
   dash: () => tone("sine", 700, 160, 0.16, 0.2),
   flow: () => [660, 880, 1320].forEach((f, i) => tone("sine", f, f, 0.16, 0.14, i * 0.05)),
   crash: () => { tone("square", 120, 45, 0.2, 0.25); tone("triangle", 90, 40, 0.3, 0.4); },
+  toll: () => { tone("sine", 196, 190, 1.4, 0.22); tone("sine", 523, 515, 0.9, 0.07); },
   caw: () => { tone("sawtooth", 620, 430, 0.12, 0.1); tone("sawtooth", 600, 400, 0.14, 0.1, 0.16); },
   stole: () => tone("sawtooth", 500, 900, 0.18, 0.12),
   hit: () => tone("triangle", 220, 90, 0.1, 0.35),

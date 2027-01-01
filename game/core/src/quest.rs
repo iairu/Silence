@@ -17,6 +17,8 @@ use std::sync::LazyLock;
 pub struct Quest {
     pub id: String,
     pub town: String,
+    /// Where things are found: the same town, or a road that leaves it.
+    pub place: String,
     pub giver: String,
     pub begin: Vec<String>,
     /// The one thing to do now, and then where to go with it.
@@ -93,7 +95,7 @@ pub static QUESTS: LazyLock<Vec<Quest>> = LazyLock::new(|| {
     let mut all: Vec<Quest> = serde_json::from_str(include_str!("../data/quests.json"))
         .expect("the quests are part of the game");
     for q in &mut all {
-        let land = Land::named(&q.town).expect("every quest has a town");
+        let land = Land::named(&q.place).expect("every quest has a place");
         q.spots.iter_mut().for_each(|s| s.at = room(land, s.at, 0.7));
         // Evens always come in threes, side by side.
         let placed = q.foes.iter().flat_map(|&(foe, x, y)| {
@@ -138,6 +140,14 @@ impl World {
         quests.iter().enumerate().filter(move |(_, q)| !demo && q.town == *town)
     }
 
+    /// Those one can do something about here.
+    fn quests_around(&self) -> impl Iterator<Item = (usize, &'static Quest)> + use<> {
+        let (here, demo) = (&self.land().id, self.in_demo());
+        let quests: &'static Vec<Quest> = &QUESTS;
+        let near = move |q: &Quest| !demo && (q.town == *here || q.place == *here);
+        quests.iter().enumerate().filter(move |(_, q)| near(q))
+    }
+
     fn progress(&self, q: &Quest) -> Option<&Progress> {
         self.heard.quests.get(&q.id)
     }
@@ -149,7 +159,7 @@ impl World {
 
     /// The next thing to look at, for every quest that is under way here.
     fn next_spots(&self) -> impl Iterator<Item = (usize, &'static Spot)> + '_ {
-        self.quests_here().filter_map(|(i, q)| {
+        self.quests_around().filter(|(_, q)| q.place == self.land().id).filter_map(|(i, q)| {
             let p = self.progress(q).filter(|p| p.said.is_none() && !p.beaten)?;
             q.spots.get(p.seen).map(|s| (i, s))
         })
@@ -166,7 +176,7 @@ impl World {
 
     /// What a quest wants the player to do now.
     pub(crate) fn quest_goal(&self) -> Option<&'static str> {
-        self.quests_here().find_map(|(_, q)| {
+        self.quests_around().find_map(|(_, q)| {
             self.progress(q).filter(|p| p.said.is_none())?;
             Some(if self.ready(q) { q.home.as_str() } else { q.task.as_str() })
         })
@@ -257,7 +267,8 @@ impl World {
 
     /// Those who wait here because of a quest.
     pub(crate) fn quest_foes(&self) -> Vec<(Foe, V2)> {
-        self.quests_here().flat_map(|q| q.1.foes.iter().map(|f| (f.0, v2(f.1, f.2)))).collect()
+        let here = self.quests_around().filter(|(_, q)| q.place == self.land().id);
+        here.flat_map(|q| q.1.foes.iter().map(|f| (f.0, v2(f.1, f.2)))).collect()
     }
 
     /// Whether it wandered off for good, because somebody found out what it wanted.

@@ -124,6 +124,7 @@ fn note(event: &Event, screen: &dyn Fn(V2) -> Value) -> Option<Value> {
         Event::Flow => json!({"k": "flow"}),
         Event::Crash { .. } => json!({"k": "crash"}),
         Event::Caw => json!({"k": "caw"}),
+        Event::Toll => json!({"k": "toll"}),
         Event::Stole => json!({"k": "stole"}),
         Event::Hit { at, amount, heavy } => {
             json!({"k": "hit", "at": screen(*at), "n": amount, "heavy": heavy})
@@ -248,6 +249,7 @@ fn picture(w: &Rules) -> Value {
         })).collect::<Vec<_>>(),
         "boss": boss,
         "who": h.who.name(),
+        "third": h.who.third(),
         "weapon": item(&h.weapon),
         "armor": h.armor.as_ref().map(item),
         "charm": h.charm.as_ref().map(item),

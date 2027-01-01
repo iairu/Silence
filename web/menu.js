@@ -97,6 +97,7 @@ function gear() {
     v.charm ? card(v.charm, v) : empty("Charm", "no-amulet")];
   return [
     el("p", {}, `${v.who}, level ${v.level}, ${Math.floor(v.xp * 100)}% of the way to the next. Meals: ${v.meals}. Next: ${v.goal}.`),
+    el("p", {}, `Third blow in a row: ${v.third[0]}. It hits everything around you and ${v.third[1]}.`),
     el("h2", {}, "Wearing"),
     el("div", { className: "items" }, ...worn),
     el("h2", {}, `Bag (${v.bag.length} of 24)`),
