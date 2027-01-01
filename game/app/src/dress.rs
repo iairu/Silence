@@ -781,6 +781,15 @@ pub fn shield(p: &mut ChildSpawnerCommands, kit: &Kit, main: &'static str, knob:
 /// What they set out with, held in the hand and pointing forward. False when it is an
 /// ordinary weapon, which looks like any other of its kind.
 pub fn tool(p: &mut ChildSpawnerCommands, kit: &Kit, who: Who) -> bool {
+    let has = tool_of(p, kit, who);
+    if has {
+        p.spawn(kit.part("dot", hand(who), [0.0, 0.0, 0.1], [0.07; 3]));
+    }
+    has
+}
+
+/// The same without the hand that holds it.
+pub fn tool_of(p: &mut ChildSpawnerCommands, kit: &Kit, who: Who) -> bool {
     let forward = Quat::from_rotation_x(FRAC_PI_2);
     let pole = |p: &mut ChildSpawnerCommands, from: f32, to: f32| {
         let part =
@@ -833,6 +842,5 @@ pub fn tool(p: &mut ChildSpawnerCommands, kit: &Kit, who: Who) -> bool {
         }
         Who::Fighter | Who::Traveller | Who::Warden | Who::Courier => return false,
     }
-    p.spawn(kit.part("dot", hand(who), [0.0, 0.0, 0.1], [0.07; 3]));
     true
 }

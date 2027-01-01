@@ -2,6 +2,7 @@
 //! which changes how you play.
 
 use crate::math::Rng;
+use crate::weapons::weapon;
 use serde::{Deserialize, Serialize};
 
 pub const BAG_SIZE: usize = 24;
@@ -26,8 +27,36 @@ pub enum Kind {
     Bow,
     Armor,
     Charm,
+    Staff,
+    Chain,
+    Hammer,
+    Smith,
+    Pot,
+    Bell,
+    Masks,
+    Spear,
+    Scythe,
+    Knives,
+    Sling,
 }
-pub const KINDS: [Kind; 5] = [Kind::Blade, Kind::Greatsword, Kind::Bow, Kind::Armor, Kind::Charm];
+
+/// Every kind of weapon, in the order of `data/weapons.json`.
+pub const WEAPONS: [Kind; 14] = [
+    Kind::Blade,
+    Kind::Greatsword,
+    Kind::Bow,
+    Kind::Staff,
+    Kind::Chain,
+    Kind::Hammer,
+    Kind::Smith,
+    Kind::Pot,
+    Kind::Bell,
+    Kind::Masks,
+    Kind::Spear,
+    Kind::Scythe,
+    Kind::Knives,
+    Kind::Sling,
+];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Slot {
@@ -37,6 +66,18 @@ pub enum Slot {
 }
 
 impl Kind {
+    /// Anything that can lie on the ground: a weapon three times out of five.
+    pub fn any(rng: &mut Rng) -> Kind {
+        match rng.unit() {
+            r if r < 0.6 => *rng.pick(&WEAPONS),
+            r if r < 0.8 => Kind::Armor,
+            _ => Kind::Charm,
+        }
+    }
+    pub fn fights(self) -> bool {
+        WEAPONS.contains(&self)
+    }
+
     pub fn slot(self) -> Slot {
         match self {
             Kind::Armor => Slot::Armor,
@@ -46,11 +87,9 @@ impl Kind {
     }
     pub fn name(self) -> &'static str {
         match self {
-            Kind::Blade => "Blade and shield",
-            Kind::Greatsword => "Greatsword",
-            Kind::Bow => "Bow",
             Kind::Armor => "Armour",
             Kind::Charm => "Charm",
+            _ => &weapon(self).name,
         }
     }
 }
@@ -115,11 +154,9 @@ pub struct Item {
 impl Item {
     pub fn make(id: u32, kind: Kind, rarity: Rarity, level: u32, rng: &mut Rng) -> Item {
         let base = match kind {
-            Kind::Blade => 8.0,
-            Kind::Greatsword => 13.0,
-            Kind::Bow => 7.0,
             Kind::Armor => 6.0,
             Kind::Charm => 3.0,
+            _ => weapon(kind).base,
         };
         let tier = 1.0 + 0.25 * rarity as u32 as f32;
         // A tiny spread only: an item is worth about what it looks like.

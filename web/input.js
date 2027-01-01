@@ -39,9 +39,13 @@ export function hold() {
   held = performance.now();
   if (!is3D || device !== "keys" || document.pointerLockElement) return;
   grab();
-  // Right after Escape a browser refuses, so the page asks once more.
-  clearTimeout(again);
-  again = setTimeout(() => { if (!freed && is3D && canHold() && !document.pointerLockElement) grab(); }, 1400);
+  // For a second after Escape a browser refuses, so the page goes on asking.
+  clearInterval(again);
+  again = setInterval(() => {
+    const over = freed || !is3D || !canHold() || document.pointerLockElement || performance.now() - held > 3000;
+    if (over) clearInterval(again);
+    else grab();
+  }, 200);
 }
 let held = -1000;
 /// Whether the page has truly had the mouse. A slow browser may tell of a loss without it.

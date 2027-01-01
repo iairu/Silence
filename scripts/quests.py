@@ -139,3 +139,8 @@ json.dump(dict(
     roads={LOOKS[s["road"]]: dict(name=s["road"], see=stop(s["see"]), hear=s["hear"]) for s in LEAVING["signs"]},
     towns={t["id"]: dict(mood=t["attitude"], deflects=quoted(t["deflects"]), banished=LOOKS[t["banishedTo"]], cart=t["byCart"]) for t in LEAVING["towns"]},
 ), open(f"{sys.argv[2]}/leaving.json", "w"), ensure_ascii=False, indent=1)
+
+# How each kind of weapon moves, in the order of `WEAPONS` in `items.rs`.
+MOVES = json.load(open(f"{sys.argv[1]}/game-design/weapons/moves.json"))["weapons"]
+json.dump([dict(name=w["name"], idea=w["idea"], normal=w["normal"], charged=w["charged"], sprinting=w["sprinting"], **w["numbers"]) for w in MOVES],
+          open(f"{sys.argv[2]}/weapons.json", "w"), ensure_ascii=False, indent=1)

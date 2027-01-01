@@ -297,10 +297,10 @@ fn gear_can_be_worn_salvaged_and_forged() {
     assert_eq!(w.hero.bag.len(), 1, "the old blade went into the bag");
     w.command(Command::Salvage { id: 0 });
     assert_eq!(w.hero.scrap.iter().sum::<u32>(), 1);
-    w.command(Command::Forge { rarity: 0, kind: 3 });
+    w.command(Command::Forge { rarity: 0, kind: 2 });
     assert!(w.hero.bag.is_empty(), "not enough scrap");
     w.hero.scrap[0] = FORGE_COST;
-    w.command(Command::Forge { rarity: 0, kind: 3 });
+    w.command(Command::Forge { rarity: 0, kind: 2 });
     assert_eq!(w.hero.bag[0].kind, Kind::Armor);
 }
 
@@ -1902,4 +1902,116 @@ fn seeds_are_picked_thrown_eaten_and_planted() {
     let again = World::from_save(serde_json::from_str(&save).unwrap());
     assert!(again.garden().next().unwrap().nights == 1 && again.hero.supper.is_none());
     assert!(again.heard.picked.is_empty(), "they have grown back");
+}
+
+// ---- weapons ------------------------------------------------------------------
+
+/// Somebody with this weapon in front of one or more boars, in a quiet field.
+fn armed(kind: Kind, foes: &[V2]) -> World {
+    let mut w = field(Foe::Boar, 0);
+    w.hero.weapon = Item::make(900, kind, Rarity::Common, 1, &mut Rng::new(3));
+    w.body.facing = v2(0.0, -1.0);
+    let at = w.body.at;
+    let boar = |(k, p): (usize, &V2)| {
+        let mut f = Enemy::new(900 + k as u32, Foe::Boar, at + *p, 40.0);
+        (f.health, f.max_health) = (900.0, 900.0);
+        f.mood = Mood::Staggered { t: 5.0 };
+        f
+    };
+    w.foes = foes.iter().enumerate().map(boar).collect();
+    w
+}
+
+fn charged(w: &mut World) {
+    let m = w.hero.moves();
+    let aim = Some(v2(0.0, -1.0));
+    let held = (m.light_time + m.charge_time) * 60.0 + 45.0;
+    for _ in 0..held as usize {
+        w.step(Input { attack: true, aim, ..WALK });
+    }
+    for _ in 0..30 {
+        w.step(Input { aim, ..WALK });
+    }
+}
+
+fn stopped(w: &World, i: usize) -> f32 {
+    if let Mood::Staggered { t } = w.foes[i].mood { t } else { 0.0 }
+}
+
+#[test]
+fn every_weapon_has_moves_of_its_own_and_none_is_far_ahead() {
+    use rpg_core::items::WEAPONS;
+    use rpg_core::weapons::{run, weapon};
+    let mut seen = std::collections::BTreeSet::new();
+    for kind in WEAPONS {
+        let w = weapon(kind);
+        let m = w.moves;
+        assert!(seen.insert(format!("{:?}", (m.light_time, m.light_reach, m.heavy_reach))));
+        let pace = w.base / m.light_time;
+        let fair = if m.ranged { 17.0..22.0 } else { 23.0..31.5 };
+        assert!(fair.contains(&pace), "{}: {pace}", w.name);
+        assert!(run(kind).0 * run(kind).1 > 2.5, "{} gets nowhere", w.name);
+    }
+    for who in rpg_core::who::ALL {
+        let (_, kind, power) = who.carries();
+        assert_eq!(power as f32, weapon(kind).base, "{who:?}");
+    }
+}
+
+#[test]
+fn a_charged_blow_does_what_only_this_weapon_does() {
+    let ahead = v2(0.0, -1.8);
+    let all_round = [ahead, v2(0.0, 1.4)];
+    // These go all the way round, the others only ahead.
+    for (kind, round) in [(Kind::Hammer, true), (Kind::Bell, true), (Kind::Blade, false)] {
+        let mut w = armed(kind, &all_round);
+        charged(&mut w);
+        assert_eq!(w.foes[1].health < w.foes[1].max_health, round, "{kind:?}");
+    }
+    let mut w = armed(Kind::Pot, &[ahead]);
+    w.foes[0].mood = Mood::Staggered { t: 1.6 };
+    charged(&mut w);
+    assert!(stopped(&w, 0) > 1.8, "the pot is over its head");
+
+    // A staff pushes, a chain pulls.
+    let gap = |kind| {
+        let mut w = armed(kind, &[ahead]);
+        charged(&mut w);
+        (0..30).for_each(|_| w.step(WALK));
+        w.foes[0].at.dist(w.body.at)
+    };
+    assert!(gap(Kind::Staff) > 3.0 && gap(Kind::Chain) < 1.8);
+
+    // After a charged blow the smith's hammer burns for three more.
+    let mut w = armed(Kind::Smith, &[ahead]);
+    charged(&mut w);
+    assert_eq!(w.body.hot, 3);
+}
+
+#[test]
+fn the_tip_of_a_spear_and_the_back_of_an_enemy_count_more() {
+    let hurt = |kind, far: f32, facing: V2| {
+        let mut w = armed(kind, &[v2(0.0, -far)]);
+        w.foes[0].facing = facing;
+        swing(&mut w);
+        (0..20).for_each(|_| w.step(WALK));
+        w.foes[0].max_health - w.foes[0].health
+    };
+    let (to_me, away) = (v2(0.0, 1.0), v2(0.0, -1.0));
+    assert!(hurt(Kind::Spear, 3.4, to_me) > 1.6 * hurt(Kind::Spear, 1.3, to_me));
+    assert!(hurt(Kind::Knives, 1.3, away) > 1.25 * hurt(Kind::Knives, 1.3, to_me));
+}
+
+#[test]
+fn a_thrown_hammer_comes_back() {
+    let mut w = armed(Kind::Smith, &[v2(0.0, -3.0)]);
+    let run = Input { mv: v2(0.0, -0.2), sprint: true, aim: Some(v2(0.0, -1.0)), ..WALK };
+    w.step(Input { attack: true, ..run });
+    let after = |w: &mut World, n: usize| {
+        (0..n).for_each(|_| w.step(Input { aim: run.aim, ..WALK }));
+        w.foes[0].max_health - w.foes[0].health
+    };
+    let out = after(&mut w, 20);
+    let back = after(&mut w, 90);
+    assert!(out > 0.0 && back > out && w.shots.is_empty(), "{out} {back} {:?}", w.shots);
 }

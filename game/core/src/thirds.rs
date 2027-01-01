@@ -2,7 +2,7 @@
 //! something that only this character can. Everything about that is in this file.
 
 use crate::STEP;
-use crate::combat::{Moves, Shape, Shot};
+use crate::combat::{Home, Moves, Shape, Shot};
 use crate::enemy::{Foe, Mood};
 use crate::math::V2;
 use crate::who::Who;
@@ -192,6 +192,7 @@ impl World {
             pierce: true,
             seek: false,
             bounces: 0,
+            home: Home::Never,
             shape: None,
             already_hit: vec![],
         });
@@ -210,6 +211,7 @@ impl World {
             pierce: false,
             seek: true,
             bounces: 3,
+            home: Home::Never,
             shape: None,
             already_hit: vec![],
         });

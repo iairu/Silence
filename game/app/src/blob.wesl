@@ -39,7 +39,7 @@ struct Blob {
     more: vec4<f32>,
     // y: 1 a flat wall or roof.
     // x: 1 the town's own ground painting, 2 a thing in a town,
-    // z: how far the camera is, if this may hide the player
+    // z: how far the camera is, if this may hide the player. Below 0 leaves give way to it
     town: vec4<f32>,
     // What shade multiplies with, and in w how far from the camera the distance begins.
     // Then how sunlight tints people.
@@ -246,6 +246,18 @@ fn wind(p: vec3<f32>) -> vec3<f32> {
     return vec3(0.8 * gust + 0.35 * flutter, 0.25 * flutter, 0.35 * gust) * blob.more.w;
 }
 
+// In 3D leaves give way to the camera and to its view of the player: 0 is gone, 1 is whole.
+// This keeps the player in sight, and a screen full of leaves would be slow to draw.
+fn parted(at: vec3<f32>) -> f32 {
+    let eye = view.world_position;
+    let ahead = -direction_view_to_world(vec3(0.0, 0.0, 1.0));
+    let to = at - eye;
+    let along = dot(to, ahead);
+    let until = dot(blob.walker.xyz + vec3(0.0, 1.5, 0.0) - eye, ahead) - 0.6;
+    let beside = smoothstep(0.9, 1.7, length(to - ahead * along));
+    return min(smoothstep(1.8, 3.4, length(to)), max(beside, smoothstep(until - 0.8, until, along)));
+}
+
 // Bands of sunlight lying on the world, drifting slowly.
 fn shafts(p: vec3<f32>) -> f32 {
     let across = p.x * 0.83 + p.z * 0.35 + p.y * 0.6;
@@ -298,7 +310,10 @@ fn vertex(given: Vertex) -> VertexOutput {
         let facing = dot(out.world_normal, to_eye);
         let is_edge = v.color.z > 2.5;
         // It shrinks away on its way round, and never vanishes at once.
-        let turned = select(smoothstep(-0.3, -0.05, facing), 1.0 - smoothstep(0.3, 0.5, abs(facing)), is_edge);
+        let leaf = blob.town.z < -0.5 && v.color.w > 1.5 && v.color.w < 2.5;
+        var open = 1.0;
+        if leaf { open = parted(out.world_position.xyz); }
+        let turned = open * select(smoothstep(-0.3, -0.05, facing), 1.0 - smoothstep(0.3, 0.5, abs(facing)), is_edge);
         corner += (along * long * v.color.x + across * wide * v.color.y) * turned;
         // Which stroke lies on top is settled once, or two at the same depth would take turns.
         corner += to_eye * (fract(v.color.z) - 0.5) * long * select(0.15, 0.6, blob.more.x > 0.5 && blob.more.x < 1.5);
@@ -327,7 +342,7 @@ fn vertex(given: Vertex) -> VertexOutput {
                 corner += vec3(off.x, 0.0, off.z) / max(far, 0.05) * 0.3 * low * (1.0 - smoothstep(0.2, 1.0, far));
             }
         }
-        if facing < -0.3 || (is_edge && abs(facing) > 0.5) {
+        if open < 0.02 || facing < -0.3 || (is_edge && abs(facing) > 0.5) {
             corner = out.world_position.xyz;
         } else if is_edge {
             corner += to_eye * 0.3 * wide;
@@ -356,6 +371,12 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         let hole = 1.5 + 2.4 * ragged;
         if along < blob.town.z - 1.4 && length(to - ahead * along) < hole { discard; }
     }
+@if(VERTEX_COLORS) {
+    if blob.town.z < -0.5 && in.color.w > 1.5 && in.color.w < 2.5 && in.color.z < 0.5 {
+        let ragged = textureSampleLevel(masks, masks_sampler, in.world_position.xy * 0.13 + in.world_position.zz * 0.07, 0.0).g;
+        if parted(in.world_position.xyz) < 0.6 + 0.35 * ragged { discard; }
+    }
+}
     // The brush stroke this dot belongs to, if any.
     var kind = 0.0;
     var streak = 0.5;

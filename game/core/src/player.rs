@@ -225,6 +225,9 @@ pub struct Body {
     pub last: Option<Move>,
     /// Blows landed in a row. It ends with the flow.
     pub combo: u32,
+    /// The next blow comes this much quicker, and how many of them still burn.
+    pub haste: f32,
+    pub hot: u8,
     /// Blows landed since the last third one.
     pub tally: u32,
     /// Leftover push from one's own kick.
@@ -280,6 +283,8 @@ impl Body {
             last: None,
             combo: 0,
             tally: 0,
+            haste: 1.0,
+            hot: 0,
             push: V2::default(),
             pace: 0.0,
             finisher: false,

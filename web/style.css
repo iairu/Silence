@@ -19,7 +19,7 @@
 }
 :root.contrast { --point: auto; --press: pointer; }
 :is(button, input, select, label, summary, a, .cc-pick):not(:disabled) { cursor: var(--press) !important; }
-.aiming #game { cursor: none; }
+.aiming, .aiming #stage, .aiming #game { cursor: none; }
 :root.contrast { --gap: 0; --font: ui-rounded, "Segoe UI", system-ui, sans-serif; font-weight: 400; --dim: #fff; --edge: #fff; --panel: #000; --night: #000; --health: #ff6a55; --stamina: #ffd84a; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; }

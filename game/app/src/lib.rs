@@ -25,9 +25,10 @@ use bevy::window::WindowResolution;
 use bridge::with;
 use look::{Look, smooth};
 use rpg_core::abilities::{ABILITIES, LEVELS};
-use rpg_core::items::{FIRST, KINDS, RARITIES};
+use rpg_core::items::{FIRST, RARITIES};
 use rpg_core::math::V2;
 use rpg_core::skills::{SKILLS, open};
+use rpg_core::weapons::weapon;
 use rpg_core::who::Who;
 use rpg_core::{Event, STEP, World as Rules};
 use serde_json::{Value, json};
@@ -236,6 +237,10 @@ fn item(i: &rpg_core::items::Item, who: Who) -> Value {
         "junk": i.junk,
         "power": i.power,
         "trait": i.special.map(|t| t.text()),
+        "moves": i.kind.fights().then(|| {
+            let w = weapon(i.kind);
+            json!({"idea": w.idea, "ways": [w.normal, w.charged, w.sprinting]})
+        }),
     })
 }
 
@@ -301,7 +306,7 @@ fn picture(w: &Rules) -> Value {
         "supper": h.supper.and_then(|s| s.eaten()),
         "forgeCost": rpg_core::items::FORGE_COST,
         "rarities": RARITIES.map(|r| format!("{r:?}")),
-        "kinds": KINDS.map(|k| k.name()),
+        "kinds": ["Like yours", "Another weapon", "Armour", "Charm"],
         "skills": SKILLS.iter().enumerate().map(|(i, s)| json!({
             "id": s.id, "branch": s.branch, "name": s.name, "text": s.text,
             "known": h.knows(s.id), "open": open(i, &h.known),

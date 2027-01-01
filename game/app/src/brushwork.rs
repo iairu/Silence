@@ -364,7 +364,7 @@ const FLAT: f32 = 4.0;
 fn grows(mut mesh: Mesh, how: f32) -> Mesh {
     if let Some(VertexAttributeValues::Float32x4(cards)) = mesh.attribute_mut(Mesh::ATTRIBUTE_COLOR)
     {
-        cards.iter_mut().filter(|c| c[2] > 0.5).for_each(|c| c[3] = how);
+        cards.iter_mut().for_each(|c| c[3] = how);
     }
     mesh
 }

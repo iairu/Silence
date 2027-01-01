@@ -91,3 +91,4 @@ h2 { font-size: 1.4rem; margin: 1.1rem 0 .5rem; color: #ecb765; } #page p { marg
 .graph.g, .graph .g { color: #63d471; stroke: #63d471; } .graph.b, .graph .b { color: #6fa8ff; stroke: #6fa8ff; }
 .graph circle { fill: #101010; stroke: currentColor; stroke-width: 2.5; cursor: grab; } .graph circle:focus { fill: currentColor; outline: none; }
 @media (max-width: 40rem) and (orientation: portrait) { #debug { top: auto; bottom: .6rem; max-height: 62dvh; } .graph { width: min(100%, 32dvh); } }
+.ways { margin: 0 0 .6rem; padding-left: 1.2rem; }

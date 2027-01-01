@@ -15,6 +15,7 @@ use crate::skills;
 use crate::talk::{Anger, Blow};
 use crate::thirds;
 use crate::tuning::{NORMAL, Tuning};
+use crate::weapons;
 use crate::who::Who;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -424,7 +425,13 @@ impl World {
         })
     }
 
-    pub fn from_save(s: Save) -> World {
+    pub fn from_save(mut s: Save) -> World {
+        // What somebody set out with has had moves of its own since a later version.
+        let (_, kind, power) = s.hero.who.carries();
+        let own = std::iter::once(&mut s.hero.weapon).chain(&mut s.hero.bag);
+        for i in own.filter(|i| i.id == FIRST) {
+            (i.kind, i.power) = (kind, power);
+        }
         let land = Land::named(&s.place).filter(|l| !l.exits.is_empty()).unwrap_or(&NOONSTEAD);
         let side = s.side.min(land.exits.len().saturating_sub(1));
         let at = if land.road { land.exits[side].come } else { land.camp + v2(1.8, 0.6) };
@@ -848,8 +855,12 @@ impl World {
                 }
             }
             Command::Forge { rarity, kind } => {
-                let (Some(&r), Some(&k)) = (RARITIES.get(rarity), KINDS.get(kind)) else {
-                    return;
+                let Some(&r) = RARITIES.get(rarity) else { return };
+                let k = match kind {
+                    0 => self.hero.weapon.kind,
+                    1 => *self.rng.pick(&WEAPONS),
+                    2 => Kind::Armor,
+                    _ => Kind::Charm,
                 };
                 if self.hero.scrap[rarity] >= FORGE_COST && self.hero.bag.len() < BAG_SIZE {
                     self.hero.scrap[rarity] -= FORGE_COST;
@@ -1140,6 +1151,9 @@ impl World {
             Act::Light { t, landed, blow } => {
                 // Only a courier shoots at full running speed.
                 slow = if self.hero.who == Who::Courier && m.ranged { 1.0 } else { 0.35 };
+                // Two knives are quicker with every blow.
+                let more = if self.hero.weapon.kind == Kind::Knives { blow } else { 0 };
+                let quick = quick * self.body.haste * (1.0 + 0.15 * more as f32);
                 let t = t + quick;
                 let mut landed = landed;
                 let round = blow == 2;
@@ -1152,7 +1166,8 @@ impl World {
                 }
                 if !landed && t >= m.light_time * 0.35 {
                     landed = true;
-                    self.make_noise(4.0);
+                    self.body.haste = 1.0;
+                    self.make_noise(if self.hero.weapon.kind == Kind::Bell { 12.0 } else { 4.0 });
                     if round {
                         self.goals.rounds += 1;
                         self.body.now = Move::Round;
@@ -1176,16 +1191,19 @@ impl World {
             Act::Dash { t, dir, run } => {
                 slow = 0.0;
                 // A greatsword sweeps on for longer than a blade.
-                let (speed, time) = match (run, m.light_reach > 2.5) {
-                    (true, true) => (8.0, 0.45),
-                    (true, false) => (10.0, 0.28),
-                    _ => (14.0, 0.22),
+                let (speed, time, ..) = match run {
+                    true => weapons::run(self.hero.weapon.kind),
+                    false => (14.0, 0.22, 0.0, 0.0),
                 };
                 self.body.at += dir * (speed * STEP);
                 let t = t + STEP;
                 self.cut();
                 self.body.act = if t < time { Act::Dash { t, dir, run } } else { Act::Free };
                 if t >= time {
+                    if run && self.hero.weapon.kind == Kind::Staff {
+                        // Over them, and round again.
+                        self.body.facing = dir * -1.0;
+                    }
                     self.bury();
                 }
             }
@@ -1230,7 +1248,16 @@ impl World {
                     let echo = !self.body.echoes.is_empty();
                     self.body.now = if echo { Move::Echo } else { Move::Charged };
                     self.body.finisher = self.body.flow == FLOW;
-                    self.strike(m.heavy_mult, m.heavy_reach, m.arc * 1.2, true);
+                    let arc = self.charged_arc(&m);
+                    // Two knives at once, or the edge, the flat and the ground.
+                    let times = match self.hero.weapon.kind {
+                        Kind::Knives => 2,
+                        Kind::Greatsword => 3,
+                        _ => 1,
+                    };
+                    for _ in 0..times {
+                        self.strike(m.heavy_mult / times as f32, m.heavy_reach, arc, true);
+                    }
                     self.release(usize::MAX);
                     if std::mem::take(&mut self.body.finisher) {
                         (self.body.flow, self.body.last) = (0, None);
@@ -1341,6 +1368,16 @@ impl World {
     fn attack(&mut self, input: &Input, running: bool) {
         let dodged = std::mem::take(&mut self.body.after_dodge) > 0.0;
         let aim = self.aim(input);
+        if running && !dodged && self.hero.weapon.kind == Kind::Smith && self.body.primed == 0.0 {
+            self.body.facing = aim;
+            if self.body.chain_left < 0.3 {
+                self.body.chain_left = 1.1;
+                self.body.now = Move::Run;
+                self.make_noise(4.0);
+                self.throw_hammer(aim, self.hero.strength() * 1.2);
+            }
+            return;
+        }
         if self.body.primed == 0.0 && !self.hero.moves().ranged && (dodged || running) {
             let walks = input.mv.len() > 0.1;
             let dir = if walks && !dodged { input.mv.norm() } else { aim };
@@ -1384,8 +1421,11 @@ impl World {
 
     /// A dash hits everyone it passes, once.
     fn cut(&mut self) {
-        let sweep = self.body.now == Move::Run && self.hero.moves().light_reach > 2.5;
-        let (wide, mult) = if sweep { (1.7, 1.7) } else { (0.95, 1.2) };
+        let run = self.body.now == Move::Run;
+        let (wide, mult) = match weapons::run(self.hero.weapon.kind) {
+            (_, _, wide, mult) if run => (wide, mult),
+            _ => (0.95, 1.2),
+        };
         for i in 0..self.foes.len() {
             let (id, near) = {
                 let f = &self.foes[i];
@@ -1394,6 +1434,9 @@ impl World {
             if near && !self.body.cut.contains(&id) {
                 self.body.cut.push(id);
                 self.hit_foe(i, self.hero.strength() * mult, false, 0.5, Shape::Rush);
+                if run {
+                    self.ran_into(i);
+                }
             }
         }
     }
@@ -1431,28 +1474,47 @@ impl World {
                     damage,
                     left: reach / 17.0,
                     friendly: true,
-                    pierce: heavy,
-                    seek: false,
-                    bounces: 0,
+                    pierce: heavy && self.hero.weapon.kind != Kind::Sling,
+                    seek: heavy && self.hero.weapon.kind == Kind::Sling,
+                    bounces: if heavy && self.hero.weapon.kind == Kind::Sling { 2 } else { 0 },
+                    home: Home::Never,
                     shape: None,
                     already_hit: vec![],
                 });
             }
             return;
         }
+        let mut hit = vec![];
         for i in 0..self.foes.len() {
             let f = &self.foes[i];
-            if in_arc(from, facing, reach, arc, f.at, f.size()) {
+            let ahead = in_arc(from, facing, reach, arc, f.at, f.size());
+            if ahead || !heavy && !round && self.behind(f, reach) {
+                hit.push(i);
+                let (more, shove) = self.lands(i, reach, heavy);
+                let damage = damage * more * if ahead { 1.0 } else { 0.6 };
                 let (push, by) = match (heavy, round) {
                     (true, _) => (1.0, Shape::Slam),
                     (_, true) => (3.4, Shape::Slam),
                     _ => (1.0, Shape::Rush),
                 };
-                self.hit_foe(i, damage, heavy, push, by);
+                self.hit_foe(
+                    i,
+                    damage,
+                    heavy,
+                    push * if round && !heavy { 1.0 } else { shove },
+                    by,
+                );
                 if round && self.hero.knows("wide_arc") && !self.foes[i].foe.heavy() {
                     self.foes[i].mood = Mood::Staggered { t: 0.9 };
                 }
             }
+        }
+        if self.hero.weapon.kind == Kind::Scythe {
+            // The more one cut meets, the faster the next.
+            self.body.haste = 1.0 + 0.15 * hit.len().min(5) as f32;
+        }
+        if heavy {
+            self.after_charged(reach, hit);
         }
         self.bury();
     }
@@ -1559,6 +1621,7 @@ impl World {
             pierce: shape == Shape::Rush,
             seek: shape == Shape::Bolt,
             bounces: 0,
+            home: Home::Never,
             shape: Some(shape),
             already_hit: vec![],
         });
@@ -1712,7 +1775,7 @@ impl World {
                 self.drop_item(f.at + v2(-0.8, 0.5), Kind::Charm, Rarity::Epic);
                 self.drop_item(f.at + v2(0.8, 0.5), Kind::Armor, Rarity::Rare);
             } else if self.rng.chance(self.tuning.loot_chance) {
-                let kind = *self.rng.pick(&KINDS);
+                let kind = Kind::any(&mut self.rng);
                 let roll = self.rng.unit();
                 let rarity = match roll {
                     r if r < 0.05 => Rarity::Rare,
@@ -2264,6 +2327,7 @@ impl World {
                         pierce: false,
                         seek: false,
                         bounces: 0,
+                        home: Home::Never,
                         shape: Some(shape),
                         already_hit: vec![],
                     });
@@ -2338,6 +2402,7 @@ impl World {
                     self.foes[i].mood = Mood::Staggered { t };
                 }
                 self.events.push(Event::Parried { at, shape });
+                self.after_parry();
                 return true;
             }
             Act::Guard { .. } if self.hero.moves().blocks && self.body.stamina > 5.0 => {
@@ -2345,6 +2410,7 @@ impl World {
                 self.body.stamina = (self.body.stamina - 18.0).max(0.0);
                 self.body.stamina_rest = 0.8;
                 self.events.push(Event::Blocked { at });
+                self.body.haste = 1.5;
             }
             Act::Charging { .. } if self.hero.knows("steady") => through *= 0.7,
             Act::Charging { .. } | Act::Heavy { .. } => {}
@@ -2396,6 +2462,18 @@ impl World {
                 }
             }
             s.at += s.vel * STEP;
+            if s.home == Home::Later && s.left <= 0.0 {
+                s.home = Home::Now;
+                s.already_hit.clear();
+            }
+            if s.home == Home::Now {
+                // Back to the hand, past everybody once more.
+                let back = self.body.at - s.at;
+                if back.len() < 0.8 {
+                    return false;
+                }
+                (s.vel, s.left) = (back.norm() * 17.0, 1.0);
+            }
             if s.left <= 0.0 || !Land::at(s.at).inside(s.at) {
                 return false;
             }
@@ -2406,6 +2484,9 @@ impl World {
             if !s.friendly {
                 let reach = s.radius + BODY;
                 if self.body.at.dist(s.at) < reach {
+                    if self.caught(s.vel, s.damage) {
+                        return false;
+                    }
                     // What counts is how close to the player it would have passed.
                     let zone = Zone { long: reach, reach };
                     let off = zone.off(s.at, s.vel.norm(), self.body.at);
@@ -2430,7 +2511,11 @@ impl World {
                     continue;
                 }
                 s.already_hit.push(f.id);
-                self.hit_foe(i, s.damage, s.pierce, 0.6, Shape::Bolt);
+                // An arrow from far away falls harder.
+                let arrow = s.shape.is_none() && self.hero.weapon.kind == Kind::Bow;
+                let far = arrow && self.foes[i].at.dist(self.body.at) > 8.0;
+                let damage = s.damage * if far { 1.5 } else { 1.0 };
+                self.hit_foe(i, damage, s.pierce, 0.6, Shape::Bolt);
                 if s.bounces > 0 {
                     s.bounces -= 1;
                     s.left = 0.7;

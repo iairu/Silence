@@ -19,6 +19,7 @@ pub mod swarm;
 pub mod talk;
 pub mod thirds;
 pub mod tuning;
+pub mod weapons;
 pub mod who;
 pub mod world;
 

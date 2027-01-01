@@ -474,9 +474,13 @@ fn follow_look(
             blob.shade = light.shade.extend(look.blurs_from());
             blob.sun = light.sun.extend(1.0);
             blob.walker.w = if blob.tone.w > 0.35 { 1.0 } else { look.reds };
-            // Only what stands hides the player. In 3D the camera comes closer instead.
-            let cuts = blob.town.x > 1.5 && blob.more.x < 1.5 && flat < 0.5 && look.deep < 0.5;
-            blob.town.z = if cuts { look.away } else { 0.0 };
+            // Only what stands hides the player. In 3D the camera comes closer instead,
+            // and leaves give way.
+            blob.town.z = match blob.town.x > 1.5 && blob.more.x < 1.5 && flat < 0.5 {
+                true if look.deep < 0.5 => look.away,
+                true => -1.0,
+                false => 0.0,
+            };
             blob.more.z = look.contrast as u32 as f32;
             blob.more.w = !look.calm as u32 as f32;
         }

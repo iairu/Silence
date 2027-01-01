@@ -88,12 +88,12 @@ function later(ms, does) {
   waits.add(wait);
   return wait;
 }
-/// Called twice a second. Three slow seconds in a row ease the picture one step, and a
+/// Called twice a second. Three slow seconds in a row, or one very slow one, ease the picture one step, and a
 /// long smooth stretch takes a step back. A step that had to be taken again stays.
 let [slow, smooth, rest] = [0, 0, 60];
 function keepUp(rate) {
   if (!loaded || !playing || unseen || travelling || mapOpen || document.hidden || busy()) { slow = 0; return; }
-  slow = rate < 53 ? slow + 1 : Math.max(0, slow - 1);
+  slow = rate < 53 ? slow + (rate < 40 ? 3 : 1) : Math.max(0, slow - 1);
   smooth = rate < 53 ? 0 : smooth + 1;
   const to = slow >= 6 && eased < 4 ? eased + 1 : smooth >= rest && eased ? eased - 1 : eased;
   if (to === eased) return;
@@ -339,7 +339,8 @@ function cross() {
   const hide = !view || view.talk || view.over || mapOpen || busy() || travelling;
   box.hidden = hide;
   const mouse = settings.view !== "3D" && input.device === "keys" && input.aimed();
-  root.classList.toggle("aiming", Boolean(!hide && mouse));
+  // Hidden at once, even while the browser does not yet let the page hold the mouse.
+  root.classList.toggle("aiming", Boolean(!hide && (mouse || settings.view === "3D" && input.device === "keys")));
   if (hide) return;
   const [x, y] = mouse || (settings.view === "3D" ? [0, -innerHeight * 0.13] : view.facing.map((v) => v * 110));
   box.style.transform = `translate(${x}px, ${y * (settings.view === "3D" ? 1 : 0.74)}px)`;

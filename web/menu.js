@@ -26,7 +26,8 @@ const button = (text, on, more = {}) => el("button", { type: "button", on, ...mo
 /// A drawing from ui/. The words beside it say the same, so it stays silent.
 export const art = (name, className = "") => el("img", { src: `ui/${name}.webp`, alt: "", className, draggable: false, decoding: "sync" });
 const icon = (name, bare) => art(name, bare ? "icon bare" : "icon");
-const DRAWN = { "Blade and shield": "sword", Greatsword: "sword", Bow: "bow", Armour: "tunic", Charm: "amulet" };
+/// Whatever is not listed here is a weapon.
+const DRAWN = { Bow: "bow", Armour: "tunic", Charm: "amulet" };
 export const ABILITY = ["spin", "let-go", "leap", "shout", "ward", "mend", "chorus"];
 
 export function setup(api) {
@@ -83,7 +84,7 @@ const send = (command) => { game.command(command); };
 
 function card(item, view, ...actions) {
   return el("div", { className: "item r" + item.rarity },
-    icon(DRAWN[item.kind] ?? "amulet"),
+    icon(DRAWN[item.kind] ?? "sword"),
     el("strong", {}, item.name),
     el("small", {}, [item.junk ? "Junk" : view.rarities[item.rarity], item.own ? "yours from the start" : item.kind, `power ${item.power}`].join(" · ")),
     item.trait && el("small", {}, item.trait),
@@ -102,6 +103,8 @@ function gear() {
     el("p", {}, `Third blow in a row: ${v.third[0]}. It hits everything around you and ${v.third[1]}.`),
     el("h2", {}, "Wearing"),
     el("div", { className: "items" }, ...worn),
+    v.weapon.moves ? el("p", {}, v.weapon.moves.idea) : null,
+    v.weapon.moves ? el("ul", { className: "ways" }, ...["Press", "Hold and let go", "While running"].map((how, i) => el("li", {}, el("b", {}, how + ": "), v.weapon.moves.ways[i]))) : null,
     el("h2", {}, `Bag (${v.bag.length} of 24)`),
     v.bag.length ? null : el("p", {}, "Empty. Enemies and chests drop gear."),
     el("div", { className: "items" }, ...v.bag.map((i) => card(i, v,

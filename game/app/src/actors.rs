@@ -534,9 +534,7 @@ fn spawn_player(commands: &mut Commands, kit: &Kit, figure: Figure, at: V2) -> R
                         dress::torch(p, kit);
                     } else if !spirit {
                         match (who, weapon) {
-                            (Who::Hearthkeeper, Kind::Blade) => {
-                                dress::shield(p, kit, "steel", "dark")
-                            }
+                            (_, Kind::Pot) => dress::shield(p, kit, "steel", "dark"),
                             (Who::Fighter, Kind::Blade) => dress::shield(p, kit, "wood", "steel"),
                             (_, Kind::Blade) if !own => dress::shield(p, kit, "wood", "steel"),
                             _ => {}
@@ -546,7 +544,7 @@ fn spawn_player(commands: &mut Commands, kit: &Kit, figure: Figure, at: V2) -> R
                         .spawn((Transform::from_xyz(0.36, 0.85, 0.1), Visibility::default()))
                         .with_children(|p| {
                             if !spirit && !(own && dress::tool(p, kit, who)) {
-                                weapon_parts(p, kit, weapon);
+                                weapon_parts(p, kit, weapon, who);
                                 p.spawn(kit.part(
                                     "dot",
                                     dress::hand(who),
@@ -563,8 +561,65 @@ fn spawn_player(commands: &mut Commands, kit: &Kit, figure: Figure, at: V2) -> R
     Rig { root, body, arm, bar: None, warn: vec![] }
 }
 
-fn weapon_parts(p: &mut ChildSpawnerCommands, kit: &Kit, weapon: Kind) {
+fn weapon_parts(p: &mut ChildSpawnerCommands, kit: &Kit, weapon: Kind, who: Who) {
+    // Whoever began with such a weapon carries the finest one. All others look like it.
+    let like = match weapon {
+        Kind::Staff => Some(Who::Helper),
+        Kind::Chain => Some(Who::Linkbearer),
+        Kind::Hammer => Some(Who::Reckoner),
+        Kind::Smith => Some(Who::Smith),
+        Kind::Pot => Some(Who::Hearthkeeper),
+        Kind::Bell => Some(Who::Bellringer),
+        Kind::Masks => Some(Who::Storyteller),
+        _ => None,
+    };
+    if like.is_some_and(|w| dress::tool_of(p, kit, w)) {
+        return;
+    }
+    let ahead = Quat::from_rotation_x(FRAC_PI_2);
+    let pole = |p: &mut ChildSpawnerCommands, from: f32, to: f32| {
+        let at = [0.0, 0.0, (from + to) / 2.0];
+        p.spawn(turned(kit.part("pill", "wood", at, [0.09, (to - from) / 2.0, 0.09]), ahead));
+    };
     match weapon {
+        Kind::Spear => {
+            pole(p, -0.9, 1.9);
+            p.spawn(kit.part("slab", "dark", [0.0, 0.0, 1.85], [0.13, 0.13, 0.14]));
+            let tip = kit.part("cone", "steel", [0.0, 0.0, 2.15], [0.22, 0.6, 0.08]);
+            p.spawn(turned(tip, ahead));
+        }
+        Kind::Scythe => {
+            pole(p, -0.7, 1.6);
+            p.spawn(kit.part("slab", "wood", [0.0, 0.14, 0.35], [0.06, 0.24, 0.06]));
+            // The blade bends back towards the one who mows.
+            for (i, (x, z, a, w)) in
+                [(0.28, 1.6, 0.1, 0.16), (0.68, 1.5, 0.42, 0.13), (1.0, 1.28, 0.8, 0.08)]
+                    .into_iter()
+                    .enumerate()
+            {
+                let long = 0.5 - 0.05 * i as f32;
+                let part = kit.part("slab", "steel", [x, 0.0, z], [long, 0.04, w]);
+                p.spawn(turned(part, Quat::from_rotation_y(a)));
+            }
+        }
+        Kind::Knives => {
+            // One in each hand.
+            for x in [0.0, -0.72] {
+                p.spawn(kit.part("slab", "wood", [x, 0.0, 0.08], [0.07, 0.07, 0.2]));
+                p.spawn(kit.part("slab", "dark", [x, 0.0, 0.19], [0.18, 0.08, 0.05]));
+                let blade = kit.part("cone", "steel", [x, 0.0, 0.46], [0.15, 0.52, 0.05]);
+                p.spawn(turned(blade, ahead));
+            }
+            p.spawn(kit.part("dot", dress::hand(who), [-0.72, 0.0, 0.1], [0.07; 3]));
+        }
+        Kind::Sling => {
+            for x in [-0.06, 0.06] {
+                let strap = kit.part("slab", "wood", [x, 0.0, 0.42], [0.025, 0.03, 0.7]);
+                p.spawn(turned(strap, Quat::from_rotation_y(x)));
+            }
+            p.spawn(kit.part("ball", "wood", [0.0, -0.03, 0.8], [0.17, 0.07, 0.15]));
+            p.spawn(kit.part("ball", "steel", [0.0, 0.04, 0.8], [0.1, 0.1, 0.1]));
+        }
         Kind::Greatsword => {
             p.spawn(kit.part("slab", "wood", [0.0, 0.0, 0.1], [0.08, 0.08, 0.5]));
             p.spawn(kit.part("slab", "dark", [0.0, 0.0, 0.38], [0.5, 0.12, 0.1]));
@@ -635,7 +690,7 @@ fn draw_player(
         Act::Light { t, blow, .. } => {
             let k = (t / full.light_time).min(1.0);
             let sweep = 1.0 - (1.0 - k).powi(3);
-            if kind == Kind::Bow {
+            if full.ranged {
                 (turn, raise) = (0.0, 0.0);
             } else {
                 // There, back again, and then all the way round.
@@ -650,7 +705,7 @@ fn draw_player(
         }
         Act::Charging { t } => {
             let k = (t / hero.moves().charge_time).min(1.0);
-            (turn, raise) = if kind == Kind::Bow { (0.0, 0.0) } else { (0.3, 0.8 + 1.5 * k) };
+            (turn, raise) = if full.ranged { (0.0, 0.0) } else { (0.3, 0.8 + 1.5 * k) };
             squash = Vec3::new(1.0 + 0.1 * k, 1.0 - 0.16 * k, 1.0 + 0.1 * k);
             if k >= 1.0 {
                 lift += 0.03 * (game.rules.body.stamina + t * 50.0).sin();
@@ -658,8 +713,7 @@ fn draw_player(
         }
         Act::Heavy { t, .. } => {
             let k = (t / 0.14).min(1.0);
-            (turn, raise) =
-                if kind == Kind::Bow { (0.0, 0.0) } else { (0.3 - 0.3 * k, 2.3 - 2.5 * k) };
+            (turn, raise) = if full.ranged { (0.0, 0.0) } else { (0.3 - 0.3 * k, 2.3 - 2.5 * k) };
             squash = Vec3::new(1.05, 0.95, 1.12);
         }
         Act::Dash { .. } | Act::Follow { .. } => {
