@@ -9,7 +9,7 @@ use crate::brushwork;
 use crate::look::{BlobMaterial, Grows, Paint};
 use crate::look::{Plain, Put};
 use crate::ripples::Ripples;
-use crate::stage::{Border, Hangs, Hilly, Sky, Stands, campfire, sky};
+use crate::stage::{Border, Hangs, Hilly, Sky, Stands, campfire, ground, sky};
 use bevy::asset::RenderAssetUsages;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::mesh::{Indices, PrimitiveTopology};
@@ -92,6 +92,20 @@ impl Shapes {
             slab,
         }
     }
+}
+
+/// The rail of a fence goes from its own post to the next one, which may stand higher or
+/// lower. Anything else stays as it is.
+fn railed(post: V2, part: [f32; 11]) -> [f32; 11] {
+    let [shape, colour, x, y, z, w, h, d, yaw, pitch, roll] = part;
+    let flat = 2.0 * x.hypot(z);
+    if (h, d) != (0.13, 0.07) || flat < 0.8 || (w * roll.cos() - flat).abs() > 0.5 {
+        return part;
+    }
+    let rise = ground(post + v2(x, z) * 2.0).y - ground(post).y;
+    let y = y + (rise - roll.tan() * flat) * 0.5;
+    let w = flat.hypot(rise) + 0.1;
+    [shape, colour, x, y, z, w, h, d, yaw, pitch, rise.atan2(flat)]
 }
 
 /// The ground, a point each metre, and beyond the edge of the map as in a mirror.
@@ -309,7 +323,8 @@ pub fn raise(
         }
         root.with_children(|p| {
             for part in thing.parts.as_chunks::<11>().0 {
-                let [shape, colour, x, y, z, w, h, d, yaw, pitch, roll] = *part;
+                let part = if thing.level.is_none() { railed(thing.at, *part) } else { *part };
+                let [shape, colour, x, y, z, w, h, d, yaw, pitch, roll] = part;
                 // Boats and the posts of a pier stand in rings on the water.
                 let under = land.high(thing.at + v2(x, z));
                 let post = thing.flat && shape as usize == BOARD && h > 1.5;

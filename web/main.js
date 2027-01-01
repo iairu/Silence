@@ -169,6 +169,7 @@ function happened(n) {
     case "combo": return navigator.vibrate?.(30 + n.n);
     case "hurt": navigator.vibrate?.(40); return float(n.at, "−" + n.n, "hurt");
     case "parry": navigator.vibrate?.(20); return float(n.at, "Parry: " + n.text, "word");
+    case "gateway": return void distance(places.byNumber(n.place), places.byNumber(n.to)).then((p) => game.add_gate(n.to, ...p), () => {});
     case "got": return say("Found " + n.text);
     case "wait": {
       const a = view.abilities[n.n];

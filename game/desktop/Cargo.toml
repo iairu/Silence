@@ -2,7 +2,7 @@
 # needs nothing of theirs: it carries `dist/`, which `scripts/build.sh` makes first.
 [package]
 name = "silence"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 
 [workspace]

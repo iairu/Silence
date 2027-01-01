@@ -386,6 +386,7 @@ fn open_gates(
     time: Res<Time>,
     mut seen: Local<HashMap<usize, Handle<Image>>>,
     mut last: Local<usize>,
+    mut asked: Local<f32>,
     mut images: ResMut<Assets<Image>>,
     mut paints: ResMut<Assets<GateMaterial>>,
     mut gates: Query<(&mut Gate, &mut Transform)>,
@@ -396,9 +397,20 @@ fn open_gates(
     }
     let needed = |to: &usize| land.exits.iter().any(|e| index(e) == *to);
     // What the next place needs arrives before the player does, so old paintings go only then.
-    if *last != land.index() {
+    // The test level has no gateways, and whoever comes back from it still needs theirs.
+    if *last != land.index() && !land.exits.is_empty() {
         *last = land.index();
         seen.retain(|to, _| needed(to));
+    }
+    // Whatever became of a painting: nobody has to look into a white gateway for long.
+    *asked -= time.delta_secs();
+    if *asked <= 0.0 {
+        *asked = 2.0;
+        let missing = land.exits.iter().map(index).filter(|to| !seen.contains_key(to));
+        let notes: Vec<_> = missing
+            .map(|to| format!(r#"{{"k":"gateway","place":{},"to":{to}}}"#, land.index()))
+            .collect();
+        with(|b| b.notes.extend(notes));
     }
     let above = 1.0 - smooth(look.deep);
     for (mut gate, mut at) in &mut gates {

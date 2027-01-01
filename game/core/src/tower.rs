@@ -115,7 +115,7 @@ impl World {
             return if !self.stairs_clear() {
                 Some("Push past the queue")
             } else if self.evening.is_none() && !self.tower_kept() {
-                Some("Go up and light the fire at the top")
+                Some("Light the fire at the top")
             } else {
                 None
             };
@@ -339,7 +339,7 @@ mod tests {
     fn the_evening_is_won_once() {
         let mut w = at_the_steps();
         clear(&mut w);
-        assert_eq!(w.nearby(), Some("Go up and light the fire at the top"));
+        assert_eq!(w.nearby(), Some("Light the fire at the top"));
         press(&mut w);
         assert!(w.is_night());
         for _ in 0..(QUIET * 60.0) as usize + 5 {
