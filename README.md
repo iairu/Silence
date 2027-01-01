@@ -20,7 +20,7 @@ Where to change something:
 
 - How hard the game is: `game/core/src/tuning.rs`
 - Enemies and their attack patterns: `game/core/src/enemy.rs`
-- Quests and their answers: `game/core/src/quest.rs`; written by `scripts/quests.py` from the game design into `game/core/data/quests.json`
+- Quests and their answers: `game/core/src/quest.rs`; written by `scripts/quests.py` from the game design into `game/core/data/quests.json`. What people have heard about big encounters comes from the same script, in `rumours.json`
 - The first big enemy, and how it falls apart: `game/core/src/stook.rs`
 - How bees choose whom to follow: `game/core/src/swarm.rs`
 - What the third blow of each character does: `game/core/src/thirds.rs`

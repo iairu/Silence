@@ -9,7 +9,8 @@ Places count in metres from the middle of the town, as in `towns.py`."""
 import json
 import sys
 
-TALKS = {q["id"]: q for q in json.load(open(f"{sys.argv[1]}/game-design/people/people.json"))["quests"]}
+PEOPLE = json.load(open(f"{sys.argv[1]}/game-design/people/people.json"))
+TALKS, TOWNS = {q["id"]: q for q in PEOPLE["quests"]}, PEOPLE["towns"]
 
 # what to do now, where the finds are, and what comes of it
 GAME = {
@@ -72,4 +73,6 @@ for key, own in GAME.items():
         later=t["later"], gift=own["gift"], rarity=rarity, xp=xp, teaches=own.get("teaches"), part=own.get("part", ""),
     ))
 json.dump(out, open(f"{sys.argv[2]}/quests.json", "w"), ensure_ascii=False, indent=1)
-print(len(out), "quests")
+rumours = [dict(town=town, who=p["role"], about=p["rumour"]["about"], line=p["rumour"]["line"]) for town, t in TOWNS.items() for p in t["people"] if "rumour" in p]
+json.dump(rumours, open(f"{sys.argv[2]}/rumours.json", "w"), ensure_ascii=False, indent=1)
+print(len(out), "quests,", len(rumours), "rumours")

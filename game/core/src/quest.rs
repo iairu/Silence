@@ -91,6 +91,19 @@ fn room(land: &Land, at: V2, size: f32) -> V2 {
         .unwrap_or(land.mid + at)
 }
 
+/// Something people have heard. It points at a big encounter and never says how to beat it.
+#[derive(Deserialize)]
+pub struct Rumour {
+    pub town: String,
+    pub who: String,
+    pub about: String,
+    pub line: String,
+}
+
+pub static RUMOURS: LazyLock<Vec<Rumour>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../data/rumours.json")).expect("rumours are part of it")
+});
+
 pub static QUESTS: LazyLock<Vec<Quest>> = LazyLock::new(|| {
     let mut all: Vec<Quest> = serde_json::from_str(include_str!("../data/quests.json"))
         .expect("the quests are part of the game");
@@ -273,6 +286,14 @@ impl World {
     pub(crate) fn quest_foes(&self) -> Vec<(Foe, V2)> {
         let here = self.quests_around().filter(|(_, q)| q.place == self.land().id);
         here.flat_map(|q| q.1.foes.iter().map(|f| (f.0, v2(f.1, f.2)))).collect()
+    }
+
+    /// What somebody here has heard, as long as it is still true.
+    pub(crate) fn rumour(&self, who: &str) -> Option<&'static str> {
+        let here = RUMOURS.iter().filter(|r| r.town == self.land().id && r.who == who);
+        here.filter(|r| r.about != "last-stook" || !self.goals.stook)
+            .map(|r| r.line.as_str())
+            .next()
     }
 
     /// Whether it wandered off for good, because somebody found out what it wanted.

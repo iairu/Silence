@@ -838,6 +838,8 @@ fn every_answer_to_every_quest_pays_the_same() {
             let save = serde_json::to_string(&w.save()).unwrap();
             let mut again = World::from_save(serde_json::from_str(&save).unwrap());
             assert!(again.spots().is_empty());
+            // With nothing else to talk about.
+            again.goals.stook = true;
             go_to(&mut again, &q.town);
             let at = again.land().people.iter().find(|p| p.who == q.giver).unwrap().at;
             again.foes.clear();
@@ -1366,4 +1368,40 @@ fn halves_that_are_left_alone_find_each_other() {
         count(&w, Foe::Stook) == 1 && *k > 60
     });
     assert!(grown.is_some());
+}
+
+#[test]
+fn rumours_come_after_the_rest_and_end_with_what_they_are_about() {
+    for r in rpg_core::quest::RUMOURS.iter() {
+        let town = Land::named(&r.town).unwrap();
+        let person = town.people.iter().find(|p| p.who == r.who).expect(&r.who);
+        for beaten in [false, true] {
+            let mut w = World::new(5);
+            go_to(&mut w, &r.town);
+            w.goals.stook = beaten;
+            let mut heard = 0;
+            for talk in 0..person.talk.len() + 4 {
+                w.foes.clear();
+                w.body.at = person.at + v2(0.0, 1.2);
+                for _ in 0..40 {
+                    w.step(Input { interact: true, ..WALK });
+                    if let Some(t) = &w.talk {
+                        let says = t.now();
+                        if says.contains(r.line.as_str()) {
+                            assert!(talk >= person.talk.len());
+                            heard += 1;
+                        }
+                        if !t.asks.is_empty() && t.last() {
+                            w.command(Command::Answer { n: 0 });
+                        }
+                    }
+                    w.step(WALK);
+                    if w.talk.is_none() {
+                        break;
+                    }
+                }
+            }
+            assert_eq!(heard > 0, !beaten, "{}", r.who);
+        }
+    }
 }

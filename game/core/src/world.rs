@@ -1570,8 +1570,13 @@ impl World {
             let talks = self.heard.talks.get(&self.key(&person.who)).copied().unwrap_or(0);
             // Once they have told what they know, they may ask for something.
             let asks = self.quest_talk(i).filter(|_| talks >= person.talk.len());
+            // Every other time they pass on what they have heard, unless there is business.
+            let idle = talks >= person.talk.len() && (talks - person.talk.len()).is_multiple_of(2);
+            let heard = self.rumour(&person.who).filter(|_| idle);
+            let asks = asks.filter(|a| heard.is_none() || a.step.is_some());
             self.talk = asks.or_else(|| {
-                let words = vec![person.talk[talks.min(person.talk.len() - 1)].as_str()];
+                let words =
+                    vec![heard.unwrap_or(person.talk[talks.min(person.talk.len() - 1)].as_str())];
                 Some(Talk::new(Speaker::Person(i), words))
             });
             return;

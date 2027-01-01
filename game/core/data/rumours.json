@@ -1,0 +1,20 @@
+[
+ {
+  "town": "honeyfold",
+  "who": "Farmhand",
+  "about": "last-stook",
+  "line": "We brought them all in last autumn. All but one. Nobody wanted to be the one to lift it."
+ },
+ {
+  "town": "plumb",
+  "who": "Road mender",
+  "about": "last-stook",
+  "line": "There’s a haystack by the road, near our end. It wasn’t as near last week. I haven’t written that down."
+ },
+ {
+  "town": "plumb",
+  "who": "Surveyor",
+  "about": "last-stook",
+  "line": "Somebody left a sword in that hay. I’d fetch it, but then I’d have to measure what moved."
+ }
+]
