@@ -22,6 +22,11 @@ export const FIXED = {
 export const LOOK = {
   // How much of a strong red is kept. 1 is all of it, as it was before.
   reds: 0.35,
+  // Levels and colour balance, before the curves. "As before" leaves them out.
+  tones: {
+    levels: { all: { from: 14, to: 217, middle: 0.82, low: 0, high: 255 }, r: { from: 0, to: 255, middle: 1, low: 0, high: 255 }, g: { from: 0, to: 255, middle: 1, low: 0, high: 255 }, b: { from: 0, to: 255, middle: 1, low: 0, high: 255 } },
+    balance: { dark: [-10, -18, 21], middle: [6, 10, 47], light: [-1, 6, 6] },
+  },
   // For places that take their colours from their own map: Ondrej's curves of 1 January lie over the map's own.
   mapCurves: {
     all: [[0, 0], [31, 22], [78, 55], [107, 93], [172, 153], [197, 181], [214, 235], [255, 255]],

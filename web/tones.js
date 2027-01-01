@@ -2,7 +2,7 @@
 //
 // Levels are set for all three channels together and for each one alone. Colour balance moves
 // the dark, middle and light parts on their own, and keeps the whole as bright as it was.
-import { settings, change } from "./settings.js";
+import { settings, change, LOOK } from "./settings.js";
 import { el } from "./menu.js";
 
 const NAMES = { all: "Combined", r: "Red", g: "Green", b: "Blue" };
@@ -21,7 +21,7 @@ let game;
 let note;
 let values;
 
-const saved = () => settings.tones ?? neutral();
+const saved = () => settings.tones ?? (settings.colours === "map" ? LOOK.tones : neutral());
 
 /// What one brightness from 0 to 1 becomes in channel `k` (0 red, 1 green, 2 blue).
 export function graded(v, k) {
@@ -83,6 +83,7 @@ function draw() {
     el("div", { className: "row" },
       button("Reset these levels", () => { draft.levels[line] = plain(); draw(); }),
       button("Reset all levels", () => { draft.levels = neutral().levels; draw(); }),
+      button("Back to the game's own", () => { change({ tones: undefined }); draft = copy(saved()); draw(); }),
       button("Reset balance", () => { draft.balance = even(); draw(); })),
     el("label", {}, "Values, to copy", values),
     button("Copy values", take));
