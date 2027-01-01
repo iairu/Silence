@@ -27,6 +27,7 @@ Where to change something:
 - Gradient maps, patterns and blend modes of each thing: `game/app/src/recipes.rs`
 - Things built out of strokes, edges included: `game/app/src/brushwork.rs`
 - The painting shown while logging in and leaving, one per place: `web/places.js`, `web/places.css`, `web/ui/places`
+- The main menu "By the fire": `web/title.js`, `web/title.css`, `web/ui/title`
 - The menu screens: `web/menu.js`, `web/menu.css`; the drawn look of everything else: `web/drawn.css`; all drawings in `web/ui` come from `scripts/interface.py`
 - Brush strokes cut from Ondrej's art: `scripts/strokes.py` (sheets) and `scripts/dabs.py` (single ones)
 - Colour curves, blurred layers and their gradient maps over the whole picture: `web/debug.js` (debug panel, F2), `game/app/src/filter.rs`

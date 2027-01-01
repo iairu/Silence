@@ -19,6 +19,8 @@ pub struct Bridge {
     pub filter: Option<Filter>,
     pub speed: f32,
     pub paused: bool,
+    /// Something covers the whole world, so it need not be drawn.
+    pub covered: bool,
     pub start_from: Option<Save>,
     pub view: String,
     pub notes: Vec<String>,
@@ -118,10 +120,11 @@ pub fn set_filter(table: &[f32], layers: &[f32]) {
 }
 
 #[wasm_bindgen]
-pub fn set_pace(speed: f32, paused: bool) {
+pub fn set_pace(speed: f32, paused: bool, covered: bool) {
     with(|b| {
         b.speed = if speed.is_finite() { speed.clamp(0.3, 1.0) } else { 1.0 };
         b.paused = paused;
+        b.covered = covered;
     });
 }
 

@@ -226,6 +226,15 @@ fn falling_without_a_healer_left_ends_the_game() {
 }
 
 #[test]
+fn a_new_journey_can_start_at_any_time() {
+    let mut w = World::new(1);
+    w.hero.level = 7;
+    w.unseen.wounds = [1.0, 1.0];
+    w.command(Command::Begin);
+    assert!(w.hero.level == 1 && w.unseen.anyone() && w.events.contains(&Event::Saved));
+}
+
+#[test]
 fn leaning_on_healers_turns_their_advice_and_the_fire_sets_it_right() {
     let mut w = World::new(1);
     let honest: Vec<_> =

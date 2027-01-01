@@ -59,7 +59,7 @@ button[aria-pressed=true], button[aria-selected=true] { background: var(--ink); 
 .corner { position: absolute; right: max(.8rem, env(safe-area-inset-right)); display: flex; gap: .5rem; }
 .corner button { position: relative; width: 2.75rem; padding: .5rem; border-radius: 50%; opacity: .6; }
 .corner button:is(:hover, :focus-visible, [aria-pressed=true], .news), .contrast .corner button { opacity: 1; }
-.corner svg { display: block; width: 100%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.corner img { display: block; width: 100%; }
 .corner .news::after { content: ""; position: absolute; right: -.1rem; top: -.1rem; width: .8rem; height: .8rem; border-radius: 50%; background: var(--stamina); border: 2px solid var(--night); }
 #near { position: absolute; left: 50%; bottom: 24%; transform: translateX(-50%); background: var(--ink); color: var(--night); text-shadow: none; }
 #over { position: absolute; inset: 0; display: grid; place-content: center; padding: 1.5rem 1.5rem 14vh; text-align: center; background: #0d0c14a0; pointer-events: none; } #over[hidden] { display: none; } #over h2 { margin: 0; font-size: clamp(2.6rem, 9vw, 5rem); line-height: 1; } #over p { margin: .6rem 0 0; font-size: 1.15rem; }
@@ -92,10 +92,12 @@ button[aria-pressed=true], button[aria-selected=true] { background: var(--ink); 
 .spells:not(.spirit, .map) #hud:has(#touch:not([hidden])) #spells { display: grid; grid-template-columns: repeat(2, auto); left: auto; right: 11.6rem; transform: none; }
 #hud:has(#touch:not([hidden])) #spells b { display: none; }
 
-#title { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: 1rem; padding: 2rem max(2rem, 8vw); background: linear-gradient(90deg, #14131cee, #14131c33 75%); }
-#title h1 { font-size: clamp(1.7rem, 6.4vw, 3rem); line-height: 1; margin: 0; }
-#title p { margin: 0; color: var(--dim); max-width: 34ch; }
-#startButtons { display: flex; flex-direction: column; align-items: flex-start; gap: .6rem; }
-.big { font-size: 1.4rem; padding: .6rem 2.4rem; background: var(--ink); color: var(--night); border-color: var(--ink); }
+#title { position: fixed; inset: 0; background: var(--night); }
+#loading { margin: 0; padding: 2rem max(2rem, 8vw); max-width: 44ch; line-height: 1.4; }
 
 @media (max-width: 40rem) { .spells:not(.spirit, .map) #hud:has(#touch:not([hidden])) #spells { grid-template-columns: repeat(4, auto); right: 1rem; bottom: 16rem; } .spells #hud:has(#touch:not([hidden])) #near { left: 1rem; bottom: 10.4rem; transform: none; padding: .4rem .8rem; } .vitals { width: 36vw; } #goal { top: 4.4rem; max-width: 80vw; width: max-content; } #hud:has(#touch:not([hidden])) #boss { bottom: 12rem; } #near { bottom: 34%; } #talk { bottom: calc(34% + 3.4rem); } }
+/* A question over the main menu. */
+#ask { inset: 0; margin: auto; height: max-content; width: min(25rem, 88vw); padding: 1.6rem; text-align: center; color: var(--ink); background: var(--panel); border: 2px solid var(--edge); border-radius: 1rem; }
+#ask::backdrop { background: #0a1214b0; }
+#ask p { margin: 0 0 1.2rem; font-size: 1.3rem; line-height: 1.25; text-wrap: balance; }
+#ask div { display: flex; flex-wrap: wrap; justify-content: center; gap: .7rem; }

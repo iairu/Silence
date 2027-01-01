@@ -3,7 +3,7 @@
 // one who leaves. Every place gets the same frame, so it never hints at anything.
 
 /// The places the game has so far. `focus` is the part to keep on narrow screens.
-const PLACES = { greenmantle: { name: "The Greenmantle", focus: 50 } };
+export const PLACES = { greenmantle: { name: "The Greenmantle", focus: 50 } };
 
 const SAY = { first: () => "Loading", login: (name) => `Returning to ${name.replace(/^The /, "the ")}`, leave: () => "Saving your journey" };
 
@@ -26,6 +26,8 @@ export async function first(id, drawings) {
   await Promise.all([...drawings.filter((d) => d.startsWith("ui/place-")), $("img").src].map(fetched));
   screen.classList.add("drawn");
 }
+
+export const isOpen = () => screen.classList.contains("on");
 
 export function show(id, moment) {
   const key = id in PLACES ? id : "greenmantle";
@@ -51,9 +53,11 @@ export function progress(p) {
   $(".load").setAttribute("aria-valuenow", percent);
 }
 
-/// Fills the bar and fades away. Stays long enough to be seen.
-export async function done() {
+/// Fills the bar and fades away. Stays long enough to be seen. `under` puts the next
+/// screen in place while this one still covers everything.
+export async function done(under) {
   progress(1);
   await new Promise((r) => setTimeout(r, Math.max(250, 1400 - (performance.now() - since))));
+  await under?.();
   screen.classList.remove("on");
 }

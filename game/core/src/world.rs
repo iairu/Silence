@@ -102,6 +102,8 @@ pub enum Command {
     ForgetAll,
     /// Saves, as every other choice does too, and changes nothing.
     Save,
+    /// A new journey from the very beginning.
+    Begin,
 }
 
 /// Something that happened, for the picture, the sound and the messages.
@@ -423,6 +425,7 @@ impl World {
                 }
             }
             Command::Save => {}
+            Command::Begin => return self.begin_again(),
             Command::ForgetAll => {
                 self.hero.known.clear();
                 self.body.health = self.body.health.min(self.hero.max_health());

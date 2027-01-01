@@ -158,14 +158,8 @@ function toggle(label, key) {
     el("button", { type: "button", className: "switch", role: "switch", "aria-label": label, "aria-checked": settings[key],
       on: () => { change({ [key]: !settings[key] }); draw(); } }));
 }
-let sure = false;
 
 function options() {
-  const wipe = button(sure ? "Yes, delete my progress" : "Start over", () => {
-    if (sure) game.wipe();
-    sure = !sure;
-    draw();
-  });
   return [
     toggle("Bars and numbers", "bars"),
     choice("Game speed", "speed", [["Full", 1], ["85%", 0.85], ["70%", 0.7], ["50%", 0.5]]),
@@ -185,7 +179,7 @@ function options() {
     game.playing() ? el("div", { className: "setting" }, el("span", {}, "Debug: curves and blur (F2)"), button("Open", () => game.debug(), { "aria-label": "Open the debug panel" })) : null,
     el("h2", {}, "Progress"),
     el("div", { className: "setting" }, el("span", {}, "Progress is saved on this device."),
-      el("div", { className: "row" }, game.playing() ? button("Save and leave", () => game.leave()) : null, wipe)),
+      game.playing() ? button("Save and leave", () => game.leave()) : null),
   ].filter(Boolean);
 }
 

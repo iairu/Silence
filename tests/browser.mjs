@@ -39,8 +39,15 @@ const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
 page.on("console", (m) => { if (m.type() === "error" || m.text().startsWith("%cERROR")) errors.push(m.text()); });
 
-const start = async () => {
-  await page.locator("#play").click({ timeout: 90_000 });
+const item = (id) => page.locator(`#title [data-item=${id}]`);
+// The main menu comes up under the painting, and can be used once that is gone.
+const title = async () => {
+  await item("new").waitFor({ timeout: 90_000 });
+  await page.locator("#place").waitFor({ state: "hidden", timeout: 90_000 });
+};
+const start = async (id = "continue") => {
+  await title();
+  await item(id).click();
   await page.waitForFunction(() => document.querySelector("#healthText").textContent.includes("/"), null, { timeout: 90_000 });
   await page.locator("#place").waitFor({ state: "hidden", timeout: 90_000 });
 };
@@ -55,11 +62,16 @@ const picture = async (name) => {
 
 try {
   await page.goto(url);
-  await start();
+  // Without a journey there is nothing to continue.
+  await title();
+  assert.equal(await item("continue").count(), 0);
   // Every drawing came with the first loading bar, so nothing flashes in later.
   const late = [];
   const watch = (r) => { if (r.url().includes("/ui/")) late.push(r.url()); };
   page.on("request", watch);
+  await picture("title");
+  await start("new");
+  assert.equal(await page.locator("#title img").count(), 0);
   await picture("view-2.5d");
 
   // No bars or numbers unless asked for, and no red edges while healthy.
@@ -147,8 +159,8 @@ try {
   assert.deepEqual(await kept(), [[0, 0], [255, 255]]);
   assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("untitled-rpg.settings")).smear),
     {
-      down: { channel: "g", size: 4, opacity: 0.4, saturation: 1, map: 0, colors: ["#1d1430", "#b5482e", "#ffe3a8"] },
-      across: { channel: "b", size: 10, opacity: 1, saturation: 0.5, map: 1, colors: ["#000000", "#008000", "#00ff00"] },
+      down: { channel: "g", size: 20.5, opacity: 0.95, saturation: 0.55, map: 0.15, colors: ["#1d1430", "#b68c2f", "#ffe3a8"] },
+      across: { channel: "r", size: 10, opacity: 1, saturation: 0.5, map: 1, colors: ["#000000", "#008000", "#00ff00"] },
     });
 
   // B opens the inventory, switches to it from another page, and closes it.
@@ -185,8 +197,8 @@ try {
   server.closeAllConnections();
   await context.setOffline(true);
   await page.reload();
-  await page.locator("#play").waitFor({ timeout: 90_000 });
-  assert.equal(await page.locator("#play").textContent(), "Continue");
+  await title();
+  assert.equal(await item("continue").textContent(), "Continue The Greenmantle");
   await start();
 
   // The healer talks, then lifts the player where they stand.
@@ -228,10 +240,19 @@ try {
   await page.locator("#page button", { hasText: "Save and leave" }).click();
   await page.locator("#place h2", { hasText: "The Greenmantle" }).waitFor();
   await picture("leave");
-  await page.locator("#title").waitFor();
+  await title();
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("untitled-rpg.save")).place), "greenmantle");
-  await page.locator("#place").waitFor({ state: "hidden" });
-  await start();
+
+  // A new journey asks first, then starts from the beginning.
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  await page.locator("#askNo").click();
+  await item("new").click();
+  await page.locator("#askYes").click();
+  await page.locator("#title").waitFor({ state: "hidden" });
+  await page.locator("#feed", { hasText: "A new game begins" }).waitFor();
   assert.deepEqual(errors, []);
   console.log("The browser game works, online and offline.");
 } catch (e) {

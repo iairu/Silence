@@ -25,8 +25,8 @@ export const LOOK = {
     b: [[0, 0], [42, 51], [81, 66], [255, 255]],
   },
   smear: {
-    down: { channel: "r", size: 4, opacity: 0.4, saturation: 1, map: 0, colors: ["#1d1430", "#b5482e", "#ffe3a8"] },
-    across: { channel: "b", size: 4, opacity: 0.4, saturation: 1, map: 0, colors: ["#0f1f33", "#3f7f78", "#f2ecd0"] },
+    down: { channel: "b", size: 20.5, opacity: 0.95, saturation: 0.55, map: 0.15, colors: ["#1d1430", "#b68c2f", "#ffe3a8"] },
+    across: { channel: "r", size: 13, opacity: 0.2, saturation: 1, map: 0.7, colors: ["#0f1f33", "#3f7f78", "#f2ecd0"] },
   },
 };
 
