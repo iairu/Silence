@@ -4,6 +4,7 @@ use crate::Game;
 use crate::brushwork;
 use crate::dress;
 use crate::face;
+use crate::fishing;
 use crate::look::{BlobMaterial, Look, Paint};
 use crate::props;
 use crate::ripples::Wake;
@@ -16,6 +17,7 @@ use rpg_core::Event;
 use rpg_core::abilities::{CAST_TIME, LEAP_TIME, MEND, SPIN, SPIN_REACH, SPIN_TIME, WARD};
 use rpg_core::combat::{Shape, Zone, moves, strength};
 use rpg_core::enemy::{Enemy, Foe, Gift, LEADER_SIZE, Mood};
+use rpg_core::fish::Sign;
 use rpg_core::items::{FIRST, Kind, Rarity};
 use rpg_core::land::Prop;
 use rpg_core::math::V2;
@@ -525,19 +527,21 @@ fn on_ground(at: V2, height: f32, angle: f32, scale: Vec2) -> Transform {
 }
 
 /// Models look along +Z.
-fn yaw(facing: V2) -> Quat {
+pub fn yaw(facing: V2) -> Quat {
     Quat::from_rotation_y(facing.x.atan2(facing.y))
 }
 
 // ---- player -----------------------------------------------------------------
 
 /// Who it is, what they hold, whether it is still what they set out with, whether they
-/// have fallen, whether they wear a borrowed hat, and whether it is dark here. Any change builds the
-/// figure anew.
-type Figure = (Who, Kind, bool, bool, bool, bool);
+/// have fallen, whether they wear a borrowed hat, and whether it is dark here. Then what they
+/// fish with, what of that they wear, and whether there is a fish in the basket. Any change
+/// builds the figure anew.
+type Figure = (Who, Kind, bool, bool, bool, bool, (Option<Kind>, Option<Kind>, bool));
 
 fn spawn_player(commands: &mut Commands, kit: &Kit, figure: Figure, at: V2) -> Rig {
-    let (who, weapon, own, spirit, lent, dark) = figure;
+    let (who, weapon, own, spirit, lent, dark, (tool, gear, full)) = figure;
+    let (tool, gear) = (tool.filter(|_| !spirit), gear.filter(|_| !spirit));
     let mut body = Entity::PLACEHOLDER;
     let mut arm = Entity::PLACEHOLDER;
     let root = commands
@@ -549,7 +553,7 @@ fn spawn_player(commands: &mut Commands, kit: &Kit, figure: Figure, at: V2) -> R
                     dress::clothes(p, kit, who, spirit, lent);
                     if dark && !spirit {
                         dress::torch(p, kit);
-                    } else if !spirit {
+                    } else if !spirit && tool.is_none() {
                         match (who, weapon) {
                             (_, Kind::Pot) => dress::shield(p, kit, "steel", "dark"),
                             (Who::Fighter, Kind::Blade) => dress::shield(p, kit, "wood", "steel"),
@@ -557,10 +561,30 @@ fn spawn_player(commands: &mut Commands, kit: &Kit, figure: Figure, at: V2) -> R
                             _ => {}
                         }
                     }
+                    if let Some(gear) = gear {
+                        fishing::worn(p, kit, gear, full);
+                    }
+                    if tool.is_some() {
+                        // The weapon hangs on the back meanwhile.
+                        let back = Transform::from_xyz(0.3, 1.5, -0.34)
+                            .with_rotation(
+                                Quat::from_rotation_z(-0.5) * Quat::from_rotation_x(FRAC_PI_2),
+                            )
+                            .with_scale(Vec3::splat(0.62));
+                        p.spawn((back, Visibility::default())).with_children(|p| {
+                            if !(own && dress::tool_of(p, kit, who)) {
+                                weapon_parts(p, kit, weapon, who);
+                            }
+                        });
+                    }
                     arm = p
                         .spawn((Transform::from_xyz(0.36, 0.85, 0.1), Visibility::default()))
                         .with_children(|p| {
-                            if !spirit && !(own && dress::tool(p, kit, who)) {
+                            if let Some(tool) = tool {
+                                fishing::tool(p, kit, tool);
+                                let hand = [0.0, 0.0, 0.05];
+                                p.spawn(kit.part("dot", dress::hand(who), hand, [0.07; 3]));
+                            } else if !spirit && !(own && dress::tool(p, kit, who)) {
                                 weapon_parts(p, kit, weapon, who);
                                 p.spawn(kit.part(
                                     "dot",
@@ -683,6 +707,11 @@ fn draw_player(
         b.spirit,
         game.rules.borrowed_hat(),
         game.rules.land().dark(),
+        (
+            hero.tool.as_ref().map(|t| t.kind),
+            hero.charm.as_ref().map(|c| c.kind).filter(|k| k.fishes()),
+            !hero.catch.is_empty(),
+        ),
     );
     if cast.player.as_ref().is_none_or(|p| p.1 != figure) {
         if let Some((old, _)) = cast.player.take() {
@@ -765,6 +794,17 @@ fn draw_player(
         }
         Act::Hurt { .. } => lean = Quat::from_rotation_x(-0.35),
         Act::Free => {}
+    }
+    if let Some(tool) = hero.tool.as_ref().map(|t| t.kind) {
+        // Over the shoulder, and out over the water once there is a line in it.
+        (turn, raise) = match &game.rules.line {
+            Some(l) => fishing::pose(&l.now, tool, b.facing),
+            None if tool == Kind::Net => (0.5, -0.5),
+            None => (0.15, 1.25),
+        };
+        if let Some(rpg_core::fish::Now::Pull { .. }) = game.rules.line.as_ref().map(|l| l.now) {
+            lean = Quat::from_rotation_x(-0.22);
+        }
     }
     // No bar shows stamina: a tired body bends and pants instead.
     if b.stamina < 30.0 && matches!(b.act, Act::Free) && !b.spirit {
@@ -1825,6 +1865,14 @@ fn start_effects(mut commands: Commands, kit: Res<Kit>, game: Res<Game>) {
             Event::Burst { at, .. } => {
                 put(&kit.ring, &kit.glow, *at, 0.0, 0.3, 2.6, 0.35);
                 put(&kit.disc, &kit.glow, *at, 0.0, 0.5, 1.1, 0.2);
+            }
+            Event::Fishing { at, sign } if *sign != Sign::Snapped => {
+                let wide = match sign {
+                    Sign::Nod => 0.6,
+                    Sign::Cast | Sign::Tug | Sign::Right => 1.1,
+                    _ => 2.0,
+                };
+                put(&kit.ring, &kit.glow, *at, 0.0, 0.1, wide, 0.5)
             }
             Event::Puff { at } => put(&kit.ring, &kit.glow, *at, 0.0, 0.4, 2.4, 0.4),
             Event::Crash { at } => {

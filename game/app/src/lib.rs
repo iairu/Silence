@@ -11,6 +11,7 @@ mod edges;
 mod face;
 mod far;
 mod filter;
+mod fishing;
 mod flame;
 mod garden;
 mod look;
@@ -75,7 +76,7 @@ fn run() {
             air::AirPlugin,
             far::FarPlugin,
             ripples::RipplesPlugin,
-            actors::ActorsPlugin,
+            (actors::ActorsPlugin, fishing::FishingPlugin),
             garden::GardenPlugin,
         ))
         .add_systems(PreUpdate, advance)
@@ -172,6 +173,8 @@ fn note(event: &Event, screen: &dyn Fn(V2) -> Value) -> Option<Value> {
         Event::Got { text } => json!({"k": "got", "text": text}),
         Event::Rested => json!({"k": "rest"}),
         Event::Yard => json!({"k": "yard"}),
+        Event::Fishing { sign, .. } => json!({"k": format!("fish{sign:?}")}),
+        Event::Caught { text, long } => json!({"k": "caught", "text": text, "long": long}),
         Event::Lifted { .. } => json!({"k": "lifted"}),
         Event::Fell => json!({"k": "fell"}),
         Event::Over => json!({"k": "over"}),
@@ -313,6 +316,8 @@ fn picture(w: &Rules) -> Value {
         "pressed": w.pressed(),
         // Why one cannot go on here, and the numbers of the places one can reach from here.
         "notice": w.notice,
+        // Only a hint on how to fish, which stays out of the way.
+        "hint": w.hint(),
         "ways": w.ways(),
         "spirit": b.spirit,
         "over": w.over(),
@@ -328,6 +333,10 @@ fn picture(w: &Rules) -> Value {
         "weapon": item(&h.weapon),
         "armor": h.armor.as_ref().map(item),
         "charm": h.charm.as_ref().map(item),
+        "tool": h.tool.as_ref().map(item),
+        "catch": h.catch.iter().map(|c| json!({
+            "name": rpg_core::fish::fish(&c.id).map_or("", |f| &f.name), "long": c.long,
+        })).collect::<Vec<_>>(),
         "bag": h.bag.iter().map(item).collect::<Vec<_>>(),
         "scrap": h.scrap,
         "hurry": w.hurry().map(f32::ceil),

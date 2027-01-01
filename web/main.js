@@ -194,6 +194,15 @@ function happened(n) {
     case "late": return say("Too late. Ask once more, and you can try again");
     case "clue": return say(n.n ? "Now you know a way out of here" : "You found something out about a road");
     case "rest": return say("Rested");
+    case "caught": {
+      $("#notice").classList.remove("on");
+      const [name, size] = [document.createElement("strong"), document.createElement("small")];
+      const img = Object.assign(new Image(), { src: menu.caught(n.text), alt: "" });
+      name.textContent = n.text;
+      size.textContent = n.long ? `${n.long} cm` : "";
+      $("#caught").replaceChildren(img, name, size);
+      return later(2600, () => name.isConnected && $("#caught").replaceChildren());
+    }
     // First one sees the shadow fall, then Bertil has something to say.
     case "yard": return later(view?.yard?.time ? 900 : 150, () => view?.yard && !view.yard.on && !busy() && openMenu("Yard"));
     case "stole": return say("A crow took a meal. Hit it to get it back");
@@ -340,6 +349,7 @@ function hud() {
   setText($("#talk span"), talk);
   chat.add(v.speaker || "Somebody", talk);
   answers(v.asks ?? [], v.old ?? []);
+  if (note) $("#notice").classList.toggle("hint", v.hint);
   notice(note);
   root.classList.toggle("spirit", v.spirit);
   $("#over").hidden = !v.over;

@@ -1,4 +1,5 @@
 use crate::combat::{Moves, Shape, moves};
+use crate::fish::Caught;
 use crate::items::{FIRST, Item, Rarity, Slot, Trait};
 use crate::math::{V2, v2};
 use crate::past::{Past, Story};
@@ -36,6 +37,14 @@ pub struct Hero {
     /// Small things people gave away.
     #[serde(default)]
     pub pockets: Vec<String>,
+    /// For fishing, held instead of the weapon.
+    #[serde(default)]
+    pub tool: Option<Item>,
+    /// What is in the basket, and how often something came out of the water.
+    #[serde(default)]
+    pub catch: Vec<Caught>,
+    #[serde(default)]
+    pub fished: u32,
 }
 
 impl Hero {
@@ -65,6 +74,9 @@ impl Hero {
             hand: None,
             supper: None,
             pockets: vec![],
+            tool: None,
+            catch: vec![],
+            fished: 0,
         }
     }
 
@@ -124,6 +136,7 @@ impl Hero {
             Slot::Weapon => Some(std::mem::replace(&mut self.weapon, new)),
             Slot::Armor => self.armor.replace(new),
             Slot::Charm => self.charm.replace(new),
+            Slot::Tool => self.tool.replace(new),
         };
         self.bag.extend(old.map(|mut i| {
             i.past.iter_mut().for_each(Past::put_away);

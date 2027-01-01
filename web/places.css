@@ -38,6 +38,7 @@
   opacity: 0; visibility: hidden; transform: translateY(8px); transition: opacity .25s, transform .25s, visibility 0s .25s; pointer-events: none; }
 #notice.on { opacity: 1; visibility: visible; transform: none; transition: opacity .25s, transform .25s; }
 #notice img { width: 4.4rem; margin: -2rem 0 -.6rem -.5rem; flex: none; } #notice span { text-wrap: balance; }
+#notice.hint { bottom: 7%; padding: 0 1.2rem; font-size: 1rem; } #notice.hint img { display: none; }
 .map #notice { display: none; }
-@media (max-width: 40rem) { #notice { gap: .5rem; padding: 0 .6rem 0 .2rem; bottom: 34%; } #notice img { width: 3.6rem; } }
+@media (max-width: 40rem) { #notice { gap: .5rem; padding: 0 .6rem 0 .2rem; bottom: 34%; } #notice img { width: 3.6rem; } #notice.hint { bottom: 26%; } }
 .calm #notice, .calm #place, .calm #place * { transition: none; animation: none; }

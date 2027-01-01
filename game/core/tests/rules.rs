@@ -2451,3 +2451,158 @@ fn bertil_takes_three_bets_a_day_and_pays_at_once() {
     w.command(Command::Yard);
     assert_eq!((w.hero.scrap[1], w.heard.bets), (20, 3));
 }
+
+use rpg_core::fish::{BASKET, Now, places};
+
+/// Stands at the nearest spot by the water from where the line flies, if there is one.
+fn by_the_water(w: &mut World, near: V2, kind: Kind) -> bool {
+    for i in 1..1200 {
+        let at = near + V2::from_angle(i as f32 * 2.4) * (0.7 * (i as f32).sqrt());
+        let land = w.land();
+        let wade = land.wade(at);
+        let dry = wade == 0.0 || kind == Kind::Net && wade <= SHALLOW;
+        if !dry || keep_out(at, 0.5).dist(at) > 0.01 || at.dist(near) > 24.0 {
+            continue;
+        }
+        let wet = |a: u8| land.wade(at + V2::from_angle(a as f32 * 1.05) * 3.0) > 0.0;
+        for a in (0..6).filter(|a| wet(*a)) {
+            w.body.at = at;
+            let aim = Some(V2::from_angle(a as f32 * 1.05));
+            w.step(Input { aim, attack: true, ..Default::default() });
+            for _ in 0..50 {
+                w.step(Input { attack: kind != Kind::Net, ..Default::default() });
+            }
+            w.step(Input::default());
+            if w.line.as_ref().is_some_and(|l| matches!(l.now, Now::Wait { .. })) {
+                return true;
+            }
+            w.step(Input { dodge: true, ..Default::default() });
+            (w.body.act, w.line) = (Act::Free, None);
+        }
+    }
+    false
+}
+
+/// Waits for the float to go under, holds against whatever pulls, and lands it.
+fn land_one(w: &mut World) -> Option<String> {
+    for _ in 0..60 * 60 {
+        let input = match w.line.as_ref()?.now {
+            Now::Bite { t } => Input { attack: t > 0.2, ..Default::default() },
+            Now::Pull { way, t, .. } => {
+                Input { mv: way * -1.0, attack: t > 0.05 && t < 0.07, ..Default::default() }
+            }
+            _ => Input::default(),
+        };
+        w.step(input);
+        let caught = w.events.drain(..).find_map(|e| match e {
+            Event::Caught { text, .. } => Some(text),
+            _ => None,
+        });
+        if caught.is_some() {
+            return caught;
+        }
+    }
+    None
+}
+
+#[test]
+fn whoever_lives_by_the_water_lends_what_it_takes_and_something_bites() {
+    let mut fish = std::collections::BTreeSet::new();
+    for (town, part, kind) in places() {
+        let mut w = World::new(5);
+        go_to(&mut w, town);
+        let (who, at) = {
+            let p = w.land().people.iter().find(|p| p.part == part);
+            let p = p.unwrap_or_else(|| panic!("nobody at {town}/{part}"));
+            (p.who.clone(), p.at)
+        };
+        approach(&mut w, &who);
+        assert!(bring_up(&mut w, Topic::Fish), "{who} says nothing about it");
+        assert_eq!(w.hero.tool.as_ref().map(|t| t.kind), Some(kind), "{town}/{part}");
+        assert_eq!(w.hero.charm.as_ref().map(|t| t.kind), Some(Kind::Basket));
+        w.talk = None;
+        assert!(by_the_water(&mut w, at, kind), "no water to fish in at {town}/{part}");
+        let here = w.body.at;
+        for n in 0..4 {
+            let got = land_one(&mut w);
+            fish.insert(got.unwrap_or_else(|| panic!("nothing at {town}/{part}, {n}")));
+            for _ in 0..200 {
+                w.step(Input::default());
+            }
+            w.body.at = here;
+            assert!(by_the_water(&mut w, here, kind) || by_the_water(&mut w, at, kind));
+        }
+        assert!(w.hero.catch.len() <= BASKET, "{town}");
+        assert_eq!(w.hero.fished, 4, "{town} {:?}", w.hero.catch);
+    }
+    assert!(fish.len() > 6, "{fish:?}");
+}
+
+#[test]
+fn a_fight_ends_fishing_and_the_catch_makes_meals() {
+    let mut w = World::new(5);
+    go_to(&mut w, "marrowby");
+    let at = w.land().people.iter().find(|p| p.part == "river").unwrap().at;
+    let rod = |id, kind| Item {
+        id,
+        kind,
+        rarity: Rarity::Common,
+        power: 0,
+        special: None,
+        junk: false,
+        past: None,
+    };
+    w.hero.tool = Some(rod(900, Kind::Rod));
+    w.foes.clear();
+    w.hero.charm = Some(rod(901, Kind::Basket));
+    assert!(by_the_water(&mut w, at, Kind::Rod));
+    while w.hero.catch.is_empty() {
+        if w.line.is_none() {
+            assert!(by_the_water(&mut w, at, Kind::Rod));
+        }
+        land_one(&mut w);
+        for _ in 0..150 {
+            w.step(Input::default());
+        }
+    }
+    assert!(by_the_water(&mut w, at, Kind::Rod));
+    // The weapon is out with one press, and the rod lies on the ground.
+    w.body.fight = 3.0;
+    w.step(Input::default());
+    assert!(w.line.is_none() && w.hero.tool.is_some());
+    w.step(Input { attack: true, ..Default::default() });
+    assert!(w.hero.tool.is_none() && w.drops.len() == 1);
+    w.body.fight = 0.0;
+    w.body.at = w.land().camp + v2(1.0, 0.5);
+    w.step(Input::default());
+    w.step(Input { interact: true, ..Default::default() });
+    assert!(w.hero.meals > w.hero.max_meals() && w.hero.catch.is_empty());
+}
+
+#[test]
+fn the_great_old_fish_wants_bait_and_comes_only_once() {
+    let mut w = World::new(5);
+    go_to(&mut w, "plumb");
+    w.foes.clear();
+    let at = w.land().people.iter().find(|p| p.part == "lake").unwrap().at;
+    let thing = |id, kind| Item {
+        id,
+        kind,
+        rarity: Rarity::Common,
+        power: 0,
+        special: None,
+        junk: false,
+        past: None,
+    };
+    w.hero.tool = Some(thing(900, Kind::Rod));
+    let mut great = [0; 2];
+    for n in 0..60 {
+        w.hero.charm = (n >= 20).then(|| thing(901, Kind::Bait));
+        w.talk = None;
+        assert!(by_the_water(&mut w, at, Kind::Rod));
+        let fish = land_one(&mut w);
+        great[(n >= 20) as usize] += (fish.as_deref() == Some("Bell carp")) as u32;
+        w.line = None;
+    }
+    assert_eq!(great, [0, 1]);
+}

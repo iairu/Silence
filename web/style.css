@@ -43,6 +43,9 @@ button[aria-pressed=true], button[aria-selected=true] { background: var(--ink); 
 #hud > * { text-shadow: 0 1px 3px #000, 0 0 2px #000; }
 /* Bars and numbers are there only for players who ask for them. */
 :root:not(.bars) :is(.vitals, #boss), :root:not(.bars, .counted) #numbers { display: none; }
+/* What has just come out of the water. */
+#caught { position: absolute; left: 50%; top: 20%; translate: -50%; margin: 0; display: grid; justify-items: center; padding: 1rem 2rem 1.4rem 1.6rem; border-image: url(ui/panel.webp) 14 34 34 14 fill / 1rem 2.4rem 2.4rem 1rem; }
+#caught img { width: 8rem; height: 8rem; } #caught small { opacity: .8; } #caught:empty { display: none; }
 /* In the training yard, and only there, the player can read how it goes. */
 #yard { position: absolute; max-width: 38vw; left: 1rem; top: 30%; margin: 0; white-space: pre-line; padding: .5rem .9rem; border-radius: 1rem; background: #0d0c1499; } #yard:empty, .over #yard { display: none; }
 .unseen { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }

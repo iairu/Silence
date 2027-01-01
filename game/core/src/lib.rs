@@ -5,6 +5,7 @@ pub mod abilities;
 pub mod combat;
 pub mod enemy;
 pub mod errands;
+pub mod fish;
 pub mod forks;
 pub mod healer;
 pub mod items;

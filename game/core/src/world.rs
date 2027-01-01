@@ -3,6 +3,7 @@ use crate::abilities::{CAST_TIME, SPIN_TIME};
 use crate::combat::*;
 use crate::enemy::*;
 use crate::errands::Run;
+use crate::fish::{Line, Sign};
 use crate::healer::*;
 use crate::items::*;
 use crate::land::{Land, MEADOW, NOONSTEAD, SHALLOW, go, hard, keep_out, lands};
@@ -190,6 +191,16 @@ pub enum Event {
     Rested,
     /// In the training yard: time to pick a shadow.
     Yard,
+    /// At the float, or at the net.
+    Fishing {
+        at: V2,
+        sign: Sign,
+    },
+    /// Out of the water, and how long it is if it is a fish.
+    Caught {
+        text: String,
+        long: u32,
+    },
     /// The player became a spirit where they stood.
     Fell,
     /// The player fell with no healer left. The game is over.
@@ -418,6 +429,10 @@ pub struct World {
     pub notice: Option<&'static str>,
     /// The journey, while the player is in the test level.
     pub(crate) aside: Option<Box<World>>,
+    /// A line in the water, how long the fish stay hidden, and what the page says about it.
+    pub line: Option<Line>,
+    pub(crate) scared: f32,
+    pub(crate) tip: Option<(&'static str, f32)>,
     /// The training yard, while the player is there.
     pub yard: Option<Yard>,
     /// The player has just rested here, and can close their eyes.
@@ -442,8 +457,8 @@ pub struct World {
     /// Seconds since the game ended.
     ended: f32,
     next_id: u32,
-    guard_was: bool,
-    attack_was: bool,
+    pub(crate) guard_was: bool,
+    pub(crate) attack_was: bool,
 }
 
 impl World {
@@ -498,6 +513,9 @@ impl World {
             expelled: None,
             notice: None,
             aside: None,
+            line: None,
+            scared: 0.0,
+            tip: None,
             yard: None,
             rested: false,
             ground: vec![],
@@ -766,6 +784,7 @@ impl World {
         self.chests()
             .any(|(at, open)| !open && self.body.at.dist(at) < 1.8)
             .then_some("Open the chest")
+            .or_else(|| self.tool_use())
     }
 
     /// The living healer within reach.
@@ -883,6 +902,7 @@ impl World {
         }
         (self.hand, self.blow, self.quiet) = (0.0, None, false);
         self.drops.clear();
+        self.line = None;
         self.lay_out();
         self.fill();
         self.events.push(Event::Arrived);
@@ -911,7 +931,8 @@ impl World {
                 self.body.act = Act::Free;
             }
             Command::Salvage { id } => {
-                if let Some(i) = self.hero.bag.iter().position(|x| x.id == id) {
+                let at = |x: &Item| x.id == id && !x.kind.fishes();
+                if let Some(i) = self.hero.bag.iter().position(at) {
                     let item = self.hero.bag.remove(i);
                     let r = salvage(item.rarity, &mut self.rng);
                     self.hero.scrap[r as usize] += 1;
@@ -1038,7 +1059,7 @@ impl World {
         self.rested &= self.by_the_fire();
         self.expel();
         self.time_runs();
-        self.notice = self.notice.or(self.hand_notice());
+        self.notice = self.notice.or(self.hand_notice()).or(self.tip.map(|t| t.0));
         self.blow_passes();
         self.guard_was = input.guard;
         self.attack_was = input.attack;
@@ -1093,6 +1114,7 @@ impl World {
     }
 
     fn move_player(&mut self, input: Input) {
+        let input = self.fish(input);
         let m = self.hero.moves();
         // Beside somebody peaceful a press lowers the weapon. Only holding it strikes.
         let calm = matches!(self.body.act, Act::Free);
@@ -1997,8 +2019,11 @@ impl World {
             if !self.goals.chests[i] && self.body.at.dist(at) < 1.8 {
                 self.goals.chests[i] = true;
                 self.drop_item(at + v2(0.0, 1.1), kind, rarity);
-                self.events.push(Event::Saved);
+                return self.events.push(Event::Saved);
             }
+        }
+        if self.tool_use().is_some() {
+            self.swap_tool();
         }
     }
 
@@ -2051,7 +2076,8 @@ impl World {
         self.body.stamina = 100.0;
         self.body.healing = 0.0;
         self.body.fight = 0.0;
-        self.hero.meals = self.hero.max_meals();
+        self.hero.meals = self.hero.meals.max(self.hero.max_meals());
+        self.cook();
         self.unseen.mend();
         self.sleep_on_it();
         self.grow();
@@ -2489,6 +2515,7 @@ impl World {
             return false;
         }
         self.body.fight = 4.0;
+        self.line = None;
         let at = self.body.at;
         let mut window = self.tuning.parry_window;
         if self.hero.knows("open_ear") {

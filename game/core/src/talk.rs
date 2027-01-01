@@ -71,6 +71,7 @@ pub enum Topic {
     Others,
     Points,
     Rumour,
+    Fish,
     Arch,
     Edge,
     /// The next few topics, or back to them from a fork.
@@ -170,6 +171,7 @@ impl World {
         for (n, s) in c.says.iter().enumerate() {
             add(Topic::Say(n), s.say.as_str(), true);
         }
+        add(Topic::Fish, "Do you fish here?", self.angler(i).is_some());
         add(Topic::Points, "Which way would you go?", c.points.is_some());
         add(Topic::Rumour, "Heard anything odd?", self.rumour(&p.who).is_some());
         add(Topic::Others, "What do people say about other towns?", !c.others.is_empty());
@@ -341,6 +343,7 @@ impl World {
             Topic::Where => c.and_then(|c| c.here.as_deref()).into_iter().collect(),
             Topic::Others => c.map_or(vec![], |c| lines(&c.others)),
             Topic::Rumour => self.rumour(&p.who).into_iter().collect(),
+            Topic::Fish => self.lend(i),
             Topic::Arch => c.and_then(|c| c.arch.as_deref()).into_iter().collect(),
             Topic::Edge => c.and_then(|c| c.edge.as_deref()).into_iter().collect(),
             Topic::Points => {

@@ -29,7 +29,12 @@ const button = (text, on, more = {}) => el("button", { type: "button", on, ...mo
 export const art = (name, className = "") => el("img", { src: `ui/${name}.webp`, alt: "", className, draggable: false, decoding: "sync" });
 const icon = (name, bare) => art(name, bare ? "icon bare" : "icon");
 /// Whatever is not listed here is a weapon.
-const DRAWN = { Bow: "bow", Armour: "tunic", Charm: "amulet" };
+const DRAWN = { Bow: "bow", Armour: "tunic", Charm: "amulet", "Fishing rod": "fish/rod", "Hand net": "fish/hand-net", "Long pole": "fish/long-pole", "Fish basket": "fish/fish-basket", "Bait tin": "fish/bait-tin" };
+/// For fishing. Worth nothing as scrap, and without numbers.
+const fishes = (item) => DRAWN[item.kind]?.startsWith("fish/");
+/// The picture of a fish, or of what else came out of the water.
+const FINDS = { "A boot": "boot", "A hat": "hat", "A plate": "plate", "Half a letter": "half-letter", "A very good spoon": "spoon", "A toy boat": "toy-boat" };
+export const caught = (text) => "ui/fish/" + (Object.entries(FINDS).find(([k]) => text.startsWith(k))?.[1] ?? text.toLowerCase().replaceAll(" ", "-")) + ".webp";
 export const ABILITY = ["spin", "let-go", "leap", "shout", "ward", "mend", "chorus"];
 
 export function setup(api) {
@@ -90,7 +95,7 @@ function card(item, view, ...actions) {
   return el("div", { className: "item r" + item.rarity },
     icon(DRAWN[item.kind] ?? "sword"),
     el("strong", {}, item.name),
-    el("small", {}, [item.junk ? "Junk" : view.rarities[item.rarity] ?? "Legendary", item.own ? "yours from the start" : item.kind, `power ${item.power}`].join(" · ")),
+    fishes(item) ? el("small", {}, "For fishing") : el("small", {}, [item.junk ? "Junk" : view.rarities[item.rarity] ?? "Legendary", item.own ? "yours from the start" : item.kind, `power ${item.power}`].join(" · ")),
     item.trait && el("small", {}, item.trait),
     item.sign && el("small", { className: "sign" }, [item.past, item.sign].filter(Boolean).join(". ") + "."),
     actions.length ? el("div", { className: "row" }, ...actions) : null);
@@ -102,7 +107,8 @@ function gear() {
   const empty = (name, drawing) => el("div", { className: "item empty" }, icon(drawing), el("strong", {}, name), el("small", {}, "Nothing yet"));
   const worn = [card(v.weapon, v),
     v.armor ? card(v.armor, v) : empty("Armour", "no-tunic"),
-    v.charm ? card(v.charm, v) : empty("Charm", "no-amulet")];
+    v.charm ? card(v.charm, v) : empty("Charm", "no-amulet"),
+    ...v.tool ? [card(v.tool, v)] : []];
   return [
     el("p", {}, `${v.who}, level ${v.level}, ${Math.floor(v.xp * 100)}% of the way to the next. Meals: ${v.meals}. Next: ${v.goal}.`),
     el("p", {}, `Third blow in a row: ${v.third[0]}. It hits everything around you and ${v.third[1]}.`),
@@ -114,7 +120,11 @@ function gear() {
     v.bag.length ? null : el("p", {}, "Empty. Enemies and chests drop gear."),
     el("div", { className: "items" }, ...v.bag.map((i) => card(i, v,
       button("Wear", () => send({ do: "equip", id: i.id }), { "aria-label": "Wear " + i.name }),
-      button("Salvage", () => send({ do: "salvage", id: i.id }), { "aria-label": "Salvage " + i.name })))),
+      fishes(i) ? null : button("Salvage", () => send({ do: "salvage", id: i.id }), { "aria-label": "Salvage " + i.name })))),
+    v.catch.length ? el("h2", {}, `In the basket (${v.catch.length} of 8)`) : null,
+    v.catch.length ? el("p", {}, "Rest at a fire to fry what can be eaten.") : null,
+    el("div", { className: "items seeds" }, ...v.catch.map((f) => el("div", { className: "item" },
+      el("img", { className: "icon", src: caught(f.name), alt: "" }), el("strong", {}, f.name), el("small", {}, `${f.long} cm`)))),
     v.seeds.length ? el("h2", {}, "Seeds") : null,
     v.seeds.length ? el("p", {}, `${withKeys("Throw the one in hand {throw}.", device)} ${v.supper ? `From the last fire: ${v.supper.toLowerCase()}, until you sleep.` : ""}`) : null,
     el("div", { className: "items seeds" }, ...v.seeds.map((s) => el("div", { className: "item" + (s.hand ? " known" : "") },

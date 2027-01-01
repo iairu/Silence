@@ -41,6 +41,12 @@ pub enum Kind {
     Scythe,
     Knives,
     Sling,
+    // For fishing. Nobody fights with these.
+    Rod,
+    Net,
+    Pole,
+    Basket,
+    Bait,
 }
 
 /// Every kind of weapon, in the order of `data/weapons.json`.
@@ -66,6 +72,7 @@ pub enum Slot {
     Weapon,
     Armor,
     Charm,
+    Tool,
 }
 
 impl Kind {
@@ -81,10 +88,16 @@ impl Kind {
         WEAPONS.contains(&self)
     }
 
+    /// Lent by somebody who fishes, and worth nothing but that.
+    pub fn fishes(self) -> bool {
+        matches!(self, Kind::Rod | Kind::Net | Kind::Pole | Kind::Basket | Kind::Bait)
+    }
+
     pub fn slot(self) -> Slot {
         match self {
             Kind::Armor => Slot::Armor,
-            Kind::Charm => Slot::Charm,
+            Kind::Charm | Kind::Basket | Kind::Bait => Slot::Charm,
+            Kind::Rod | Kind::Net | Kind::Pole => Slot::Tool,
             _ => Slot::Weapon,
         }
     }
@@ -92,6 +105,11 @@ impl Kind {
         match self {
             Kind::Armor => "Armour",
             Kind::Charm => "Charm",
+            Kind::Rod => "Fishing rod",
+            Kind::Net => "Hand net",
+            Kind::Pole => "Long pole",
+            Kind::Basket => "Fish basket",
+            Kind::Bait => "Bait tin",
             _ => &weapon(self).name,
         }
     }
@@ -179,6 +197,7 @@ impl Item {
         }
         match self.special {
             Some(t) => format!("{} of {}", self.kind.name(), t.name().to_lowercase()),
+            None if self.kind.fishes() => self.kind.name().into(),
             None if self.junk => format!("Junk {}", self.kind.name().to_lowercase()),
             None => format!("Plain {}", self.kind.name().to_lowercase()),
         }

@@ -122,6 +122,8 @@ pub enum Step {
     Sorry(usize),
     /// In front of a gate that is shut.
     Gate(usize),
+    /// This fish is in the hand, and there is no basket for it.
+    Catch(usize),
 }
 
 const OFFER: [&str; 2] = ["I’ll do that.", "No."];
@@ -425,6 +427,7 @@ impl World {
             }
             Step::Sorry(i) => self.make_up(i, n),
             Step::Gate(exit) => self.settle_it(exit, n),
+            Step::Catch(i) if n == 1 => self.eat_raw(i),
             Step::End(i) => {
                 let q = &QUESTS[i];
                 let Some(said) = q.choices.iter().position(|c| c.say == say) else { return };

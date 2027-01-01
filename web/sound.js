@@ -138,6 +138,14 @@ const sounds = {
   began: () => [330, 440].forEach((f, i) => tone("sine", f, f, 0.6, 0.18, i * 0.15)),
   wade: () => splash(0.25, 0.12),
   deep: () => splash(0.6, 0.3),
+  fishCast: () => { tone("sine", 900, 300, 0.25, 0.05); splash(0.25, 0.1); },
+  fishNod: () => tone("sine", 520, 430, 0.07, 0.08),
+  fishBite: () => { splash(0.35, 0.22); tone("sine", 330, 160, 0.16, 0.25); },
+  fishTug: () => splash(0.3, 0.12),
+  fishRight: () => tone("triangle", 440, 620, 0.12, 0.16),
+  fishSnapped: () => { tone("square", 1400, 500, 0.05, 0.12); tone("sine", 260, 120, 0.3, 0.12, 0.05); },
+  fishGone: () => tone("sine", 300, 180, 0.25, 0.12),
+  fishLanded: () => { splash(0.5, 0.25); [523, 659, 784].forEach((f, i) => tone("sine", f, f, 0.25, 0.16, 0.1 + i * 0.09)); },
   fell: () => tone("sine", 300, 50, 0.8, 0.4),
 };
 
