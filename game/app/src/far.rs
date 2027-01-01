@@ -128,17 +128,25 @@ fn top(land: &Land, on: Where, spot: V2) -> f32 {
     }
 }
 
+/// How high that hill is here.
+fn slope(land: &Land, spot: V2, top: f32, at: V2) -> f32 {
+    let off = at - spot;
+    let near = crate::look::smooth((1.0 - off.len() / HILL).max(0.0));
+    let rough = 1.0 + 0.10 * (off.x * 0.19).sin() * (off.y * 0.16 + 1.0).sin() * (1.0 - near);
+    let low = land.high(at) - 0.6;
+    low + (top - low) * near * rough
+}
+
+/// The ground here, with the hill or without it.
+fn rise(land: &Land, spot: V2, top: f32, at: V2) -> f32 {
+    land.high(at).max(slope(land, spot, top, at))
+}
+
 /// That hill, painted with the ground of the place like all its other hills.
 fn hill(land: &Land, spot: V2, top: f32) -> Mesh {
     const WIDE: i32 = 14;
     let (mut points, mut normals, mut uvs, mut faces) = (vec![], vec![], vec![], vec![]);
-    let high = |at: V2| {
-        let off = at - spot;
-        let near = crate::look::smooth((1.0 - off.len() / HILL).max(0.0));
-        let rough = 1.0 + 0.10 * (off.x * 0.19).sin() * (off.y * 0.16 + 1.0).sin() * (1.0 - near);
-        let low = land.high(at) - 0.6;
-        low + (top - low) * near * rough
-    };
+    let high = |at: V2| slope(land, spot, top, at);
     for j in -WIDE..=WIDE {
         for i in -WIDE..=WIDE {
             let at = spot + v2(i as f32, j as f32) * (HILL / WIDE as f32);
@@ -264,6 +272,8 @@ fn sight(id: &str, hill: &dyn Fn(f32) -> f32) -> Sight {
             }
         }
         "ashmere" => {
+            // One lit window, in something too dark to make out.
+            dark.block([0.0, 1.4, -0.6], [3.4, 5.6, 1.0], 0.0).cone([0.0, 5.2, -0.6], 2.3, 2.2);
             for (x, y) in [(-0.42, 2.0), (0.42, 2.0), (-0.42, 3.1), (0.42, 3.1)] {
                 glow.block([x, y, 0.0], [0.72, 0.95, 0.05], 0.0);
             }
@@ -298,7 +308,10 @@ fn sight(id: &str, hill: &dyn Fn(f32) -> f32) -> Sight {
         }
         "tenley" => {
             glow.ball([0.0, 4.6, 0.0], [0.42, 0.5, 0.42]);
-            dark.beam([0.0, 4.9, 0.0], [0.0, 6.0, 0.0], 0.07);
+            dark.beam([0.0, 4.9, 0.0], [0.0, 6.0, 0.0], 0.07)
+                .beam([0.2, 6.0, 0.0], [-2.0, 6.1, 0.0], 0.2)
+                .beam([-1.9, -2.5, 0.0], [-1.9, 6.6, 0.0], 0.3)
+                .beam([-1.9, 4.6, 0.0], [-0.7, 6.0, 0.0], 0.14);
         }
         "mendwell" => {
             dark.block([0.0, 1.1, 0.0], [0.9, 2.8, 0.9], 0.0).block(
@@ -364,7 +377,9 @@ fn sight(id: &str, hill: &dyn Fn(f32) -> f32) -> Sight {
             dark.beam([5.0, 1.8, 0.0], [8.0, 3.6, 0.0], 0.18);
         }
         "tangle" => {
-            dark.beam([-7.5, -1.0, 0.0], [-7.0, 13.0, 0.0], 0.8);
+            for x in [-7.0, 6.0] {
+                dark.beam([x * 1.06, hill(x) - 2.0, 0.0], [x, 13.0, 0.0], 0.8);
+            }
             let mut ropes = Cut::default();
             let sag = |t: f32| 1.9 * ((t - 0.55) * 2.0).powi(2) - 1.9;
             for i in 0..16 {
@@ -383,7 +398,7 @@ fn sight(id: &str, hill: &dyn Fn(f32) -> f32) -> Sight {
             let mut line = Cut::default();
             for i in 0..11 {
                 let x = (i as f32 - 5.0) * 1.9;
-                line.ball([x, hill(x) + 2.2 + 0.2 * (x * 2.0).sin(), 0.0], [0.17, 0.3, 0.17]);
+                line.ball([x, hill(x) + 1.3 + 0.2 * (x * 2.0).sin(), 0.0], [0.17, 0.3, 0.17]);
             }
             s.moving = Some((Stirs::Walks(9.0), line, Vec3::ZERO));
         }
@@ -450,6 +465,11 @@ fn sight(id: &str, hill: &dyn Fn(f32) -> f32) -> Sight {
             );
         }
         "eavesdeep" => {
+            dark.ball([0.0, 3.6, -1.6], [6.2, 4.6, 1.4]).block(
+                [0.0, -0.5, -1.6],
+                [9.0, 6.0, 1.6],
+                0.0,
+            );
             glow.ball([-3.4, 5.4, 0.0], [0.5, 0.34, 0.3]).ball([3.4, 5.6, 0.0], [0.5, 0.34, 0.3]);
         }
         "oldthanks" => {
@@ -471,10 +491,11 @@ fn sight(id: &str, hill: &dyn Fn(f32) -> f32) -> Sight {
             }
         }
         "highcrown" => {
-            for i in 0..64 {
-                let x = (i as f32 - 32.0) * 1.15;
+            for i in 0..44 {
+                let x = (i as f32 - 22.0) * 1.05;
                 let tall = 4.4 + 1.1 * (i as f32 * 1.9).sin() + 0.7 * (i as f32 * 0.7).cos();
                 dark.cone([x, hill(x) + tall * 0.5 - 0.6, 0.0], 0.95, tall);
+                dark.beam([x, hill(x) - 4.0, 0.0], [x, hill(x) + 0.5, 0.0], 0.3);
             }
         }
         _ => {
@@ -491,7 +512,6 @@ fn place(
     old: Query<Entity, Or<(With<Far>, With<Hill>)>>,
     paint: Res<Paint>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut plain: ResMut<Assets<StandardMaterial>>,
 ) {
     let land = game.rules.land();
     if *standing == Some(land.index()) {
@@ -518,27 +538,22 @@ fn place(
             NotShadowCaster,
         ));
     }
-    let (at, _) = spots[0];
-    let away = (at - land.mid).norm();
-    // To the right, seen from the place.
-    let right = v2(-away.y, away.x);
-    let fall = |x: f32| match on {
-        Where::Hill => -6.0 * (x.abs() / HILL * 1.2).powi(2),
-        Where::Water => land.high(at + right * x) - land.high(at),
+    // How far the ground has fallen there, at the lowest of its places and from wherever one
+    // looks: all of it stands a little in its hill, and nothing ever hangs in the air.
+    let fall = |x: f32| {
+        let low = spots.iter().flat_map(|&(spot, top)| {
+            let away = (spot - land.mid).norm();
+            [-0.35f32, 0.0, 0.35].map(|a| {
+                let right = v2(-away.y, away.x);
+                let way = right * a.cos() + away * a.sin();
+                rise(land, spot, top, spot + way * (x * SIZE)) - top
+            })
+        });
+        low.fold(0.0, f32::min) / SIZE
     };
     let sight = sight(&land.id, &fall);
-    // Half in the haze: dark, and a little of the cold air in front of it.
-    let mut tone = |r: f32, g: f32, b: f32, a: f32| {
-        plain.add(StandardMaterial {
-            base_color: Color::srgba(r, g, b, a),
-            unlit: true,
-            cull_mode: None,
-            alpha_mode: if a < 1.0 { AlphaMode::Blend } else { AlphaMode::Opaque },
-            ..default()
-        })
-    };
-    let (dark, pale) = (tone(0.20, 0.19, 0.28, 1.0), tone(0.86, 0.84, 0.78, 1.0));
-    let (glow, smoke) = (tone(1.0, 0.86, 0.52, 1.0), tone(0.42, 0.42, 0.50, 0.55));
+    // Painted like all the rest, so the haze lies over it and the distance blurs it too.
+    let [dark, pale, glow, smoke] = ["dark", "bone", "fire", "stone"].map(|n| paint.get(n));
     let mut parts =
         vec![(sight.dark, dark.clone()), (sight.pale, pale), (sight.glow, glow.clone())];
     commands

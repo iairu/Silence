@@ -33,6 +33,8 @@ pub struct Bridge {
     pub gates: Vec<(usize, u32, Vec<u8>)>,
     /// Where the 3D camera looks: around, and down.
     pub turn: (f32, f32),
+    /// How much further away the camera stands than usual, less one.
+    pub zoom: f32,
     pub view: String,
     pub notes: Vec<String>,
     pub save: String,
@@ -144,6 +146,14 @@ pub fn add_sheet(wide: u32, pixels: Vec<u8>) {
 pub fn add_gate(place: usize, wide: u32, pixels: Vec<u8>) {
     if wide > 0 && !pixels.is_empty() && pixels.len().is_multiple_of(wide as usize * 4) {
         with(|b| b.gates.push((place, wide, pixels)));
+    }
+}
+
+/// How far the camera stands away: 1 is the usual distance.
+#[wasm_bindgen]
+pub fn set_zoom(far: f32) {
+    if far.is_finite() {
+        with(|b| b.zoom = far.clamp(0.7, 2.4) - 1.0);
     }
 }
 

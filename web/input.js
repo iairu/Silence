@@ -63,6 +63,20 @@ export function deep(yes) {
   edge = 0;
 }
 
+/// How far the mouse went. While it is held, some browsers on Windows now and then tell of one
+/// jump half a window wide, which would turn the view right round. No hand does that.
+function moved(e) {
+  const steps = e.getCoalescedEvents?.() ?? [];
+  const sum = [0, 0];
+  for (const s of steps.length ? steps : [e]) {
+    const far = Math.hypot(s.movementX, s.movementY);
+    if (far < 160 || far < 4 * usual) { sum[0] += s.movementX; sum[1] += s.movementY; }
+    usual = usual * 0.7 + Math.min(far, 160) * 0.3;
+  }
+  return sum;
+}
+let usual = 0;
+
 function look(x, y) {
   turn[0] += x * settings.turnSpeed;
   turn[1] = Math.min(1.1, Math.max(0.02, turn[1] + y * settings.turnSpeed));
@@ -134,16 +148,33 @@ export function listen(canvas, isPlaying) {
     if (e.pointerType === "mouse") point(e);
     if (!is3D || !isPlaying() || document.body.classList.contains("choosing")) return;
     if (e.pointerType === "mouse") {
-      look(e.movementX * 0.004, e.movementY * 0.003);
+      const [x, y] = moved(e);
+      look(x * 0.004, y * 0.003);
       // Where a page may not hold the mouse, its edges go on turning.
       const side = (e.offsetX / canvas.clientWidth - 0.5) * 2;
       edge = document.pointerLockElement || Math.abs(side) < 0.85 ? 0 : Math.sign(side);
-    } else if (finger?.id === e.pointerId) {
+    } else if (finger?.id === e.pointerId && fingers.size < 2) {
       look((e.clientX - finger.x) * 0.007, (e.clientY - finger.y) * 0.005);
       finger = { id: e.pointerId, x: e.clientX, y: e.clientY };
     }
   });
   canvas.addEventListener("pointerleave", () => { edge = 0; });
+  canvas.addEventListener("wheel", (e) => {
+    if (!isPlaying()) return;
+    e.preventDefault();
+    actions.zoom?.(Math.exp(Math.sign(e.deltaY) * Math.min(Math.abs(e.deltaY) * (e.deltaMode ? 30 : 1), 120) * 0.0011));
+  }, { passive: false });
+  // Two fingers pinch the view.
+  const fingers = new Map();
+  const apart = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+  canvas.addEventListener("pointerdown", (e) => { if (e.pointerType === "touch") fingers.set(e.pointerId, [e.clientX, e.clientY]); });
+  for (const end of ["pointerup", "pointercancel"]) addEventListener(end, (e) => fingers.delete(e.pointerId));
+  canvas.addEventListener("pointermove", (e) => {
+    if (!fingers.has(e.pointerId)) return;
+    const was = fingers.size === 2 && apart();
+    fingers.set(e.pointerId, [e.clientX, e.clientY]);
+    if (was && isPlaying()) actions.zoom?.(was / Math.max(apart(), 10));
+  });
   let finger = null;
   canvas.addEventListener("pointerdown", (e) => {
     if (!is3D || !isPlaying() || document.body.classList.contains("choosing")) return;

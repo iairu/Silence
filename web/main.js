@@ -4,6 +4,7 @@ import { settings, change, onChange } from "./settings.js";
 import * as input from "./input.js";
 import * as menu from "./menu.js";
 import * as debug from "./debug.js";
+import * as tones from "./tones.js";
 import * as places from "./places.js";
 import * as zones from "./zones.js";
 import * as title from "./title.js";
@@ -62,13 +63,14 @@ function apply() {
   $("#mapButton").setAttribute("aria-pressed", mapOpen);
   $("#viewButton").setAttribute("aria-pressed", s.view === "3D");
   setText($("#viewButton"), s.view === "3D" ? "3D" : "2.5D");
+  game.set_zoom(s.zoom);
   input.deep(s.view === "3D" && !mapOpen);
   debug.send();
   pace();
 }
 
 /// Something lies over the game and takes the keys.
-const busy = () => menu.isOpen() || debug.isOpen() || pause.isOpen() || chat.isOpen();
+const busy = () => menu.isOpen() || debug.isOpen() || tones.isOpen() || pause.isOpen() || chat.isOpen();
 /// True from the pause menu on, through every page opened from it, until the game goes on.
 let paused = false;
 /// The drawn letters have a curled apostrophe and quotes as wide as a whole letter.
@@ -340,10 +342,26 @@ function zone() {
   zones.walk(view, places.byNumber(view.place)?.name ?? "", quiet, settings.zones && !view.demo);
 }
 
+/// The mouse is free from the first word of a talk to its last, not only while there is something to pick.
+let talking = false;
+function talks() {
+  const now = Boolean(view.talk);
+  if (now === talking) return;
+  talking = now;
+  document.body.classList.toggle("choosing", now);
+  if (now) input.free();
+  else if (playing && !busy() && !mapOpen) input.hold();
+}
+
+let took = false;
 /// In 3D the cross stands ahead. In 2.5D it is where the mouse is, or a few steps before the player.
 function cross() {
   const box = $("#cross");
-  const hide = !view || view.talk || view.over || mapOpen || busy() || travelling;
+  const hide = !playing || view.talk || view.over || mapOpen || busy() || travelling || document.querySelector("dialog[open], #place.on");
+  // Wherever there is something to click on, the cursor shows and is the player's.
+  if (hide) took = true;
+  if (hide && document.pointerLockElement) input.free();
+  if (!hide && took) { took = false; input.hold(); }
   box.hidden = hide;
   const mouse = settings.view !== "3D" && input.device === "keys" && input.aimed();
   // Hidden at once, even while the browser does not yet let the page hold the mouse.
@@ -357,8 +375,8 @@ let shown = "";
 function frame() {
   requestAnimationFrame(frame);
   tick();
-  if (view) { compass(settings.view === "3D" && !mapOpen ? input.turn[0] : 0, view.facing); cross(); zone(); }
-  if (busy() && !debug.isOpen()) input.menuPad(document.querySelector("dialog[open]"), () => document.querySelector("dialog[open]").close());
+  if (view) { compass(settings.view === "3D" && !mapOpen ? input.turn[0] : 0, view.facing); talks(); cross(); zone(); }
+  if (document.querySelector("dialog[open]")) input.menuPad(document.querySelector("dialog[open]"), () => document.querySelector("dialog[open]").close());
   if (playing && view && named !== input.device) hud();
   if (playing && !busy() && !travelling) {
     const now = input.read();
@@ -489,7 +507,7 @@ async function travel(number) {
   const from = places.byNumber(view.place).key;
   const ends = to.key.split("-");
   travelling = true;
-  if (debug.isOpen()) debug.close();
+  for (const box of [debug, tones]) if (box.isOpen()) box.close();
   input.letGo();
   music(places.tune(to));
   places.show(to.key, ends[1] ? "road" : "arrive", ends.find((e) => e !== from));
@@ -610,12 +628,22 @@ menu.setup({
   command: (c) => { if (["demo", "return"].includes(c.do)) resume(); game.command(JSON.stringify(c)); waiting = true; },
   closed: () => back(),
   debug: () => { resume(); menu.close(); openDebug(); },
+  tones: () => { resume(); menu.close(); openTones(); },
   playing: () => playing,
   leave,
 });
 
 const openDebug = () => { input.letGo(); input.free(); debug.open(); pace(); };
+/// Both panels fit side by side. On a narrow screen one makes room for the other.
+const openTones = () => { input.letGo(); input.free(); if (innerWidth < 760 && debug.isOpen()) debug.close(); tones.open(); pace(); };
+tones.setup({
+  send: () => debug.send(),
+  ready: () => playing && !menu.isOpen(),
+  open: openTones,
+  closed: () => { pace(); if (!debug.isOpen()) $("#game").focus(); },
+});
 debug.setup({
+  tones: () => openTones(),
   look: () => look(),
   filter: (table, blur) => game.set_filter(table, blur),
   command: (c) => game.command(JSON.stringify(c)),
@@ -664,7 +692,7 @@ function resume() {
 function openOver(open) {
   input.letGo();
   input.free();
-  if (debug.isOpen()) debug.close();
+  for (const box of [debug, tones]) if (box.isOpen()) box.close();
   const was = paused;
   paused = false;
   for (const box of [menu, chat, pause]) if (box.isOpen()) box.close();
@@ -703,7 +731,7 @@ for (const name of ["pause", "map"]) input.on(name, TOGGLES[name]);
 input.on("lost", () => stop(true));
 addEventListener("keydown", (e) => {
   const name = input.named(e.code);
-  if (!input.WINDOWS.has(name) || e.repeat || e.ctrlKey || e.metaKey || e.altKey || !playing || travelling || debug.isOpen()) return;
+  if (!input.WINDOWS.has(name) || e.repeat || e.ctrlKey || e.metaKey || e.altKey || !playing || travelling || debug.isOpen() || tones.isOpen()) return;
   // Enter presses the button that has the focus. Tab goes on moving through an open window.
   if (e.code === "Enter" && e.target.closest?.("button, input")) return;
   if (e.code === "Tab" && busy()) return;
@@ -717,10 +745,6 @@ function answers(says, old) {
   if (box.dataset.key === key) return;
   box.dataset.key = key;
   box.hidden = !says.length;
-  // To pick an answer, the mouse has to be free.
-  document.body.classList.toggle("choosing", says.length > 0);
-  if (says.length) input.free();
-  else if (playing && !busy() && !mapOpen) input.hold();
   document.querySelector("#hud").style.setProperty("--rows", says.length);
   box.replaceChildren(...says.map((text, n) => {
     const b = document.createElement("button");
@@ -748,6 +772,20 @@ addEventListener("keydown", (e) => {
 }, true);
 
 /// 2.5D or 3D, at any moment.
+/// The wheel, two fingers or two keys move the camera closer or further away.
+function zoom(by) {
+  const to = Math.min(2.2, Math.max(0.75, settings.zoom * by));
+  if (to === settings.zoom || !playing || mapOpen || view?.talk) return;
+  settings.zoom = to;
+  game.set_zoom(to);
+  clearTimeout(keep);
+  keep = setTimeout(() => change({ zoom: to }), 400);
+}
+let keep;
+input.on("zoom", zoom);
+input.on("further", () => zoom(1.15));
+input.on("closer", () => zoom(1 / 1.15));
+
 const turnView = () => { change({ view: settings.view === "3D" ? "2.5D" : "3D" }); $("#game").focus(); input.hold(); };
 input.on("view", () => { if (!menu.isOpen() && !mapOpen) turnView(); });
 $("#viewButton").addEventListener("click", () => { setMap(false); turnView(); });

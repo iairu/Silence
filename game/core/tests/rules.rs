@@ -1728,7 +1728,8 @@ fn only_the_ploughmans_boars_come_back() {
 #[test]
 fn two_who_talk_stand_apart() {
     let mut w = World::new(3);
-    let who = w.land().people[0].at;
+    // Somebody with nothing standing around them.
+    let who = w.land().people.iter().find(|p| p.who == "Clock mender").unwrap().at;
     w.body.at = who + v2(0.9, 0.0);
     w.step(Input { interact: true, ..Default::default() });
     assert!(w.talk.is_some());

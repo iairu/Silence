@@ -199,6 +199,14 @@ fn shafts(uv: vec2<f32>, at: vec2<f32>) -> vec3<f32> {
     return vec3(1.0, 0.76, 0.42) * sum * 0.1 * fade;
 }
 
+// Bright parts are drawn in before the curves, which lift them again. All three channels keep
+// their shares, so nothing turns paler, and everything below the middle stays as it is.
+fn calmed(c: vec3<f32>) -> vec3<f32> {
+    let bright = mix(dot(c, vec3(0.2126, 0.7152, 0.0722)), max(c.r, max(c.g, c.b)), 0.5);
+    let over = max(bright - 0.5, 0.0);
+    return c * (bright - over + 0.42 * (1.0 - exp(-over / 0.42))) / max(bright, 0.001);
+}
+
 @fragment
 fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     var light = textureSample(picture, picture_sampler, in.uv);
@@ -220,7 +228,7 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
             light = vec4(layer(light.rgb, c, max(light[c] + change, 0.0), n), light.a);
         }
     }
-    let at = to_seen(clamp(light.rgb, vec3(0.0), vec3(1.0))) * 63.0;
+    let at = calmed(to_seen(clamp(light.rgb, vec3(0.0), vec3(1.0)))) * 63.0;
     let low = vec3<u32>(min(at, vec3(62.0)));
     let below = vec3(filter_with.table[low.r].r, filter_with.table[low.g].g, filter_with.table[low.b].b);
     let above = vec3(filter_with.table[low.r + 1u].r, filter_with.table[low.g + 1u].g, filter_with.table[low.b + 1u].b);

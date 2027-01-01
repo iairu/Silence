@@ -17,6 +17,7 @@ GIVEN = f"{SHARED}/concept-art/town-maps"
 sys.path[:0] = [KIT, os.path.dirname(os.path.abspath(__file__))]
 import mapkit, roads  # noqa: E401, E402
 from houses import Houses  # noqa: E402
+from crafts import Crafts
 from curves import grade  # noqa: E402
 
 OBJECTS = json.load(open(f"{GIVEN}/for-the-game/map-objects.json"))["towns"]
@@ -104,7 +105,7 @@ def far(closed):
     return cv2.resize((np.minimum(out, 99) - inn).astype(np.float32), (1440, 900))
 
 
-class Place(Houses):
+class Place(Houses, Crafts):
     def __init__(self, name, hops):
         self.name, self.hops = name, hops
         self.rng = random.Random(name)
@@ -1000,6 +1001,7 @@ class Place(Houses):
         if lost:
             print(f"  {self.name}: no dry way to {lost}")
         folk = self.folk(camp, healers)
+        self.crafts(folk)
         sheet = lambda p: (p["x"] * 10 + 720, p["y"] * 7 + 450)
         busy = [camp, *healers, *(sheet(p["at"]) for p in folk), *(f[1:3] for f in foes), *chests, *(p[1:3] for p in props), *(e["in"] for e in exits)]
         self.yards([*busy, *(sheet(p) for p in SPOTS.get(self.name, []))])
@@ -1012,7 +1014,8 @@ class Place(Houses):
         return dict(
             id=self.name, hops=self.hops, road=bool(self.road), fire=not self.road,
             shade=[round(0.35 + 0.65 * v, 2) for v in (r, g, b)], sun=[round(float(v), 2) for v in light],
-            camp=at(camp), healers=[at(h) for h in healers], people=folk, foes=[[f[0], *at(f[1:3]).values()] for f in foes],
+            camp=at(camp), # One spirit healer is enough for a town. Everybody else still leaves room for the other.
+            healers=[at(h) for h in healers[:1]], people=folk, foes=[[f[0], *at(f[1:3]).values()] for f in foes],
             packs=[f[3] for f in foes] if danger else [], danger=danger,
             chests=[[at(c), k, rarity] for c, k in zip(chests, kinds)], props=[[p[0], *at(p[1:3]).values(), p[3]] for p in props],
             exits=[[e["to"] if self.road else road_id(self.name, e["to"]), at(e["at"]), at(e["in"])] for e in exits],

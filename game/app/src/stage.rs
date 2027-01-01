@@ -445,6 +445,7 @@ fn aim_camera(
         (With<Sky>, Without<Camera3d>, Without<Shaft>, Without<Border>),
     >,
     mut shake: Local<f32>,
+    mut zoom: Local<f32>,
     mut spot: Local<Option<Vec3>>,
     mut light: Single<&mut DirectionalLight>,
     camera: Single<(&mut Transform, &mut Projection, &Camera), With<Camera3d>>,
@@ -489,7 +490,12 @@ fn aim_camera(
     // One big enemy and what it falls apart into: a step back, to see all of it.
     let big = game.rules.straw_left().is_some() as u32 as f32;
     *wider += (big - *wider) * (1.0 - (-1.5 * dt).exp());
-    let close = (12.5f32).max(10.5 / aspect) * (1.0 + 0.28 * *wider);
+    let goal = 1.0 + with(|b| b.zoom);
+    if *zoom == 0.0 || look.calm {
+        *zoom = goal;
+    }
+    *zoom += (goal - *zoom) * (1.0 - (-9.0 * dt).exp());
+    let close = (12.5f32).max(10.5 / aspect) * (1.0 + 0.28 * *wider) * *zoom;
     let whole = (land.half.y * 2.0 + 4.0).max((land.half.x * 2.0 + 4.0) / aspect);
     let tall = close + (whole - close) * flat;
     let fov = f32::to_radians(38.0) * (1.0 - flat) + f32::to_radians(2.5) * flat;
@@ -501,7 +507,7 @@ fn aim_camera(
     let (around, down) = with(|b| b.turn);
     let mix = |a: f32, b: f32| a + (b - a) * deep;
     let (pitch, turn, fov) = (mix(pitch, down), around * deep, mix(fov, f32::to_radians(56.0)));
-    let wanted = mix(away, (6.2f32).max(5.0 / aspect));
+    let wanted = mix(away, (6.2f32).max(5.0 / aspect) * *zoom);
     let middle = Vec3::new(land.mid.x, 0.0, land.mid.y);
     // Lift the aim a little: figures rise up the screen from their feet.
     let lift = Vec3::Y * mix(0.6, 1.5);

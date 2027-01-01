@@ -269,14 +269,17 @@ fn shafts(p: vec3<f32>) -> f32 {
 
 // How much of the teal light this dot of an edge stroke gets. It starts quickly and thins
 // out slowly, and is thinner where the form turns away from the sun.
-fn teal(normal: vec3<f32>, dab: vec2<f32>, name: f32) -> f32 {
+fn teal(normal: vec3<f32>, dab: vec2<f32>, name: f32, loose: bool) -> f32 {
     let luck = fract(sin(name * vec2(127.1, 311.7)) * 437.585);
     let sun = lights.directional_lights[0].direction_to_light.xyz;
-    let side = smoothstep(0.1, 0.6, dot(normalize(normal), normalize(vec3(sun.x, 0.35, sun.z))));
-    if luck.x > 0.6 || side < 0.05 { return 0.0; }
+    // The side towards the sun as the picture shows it, which is the upper one when it stands ahead.
+    let back = direction_view_to_world(vec3(0.0, 0.0, 1.0));
+    let way = vec3(sun.x, 0.55, sun.z);
+    let side = smoothstep(0.15, 0.7, dot(normalize(normal), normalize(way - back * dot(way, back) + vec3(0.0, 0.01, 0.0))));
+    if luck.x > select(0.45, 0.72, loose) || side < 0.05 { return 0.0; }
     let inside = fract(dab * vec2(2.0, 8.0));
     let along = select(inside.x, 1.0 - inside.x, luck.y > 0.5);
-    let wide = (0.16 + 0.16 * luck.y) * side * smoothstep(0.08, 0.25, along) * pow(1.0 - along, 0.6);
+    let wide = (0.34 + 0.20 * luck.y) * select(0.5, 1.0, loose) * side * smoothstep(0.08, 0.25, along) * pow(1.0 - along, 0.6);
     let off = abs(inside.y - 0.5 - 0.10 * (along - 0.5));
     let soft = max(fwidth(dab.y) * 8.0, 0.02);
     return 1.0 - smoothstep(wide - soft, wide + soft, off);
@@ -612,8 +615,11 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 @if(VERTEX_COLORS) {
     // Ondrej's teal light: here and there one tapered stroke by hand, only on the side
     // towards the sun. Trees and bushes stay without it.
-    if kind > 2.5 && flat < 0.5 && (blob.more.x < 0.5 || in.color.w > 3.5) {
-        color = mix(color, vec3(0.125, 0.791, 0.527) * (0.55 + 0.45 * open), 0.9 * teal(in.world_normal, in.uv_b, fract(kind)) * (1.0 - blob.tone.z));
+    // On somebody it may be any stroke where the form turns away, on things a loose one at an edge.
+    let turned = 1.0 - smoothstep(0.3, 0.55, abs(dot(normalize(in.world_normal), pbr.V)));
+    let may = select(step(2.5, kind) * step(3.5, in.color.w), step(0.5, kind) * turned, blob.more.x < 0.5);
+    if may > 0.02 && flat < 0.5 {
+        color = mix(color, vec3(0.125, 0.791, 0.527) * (0.55 + 0.45 * open), 0.9 * may * teal(in.world_normal, in.uv_b, fract(kind), kind > 2.5) * (1.0 - blob.tone.z));
     }
 }
 

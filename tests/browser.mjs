@@ -191,6 +191,7 @@ try {
   // Taking all red out with a curve takes it out of the picture; saving keeps it.
   await page.keyboard.press("F2");
   await page.locator("#debug button", { hasText: "Reset all curves" }).click();
+  await page.getByRole("slider", { name: "Curves opacity" }).fill("1");
   await page.locator("#debug [data-line=r]").click();
   await page.locator("#debug circle").last().focus();
   for (let i = 0; i < 26; i++) await page.keyboard.press("Shift+ArrowDown");

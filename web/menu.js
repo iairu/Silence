@@ -201,6 +201,7 @@ function options() {
     slider("Overlay colour", "rich", 0, 2, 0.25),
     slider("Blur radius", "blur", 0.4, 2.6, 0.2),
     game.playing() ? el("div", { className: "setting" }, el("span", {}, "Debug: curves and blur (F2)"), button("Open", () => game.debug(), { "aria-label": "Open the debug panel" })) : null,
+    game.playing() ? el("div", { className: "setting" }, el("span", {}, "Debug: levels and colour balance (F4)"), button("Open", () => game.tones(), { "aria-label": "Open levels and colour balance" })) : null,
     game.playing() ? el("h2", {}, "Testing") : null,
     game.playing() ? el("div", { className: "setting" },
       el("span", {}, game.view().demo ? "You are in the Warden's meadow. Nothing here counts." : "The Warden's meadow, with every ability. Nothing in it counts."),
@@ -216,7 +217,7 @@ const NAMES = {
   guard: "Guard, just in time to parry", dodge: "Dodge", sprint: "Sprint",
   eat: "Eat", throw: "Throw the seed in hand", map: "Map", menu: "Inventory and the other pages", skills: "Skills", settings: "Settings", controls: "Controls",
   chat: "Chat", pause: "Pause, as Escape does",
-  view: "Switch between 2.5D and 3D", lookLeft: "Turn left in 3D", lookRight: "Turn right in 3D",
+  view: "Switch between 2.5D and 3D", lookLeft: "Turn left in 3D", lookRight: "Turn right in 3D", further: "Camera further away", closer: "Camera closer",
 };
 
 function controls() {
@@ -242,7 +243,7 @@ function controls() {
   };
   return [
     el("p", {}, "Mouse: left attacks, right guards. Arrow keys also move. Without a mouse, attacks turn to the nearest enemy."),
-    el("p", {}, "In 3D, the mouse, a finger on the picture or the right stick turns the view. Opening anything frees the mouse at once."),
+    el("p", {}, "In 3D, the mouse, a finger on the picture or the right stick turns the view. Opening anything frees the mouse at once. The mouse wheel, two fingers or the keys below move the camera closer or further away."),
     el("p", {}, "Gamepad: X attack, left shoulder guard, B dodge, right shoulder sprint, A use, Y eat, start button pause, back button map. In menus the directional pad moves, A picks and B goes back. Directional pad: four abilities, three more while holding the right shoulder."),
     el("p", {}, "Touch: drag the stick past its edge to sprint."),
     ...[["Pause", "Escape"], ["Inventory", "B or I"], ["Interact", "F"], ["Abilities, explained under Skills", "Q, E, R, T, G, Y or Z, X"]].map(([name, key]) => el("div", { className: "setting" },
