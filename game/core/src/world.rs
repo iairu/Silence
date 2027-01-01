@@ -4,16 +4,17 @@ use crate::combat::*;
 use crate::enemy::*;
 use crate::healer::*;
 use crate::items::*;
-use crate::land::{Land, MEADOW, NOONSTEAD, Person, hard, keep_out, lands};
+use crate::land::{Land, MEADOW, NOONSTEAD, hard, keep_out, lands};
 use crate::math::*;
 use crate::player::*;
 use crate::quest::{Progress, Step};
 use crate::skills;
+use crate::talk::{Anger, Blow};
 use crate::thirds;
 use crate::tuning::{NORMAL, Tuning};
 use crate::who::Who;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub const BODY: f32 = 0.4;
 
@@ -77,6 +78,10 @@ pub enum Command {
         #[serde(default)]
         at: Option<V2>,
     },
+    /// A setting of the page: blows pass townsfolk by, even held ones.
+    Gentle {
+        on: bool,
+    },
     /// One of the answers in a conversation.
     Answer {
         n: usize,
@@ -93,6 +98,10 @@ pub enum Event {
     },
     /// Off in a straight line, cutting through.
     Dash,
+    /// A blow on somebody peaceful.
+    Struck {
+        at: V2,
+    },
     /// That many blows in a row.
     Combo {
         count: u32,
@@ -273,6 +282,12 @@ pub struct Heard {
     /// Quests the player took on.
     #[serde(default)]
     pub quests: BTreeMap<String, Progress>,
+    /// What the player brought up before, as "town/person/topic".
+    #[serde(default)]
+    pub said: BTreeSet<String>,
+    /// Towns in which the player struck somebody.
+    #[serde(default)]
+    pub anger: BTreeMap<String, Anger>,
 }
 
 pub struct World {
@@ -310,6 +325,11 @@ pub struct World {
     pub(crate) seen: Option<Shape>,
     /// The loudest thing the player did in this step: where, and how far it carries.
     noise: (V2, f32),
+    /// How long the attack is held beside somebody peaceful, and the last blow on one.
+    pub(crate) hand: f32,
+    pub(crate) blow: Option<Blow>,
+    /// A setting: nobody in a town can be struck.
+    pub gentle: bool,
     /// Seconds since the game ended.
     ended: f32,
     next_id: u32,
@@ -362,6 +382,9 @@ impl World {
             again: vec![],
             seen: None,
             noise: (V2::default(), 0.0),
+            hand: 0.0,
+            blow: None,
+            gentle: false,
             ended: 0.0,
             next_id: s.next_id,
             guard_was: false,
@@ -487,11 +510,11 @@ impl World {
             } else if g.rounds == 0 {
                 self.hero.who.third_goal()
             } else if g.dashes == 0 {
-                "Dodge, then attack at once to cut straight through"
+                "Dodge {dodge}, then attack at once {attack} to cut straight through"
             } else if g.parries == 0 {
-                "Raise your guard just before an attack lands"
+                "Raise your guard {guard} just before an attack lands"
             } else if g.releases == 0 {
-                "Attack after a parry to let the echo out"
+                "Attack {attack} after a parry to let the echo out"
             } else if self.heard.ways.is_empty() {
                 "Ask around. People here know the roads"
             } else if !g.chests[0] {
@@ -505,9 +528,9 @@ impl World {
         if g.kills == 0 {
             "Defeat a boar in the meadow"
         } else if g.parries == 0 {
-            "Raise your guard just before an attack lands"
+            "Raise your guard {guard} just before an attack lands"
         } else if g.releases == 0 {
-            "Attack after a parry to let the echo out"
+            "Attack {attack} after a parry to let the echo out"
         } else if !g.chests[0] {
             "Find the greatsword in the north-west"
         } else if !g.chests[1] {
@@ -561,12 +584,6 @@ impl World {
         let healers = &self.land().healers;
         let near = |who: &usize| healers[*who].dist(self.body.at) < 2.2;
         (0..healers.len()).filter(near).find(|who| self.unseen.lives(*who))
-    }
-
-    /// The person within reach.
-    fn person(&self) -> Option<usize> {
-        let near = |p: &Person| p.at.dist(self.body.at) < 2.2;
-        self.land().people.iter().position(near)
     }
 
     fn by_the_fire(&self) -> bool {
@@ -670,6 +687,7 @@ impl World {
         let (health, spirit) = (self.body.health, self.body.spirit);
         self.body = Body { facing, spirit, ..Body::new(keep_out(at, BODY), health) };
         (self.side, self.held, self.armed) = (side, false, false);
+        (self.hand, self.blow) = (0.0, None);
         self.drops.clear();
         self.fill();
         self.events.push(Event::Arrived);
@@ -722,6 +740,10 @@ impl World {
                 }
             }
             Command::Save => {}
+            Command::Gentle { on } => {
+                self.gentle = on;
+                return;
+            }
             Command::Answer { n } => return self.answer(n),
             Command::Arrive => self.arrive(),
             Command::Stay => {
@@ -797,6 +819,8 @@ impl World {
         if !self.over() {
             self.watch_the_ways();
         }
+        self.notice = self.notice.or(self.hand_notice());
+        self.blow_passes();
         self.guard_was = input.guard;
         self.attack_was = input.attack;
         self.keep_out_of_saves();
@@ -834,7 +858,18 @@ impl World {
 
     fn move_player(&mut self, input: Input) {
         let m = self.hero.moves();
-        let pressed = input.attack && !self.attack_was;
+        // Beside somebody peaceful a press lowers the weapon. Only holding it strikes.
+        let calm = matches!(self.body.act, Act::Free);
+        let beside = self.beside().filter(|_| calm);
+        match beside {
+            Some(i) => {
+                self.raise_hand(i, input.attack);
+                self.body.queued = false;
+            }
+            None if !input.attack => self.hand = 0.0,
+            None => {}
+        }
+        let pressed = input.attack && !self.attack_was && beside.is_none();
         let raised = input.guard && !self.guard_was;
 
         // Things that wear off or refill.
@@ -1534,8 +1569,7 @@ impl World {
             }
             let who = match t.who {
                 Speaker::Healer(who) => who,
-                Speaker::Person(i) => return self.hear_out(i),
-                Speaker::Spot(_) => return,
+                Speaker::Person(_) | Speaker::Spot(_) => return,
             };
             if self.body.spirit {
                 self.unseen.lift(who);
@@ -1567,25 +1601,18 @@ impl World {
             return;
         }
         if let Some(i) = self.person() {
-            let person = &self.land().people[i];
-            self.body.facing = (person.at - self.body.at).norm();
-            let talks = self.heard.talks.get(&self.key(&person.who)).copied().unwrap_or(0);
-            // Once they have told what they know, they may ask for something.
-            let asks = self.quest_talk(i).filter(|_| talks >= person.talk.len());
-            // Every other time they pass on what they have heard, unless there is business.
-            let idle = talks >= person.talk.len() && (talks - person.talk.len()).is_multiple_of(2);
-            let heard = self.rumour(&person.who).filter(|_| idle);
-            let asks = asks.filter(|a| heard.is_none() || a.step.is_some());
-            self.talk = asks.or_else(|| {
-                let words =
-                    vec![heard.unwrap_or(person.talk[talks.min(person.talk.len() - 1)].as_str())];
-                Some(Talk::new(Speaker::Person(i), words))
-            });
+            self.body.facing = (self.land().people[i].at - self.body.at).norm();
+            self.talk = Some(self.greet(i));
+            self.events.push(Event::Saved);
             return;
         }
         if let Some((i, spot)) = self.spot() {
             self.body.facing = (spot.at - self.body.at).norm();
             self.talk = Some(self.look_at(i, spot));
+            return;
+        }
+        if let Some(t) = self.remains() {
+            self.talk = Some(t);
             return;
         }
         for (i, &(at, kind, rarity)) in self.land().chests.iter().enumerate() {
@@ -1598,27 +1625,8 @@ impl World {
     }
 
     /// The key of something in this town.
-    fn key(&self, of: &str) -> String {
+    pub(crate) fn key(&self, of: &str) -> String {
         format!("{}/{of}", self.land().id)
-    }
-
-    /// The end of a talk with somebody. It takes a few before they tell what they know.
-    fn hear_out(&mut self, i: usize) {
-        let person = &self.land().people[i];
-        let talks = self.heard.talks.entry(self.key(&person.who)).or_default();
-        *talks += 1;
-        let told = *talks == person.talk.len();
-        if told {
-            if !person.road.is_empty() && !self.knows(&person.road) {
-                self.heard.ways.push(person.road.clone());
-            }
-            if !person.part.is_empty() {
-                self.heard.parts.push(self.key(&person.part));
-            }
-            self.events.push(Event::Learned);
-            self.talk = self.quest_talk(i);
-        }
-        self.events.push(Event::Saved);
     }
 
     fn stand_up(&mut self, health: f32) {
@@ -1663,6 +1671,7 @@ impl World {
         self.body.fight = 0.0;
         self.hero.meals = self.hero.max_meals();
         self.unseen.mend();
+        self.sleep_on_it();
         self.fill();
         self.events.push(Event::Saved);
     }

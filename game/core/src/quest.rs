@@ -1,8 +1,8 @@
 //! Quests: somebody asks for something, the player looks into it, and then
 //! decides what to say about it.
 //!
-//! Every answer pays the same, and nothing ever says which one was right. The
-//! choice is only kept. `scripts/quests.py` writes them all to `data/quests.json`.
+//! Nothing ever says which answer was right. A refusal is an answer too. Most answers
+//! pay the same, some bring something of their own, and the choice is kept. `scripts/quests.py` writes them all to `data/quests.json`.
 
 use crate::enemy::{Enemy, Foe, Mood};
 use crate::healer::{Speaker, Talk};
@@ -19,8 +19,11 @@ pub struct Quest {
     pub town: String,
     /// Where things are found: the same town, or a road that leaves it.
     pub place: String,
+    /// Nobody, if one simply comes across it.
     pub giver: String,
     pub begin: Vec<String>,
+    /// What they say to a no.
+    pub no: String,
     /// The one thing to do now, and then where to go with it.
     pub task: String,
     pub home: String,
@@ -34,6 +37,8 @@ pub struct Quest {
     pub hunt: Option<(Foe, f32, f32, f32)>,
     /// Who else waits there, whether anybody asked for help or not.
     pub foes: Vec<(Foe, f32, f32)>,
+    /// Who stands there only for this: what they are, and where.
+    pub cast: Vec<(String, f32, f32)>,
     pub choices: Vec<Choice>,
     /// What the giver says from then on.
     pub later: String,
@@ -50,7 +55,7 @@ pub struct Spot {
     #[serde(flatten)]
     pub at: V2,
     pub does: String,
-    pub says: String,
+    pub says: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -59,6 +64,17 @@ pub struct Choice {
     pub then: Vec<String>,
     /// How much one must have found to say this.
     pub needs: usize,
+    /// What it brings instead of the usual.
+    pub gets: Option<Gets>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub enum Gets {
+    Nothing,
+    /// Uncommon scrap, the only coin there is so far.
+    Scrap(u32),
+    Meals(u32),
+    Item(Kind, Rarity),
 }
 
 /// How far the player is with one quest.
@@ -78,9 +94,12 @@ pub enum Step {
     Offer(usize),
     Look(usize),
     End(usize),
+    /// Talking with somebody, and facing somebody one has struck.
+    Chat(usize),
+    Sorry(usize),
 }
 
-const OFFER: [&str; 2] = ["I’ll do that.", "Not now."];
+const OFFER: [&str; 2] = ["I’ll do that.", "No."];
 
 /// The nearest place from here where somebody of this size can stand.
 fn room(land: &Land, at: V2, size: f32) -> V2 {
@@ -110,6 +129,10 @@ pub static QUESTS: LazyLock<Vec<Quest>> = LazyLock::new(|| {
     for q in &mut all {
         let land = Land::named(&q.place).expect("every quest has a place");
         q.spots.iter_mut().for_each(|s| s.at = room(land, s.at, 0.7));
+        for c in &mut q.cast {
+            let at = room(land, v2(c.1, c.2), 0.7);
+            (c.1, c.2) = (at.x, at.y);
+        }
         // Evens always come in threes, side by side.
         let placed = q.foes.iter().flat_map(|&(foe, x, y)| {
             let n = if foe == Foe::Even { 3 } else { 1 };
@@ -186,8 +209,13 @@ impl World {
     /// The next thing to look at, for every quest that is under way here.
     fn next_spots(&self) -> impl Iterator<Item = (usize, &'static Spot)> + '_ {
         self.quests_around().filter(|(_, q)| q.place == self.land().id).filter_map(|(i, q)| {
-            let p = self.progress(q).filter(|p| p.said.is_none() && !p.beaten)?;
-            q.spots.get(p.seen).map(|s| (i, s))
+            let seen = match self.progress(q) {
+                Some(p) => p.said.is_none().then_some(p.seen).filter(|_| !p.beaten)?,
+                // What nobody asks for can be come across.
+                None if q.giver.is_empty() => 0,
+                None => return None,
+            };
+            q.spots.get(seen).map(|s| (i, s))
         })
     }
 
@@ -203,6 +231,16 @@ impl World {
 
     pub(crate) fn spot(&self) -> Option<(usize, &'static Spot)> {
         self.next_spots().find(|s| s.1.at.dist(self.body.at) < 1.8)
+    }
+
+    /// What is left to see where something is over that nobody had asked for.
+    pub(crate) fn remains(&self) -> Option<Talk> {
+        let over = |q: &Quest| self.progress(q).is_some_and(|p| p.said.is_some());
+        let (_, q) = self
+            .quests_around()
+            .filter(|(_, q)| q.giver.is_empty() && q.place == self.land().id && over(q))
+            .find(|(_, q)| q.spots.iter().any(|s| s.at.dist(self.body.at) < 1.8))?;
+        Some(Talk::new(Speaker::Spot(self.body.at), vec![&q.later]))
     }
 
     /// Whether the player wears the hat that somebody gave them for the walk.
@@ -227,17 +265,29 @@ impl World {
         let say = |words: Vec<&'static str>, asks: Vec<&'static str>, step| {
             Some(Talk { asks, step, ..Talk::new(who, words) })
         };
+        let go_on = |words: Vec<&'static str>| Some(self.chat(person, words, 0));
         match self.progress(q) {
             None => {
                 let words = q.begin.iter().map(String::as_str).collect();
                 say(words, OFFER.to_vec(), Some(Step::Offer(i)))
             }
-            Some(p) if p.said.is_some() => say(vec![&q.later], vec![], None),
+            Some(p) if p.said.is_some() => go_on(vec![&q.later]),
             Some(p) if self.ready(q) && !q.here => {
                 say(vec![&q.back], q.asks(p.seen), Some(Step::End(i)))
             }
-            Some(_) => say(vec![q.begin.last()?], vec![], None),
+            Some(_) => go_on(vec![q.begin.last()?]),
         }
+    }
+
+    /// How one would bring up somebody's quest, and whether it is over.
+    pub(crate) fn quest_topic(&self, who: &str) -> Option<(&'static str, bool)> {
+        let (_, q) = self.quests_here().find(|(_, q)| q.giver == who)?;
+        Some(match self.progress(q) {
+            None => ("Is something going on here?", false),
+            Some(p) if p.said.is_some() => ("How is it now?", true),
+            Some(_) if self.ready(q) && !q.here => ("I’ve looked into it.", false),
+            Some(_) => ("What did you want again?", false),
+        })
     }
 
     /// Looks at what lies here.
@@ -247,7 +297,11 @@ impl World {
         let last = q.here && seen + 1 == q.spots.len();
         let asks = if last { q.asks(seen + 1) } else { vec![] };
         let step = Some(if last { Step::End(i) } else { Step::Look(i) });
-        Talk { asks, step, ..Talk::new(Speaker::Spot(spot.at), vec![&spot.says]) }
+        Talk {
+            asks,
+            step,
+            ..Talk::new(Speaker::Spot(spot.at), spot.says.iter().map(String::as_str).collect())
+        }
     }
 
     /// It has been looked at. Sometimes that is all it took.
@@ -266,28 +320,58 @@ impl World {
     pub(crate) fn answer(&mut self, n: usize) {
         let Some(t) = self.talk.as_ref().filter(|t| t.last()) else { return };
         let (Some(step), Some(&say)) = (t.step, t.asks.get(n)) else { return };
-        let who = t.who;
+        let (who, page, topic) = (t.who, t.page, t.topics.get(n).copied());
         self.talk = None;
         match step {
             Step::Offer(i) if n == 0 => {
                 self.heard.quests.entry(QUESTS[i].id.clone()).or_default();
             }
+            Step::Offer(i) => {
+                let Speaker::Person(p) = who else { return };
+                let no = QUESTS[i].no.as_str();
+                self.talk =
+                    Some(self.chat(p, vec![if no.is_empty() { "All right." } else { no }], 0));
+            }
+            Step::Chat(i) => {
+                if let Some(topic) = topic {
+                    self.talk_about(i, topic, page);
+                }
+            }
+            Step::Sorry(i) => self.make_up(i, n),
             Step::End(i) => {
                 let q = &QUESTS[i];
                 let Some(said) = q.choices.iter().position(|c| c.say == say) else { return };
                 let words = q.choices[said].then.iter().map(String::as_str).collect();
-                self.talk = Some(Talk::new(who, words));
                 let p = self.heard.quests.entry(q.id.clone()).or_default();
                 (p.said, p.seen) = (Some(said), p.seen.max(if q.here { q.spots.len() } else { 0 }));
-                self.pay(q);
+                self.pay(q, said);
+                self.talk = Some(match who {
+                    // One can go on talking after that.
+                    Speaker::Person(p) => self.chat(p, words, 0),
+                    _ => Talk::new(who, words),
+                });
             }
             _ => {}
         }
         self.events.push(Event::Saved);
     }
 
-    fn pay(&mut self, q: &'static Quest) {
-        self.drop_item(self.body.at + v2(0.0, 1.0), q.gift, q.rarity);
+    fn pay(&mut self, q: &'static Quest, said: usize) {
+        let at = self.body.at + v2(0.0, 1.0);
+        match q.choices[said].gets {
+            None => self.drop_item(at, q.gift, q.rarity),
+            Some(Gets::Item(kind, rarity)) => self.drop_item(at, kind, rarity),
+            Some(Gets::Scrap(n)) => {
+                self.hero.scrap[Rarity::Uncommon as usize] += n;
+                self.events.push(Event::Got { text: format!("{n} Uncommon scrap") });
+            }
+            Some(Gets::Meals(n)) => {
+                self.hero.meals += n;
+                self.events.push(Event::Got { text: format!("{n} meals") });
+            }
+            Some(Gets::Nothing) => {}
+        }
+        self.time_heals();
         self.gain(q.xp);
         if let Some(ability) = q.teaches.filter(|i| !self.can(*i)) {
             self.hero.taught.push(ability);

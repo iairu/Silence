@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes game/core/data/quests.json: what people ask of the player.
+"""Writes what people say and ask: quests.json, rumours.json and talks.json.
 
     python3 scripts/quests.py <shared project files> game/core/data
 
@@ -7,6 +7,7 @@ The conversations come from the game design's `people.json`. What only the game
 needs is below: where things are found, who waits there and what one gets.
 Places count in metres from the middle of the town, as in `towns.py`."""
 import json
+import re
 import sys
 
 PEOPLE = json.load(open(f"{sys.argv[1]}/game-design/people/people.json"))
@@ -52,12 +53,29 @@ GAME = {
     "report": dict(task="Take the report across the line", does=["Hand it over", "Look at the envelopes"], at=[(8, 14), (12, 11)], gift="Charm"),
 }
 
+# Things nobody asks for. One comes across them, and the last find asks what to do.
+GAME |= {
+    "chest": dict(task="Get to the iron chest in the furrows", does=["Look at the corner of iron", "Open the lid", "Read the slip"],
+                  at=[(40, -38), (40.8, -37.4), (41.2, -38.6)], foes=[("Boar", 45, -40)], here=True, gift="Blade"),
+    "feast": dict(task="Sit down at the Long Tables", does=["Look at the wall of pudding", "Look at the belt", "Count the spoonfuls"],
+                  at=[(-3, 14), (-1.6, 14), (-0.2, 14)], cast=[("Treasure hunter", -3.4, 12.4)], here=True, gift="Armor"),
+    "form": dict(task="Get past the line on the bridge", does=["Talk to the one with the forms", "Look at the line", "Look into the tray"],
+                 at=[(-55.5, 1), (-56.5, 2.4), (-54.5, 2.4)], cast=[("Clerk", -56.6, -0.4)], here=True, gift="Charm"),
+}
+# What an answer brings instead of the usual, by words in what the design gives for it.
+GETS = [(r"^Nothing|mood|afternoon|sleep|knows your name|nobody asks", "Nothing"), (r"oins?|old|sell|reward for|price", dict(Scrap=12)),
+        (r"pie, paid|fish|oney|ood", dict(Meals=2)), (r"blade", dict(Item=["Blade", "Rare"])), (r"belt|coat|hat|oots", dict(Item=["Armor", "Rare"])), (r"", dict(Item=["Charm", "Uncommon"]))]
+gets = lambda what: what and next(g for sign, g in GETS if re.search(sign, what))
+
 RANK = {"in": ("Common", 20), "around": ("Uncommon", 45), "outside": ("Rare", 80)}
 out = []
 for key, own in GAME.items():
     t = TALKS[key]
     # One more find than places: the last two belong together.
+    given = t["giver"] is not None
     finds = [t["find"][s] if isinstance(s, int) else s for s in own.get("says", range(len(t["find"])))]
+    # What nobody asks for begins with what one sees.
+    finds = finds if given else [t["begin"], *finds]
     while len(finds) > len(own["at"]):
         finds = [*finds[:-2], finds[-2] + " " + finds[-1]]
     assert len(finds) == len(own["at"]) == len(own["does"]), key
@@ -66,13 +84,47 @@ for key, own in GAME.items():
     speaks = lambda w, lines: [f"({w}) {l}" if w and not l.startswith("(") else l for l in lines]
     rarity, xp = RANK[t["where"]]
     out.append(dict(
-        id=key, town=t["town"], place=own.get("place", t["town"]), giver=t["giver"], begin=t["begin"], task=own["task"], home=f"Go back to the {t['giver'].lower()}",
-        spots=[dict(x=a[0], y=a[1], does=d, says=s) for a, d, s in zip(own["at"], own["does"], finds)],
+        id=key, town=t["town"], place=own.get("place", t["town"]), giver=t["giver"] or "", begin=t["begin"], no=t.get("no") or "", task=own["task"],
+        home=f"Go back to the {t['giver'].lower()}" if given else "", cast=own.get("cast", []),
+        spots=[dict(x=a[0], y=a[1], does=d, says=s if isinstance(s, list) else [s]) for a, d, s in zip(own["at"], own["does"], finds)],
         back=t["back"], here=own.get("here", False), hunt=own.get("hunt"), foes=own.get("foes", []),
-        choices=[dict(say=c["say"], then=speaks(w, c["then"]), needs=k) for c, w, k in zip(t["choices"], who, needs)],
+        choices=[dict(say=c["say"], then=speaks(w, c["then"]), needs=k, gets=gets(c.get("gets"))) for c, w, k in zip(t["choices"], who, needs)],
         later=t["later"], gift=own["gift"], rarity=rarity, xp=xp, teaches=own.get("teaches"), part=own.get("part", ""),
     ))
 json.dump(out, open(f"{sys.argv[2]}/quests.json", "w"), ensure_ascii=False, indent=1)
 rumours = [dict(town=town, who=p["role"], about=p["rumour"]["about"], line=p["rumour"]["line"]) for town, t in TOWNS.items() for p in t["people"] if "rumour" in p]
 json.dump(rumours, open(f"{sys.argv[2]}/rumours.json", "w"), ensure_ascii=False, indent=1)
-print(len(out), "quests,", len(rumours), "rumours")
+
+# What one can talk about with everybody.
+EDGES = json.load(open(f"{sys.argv[1]}/game-design/edges/edges.json"))
+MAPS = json.load(open(f"{sys.argv[1]}/concept-art/town-maps/town-maps.json"))["towns"]
+MAPS = MAPS if isinstance(MAPS, dict) else {t["id"]: t for t in MAPS}
+NAMES = {k: m["name"] for k, m in MAPS.items()}
+first = lambda line: line[0].upper() + line[1:]
+ROADS = [f"{r['a']}-{r['b']}" for r in json.load(open(f"{sys.argv[1]}/game-design/roads/roads.json"))["roads"]]
+road = lambda a, b: next(r for r in ROADS if set(r.split("-")) == {a, b})
+talks = {}
+for town, folk in PEOPLE["talk"].items():
+    known = {p["role"]: p for p in TOWNS.get(town, {}).get("people", [])}
+    for role, says in folk.items():
+        t = talks.setdefault(town, {})[role] = dict(says=says)
+        if role in known:
+            t["greet"] = known[role]["greeting"]
+            others = [f"{NAMES[r['town']]}? {first(r['thinks'])}{'' if r['thinks'][-1] in '.!?' else '.'}" for r in known[role].get("remembers", [])]
+            if others:
+                t["others"] = others
+for town, m in MAPS.items():
+    for w in m["whereAmI"]:
+        if w["who"] in talks.get(town, {}):
+            talks[town][w["who"]]["where"] = w["line"]
+for c in PEOPLE["compass"]:
+    if c["role"] in talks[c["town"]]:
+        talks[c["town"]][c["role"]]["points"] = dict(line=c["line"], road=road(c["town"], c["about"]["road"]) if "road" in c["about"] else "")
+for line in EDGES["gate"]["lines"]:
+    talks[line["town"]][line["role"]]["arch"] = line["line"]
+for town, e in EDGES["towns"].items():
+    line = e.get("line")
+    if line and line["role"] in talks.get(town, {}):
+        talks[town][line["role"]]["edge"] = line["says"]
+json.dump(talks, open(f"{sys.argv[2]}/talks.json", "w"), ensure_ascii=False, separators=(",", ":"))
+print(len(out), "quests,", len(rumours), "rumours,", sum(map(len, talks.values())), "people to talk with")

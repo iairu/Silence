@@ -8,7 +8,8 @@ import * as places from "./places.js";
 import * as title from "./title.js";
 import { characterChoice } from "./ui/choice/character-choice.js";
 import { introduction } from "./ui/intro/introduction.js";
-import { play, wake, music, hush } from "./sound.js";
+import { pause, chat, withKeys, compass } from "./windows.js";
+import { play, wake, music, hush, silence } from "./sound.js";
 
 const SAVE = "untitled-rpg.save";
 const $ = (s) => document.querySelector(s);
@@ -36,10 +37,14 @@ function fit() {
 /// How the world is painted.
 function look() {
   const s = settings;
-  game.set_look(mapOpen, s.base, s.step, s.strokes, s.rich, debug.reds(), s.blur, s.contrast, s.calm, s.bars, s.colours === "map", s.view === "3D");
+  game.set_look(mapOpen, s.base, s.step, s.strokes, s.rich, debug.reds(), s.blur, s.contrast, s.calm, s.bars, s.colours === "map", s.view === "3D", s.far);
 }
 
+/// A setting: nobody in a town can be struck.
+let gentle;
+
 function apply() {
+  if (loaded && gentle !== !settings.strike) game.command(JSON.stringify({ do: "gentle", on: gentle = !settings.strike }));
   fit();
   look();
   const s = settings;
@@ -58,7 +63,9 @@ function apply() {
 }
 
 /// Something lies over the game and takes the keys.
-const busy = () => menu.isOpen() || debug.isOpen();
+const busy = () => menu.isOpen() || debug.isOpen() || pause.isOpen() || chat.isOpen();
+/// True from the pause menu on, through every page opened from it, until the game goes on.
+let paused = false;
 /// The drawn letters have a curled apostrophe and quotes as wide as a whole letter.
 const plain = (json) => json.replace(/[‘’]/g, "'").replace(/[“”]/g, '\\"');
 
@@ -68,7 +75,23 @@ let hiding;
 const cover = (on) => { clearTimeout(hiding); unseen = on; pace(); };
 /// Hides it once the painting is there. Loading can be quicker than that: then it never hides.
 const coverSoon = () => { clearTimeout(hiding); hiding = setTimeout(cover, 300, true); };
-const pace = () => loaded && game.set_pace(settings.speed, !playing || mapOpen || busy() || travelling || document.hidden, unseen || (!playing && !places.isOpen()), playing && menu.isOpen());
+const pace = () => loaded && game.set_pace(settings.speed, !playing || mapOpen || busy() || travelling || document.hidden, unseen || (!playing && !places.isOpen()), playing && (menu.isOpen() || paused || chat.isOpen()));
+
+/// Waits in game time: while the game rests, so does this.
+const waits = new Set();
+function later(ms, does) {
+  const wait = { ms, does };
+  waits.add(wait);
+  return wait;
+}
+let ticked = 0;
+function tick() {
+  const now = performance.now();
+  const gone = Math.min(100, now - ticked);
+  ticked = now;
+  if (playing && busy()) return;
+  for (const w of waits) if ((w.ms -= gone) <= 0) { waits.delete(w); w.does(); }
+}
 
 /// The save on this device, or null. Some private windows refuse to answer.
 function stored() {
@@ -80,13 +103,14 @@ function store(text) {
 }
 
 function say(text, kind = "") {
+  if (kind !== "wait") chat.add("", text);
   if (kind) $(`#feed [data-kind="${kind}"]`)?.remove();
   const line = document.createElement("div");
   line.dataset.kind = kind;
   line.textContent = text;
   $("#feed").append(line);
   if ($("#feed").children.length > 4) $("#feed").firstChild.remove();
-  setTimeout(() => line.remove(), 3500);
+  later(3500, () => line.remove());
 }
 
 function float(at, text, kind) {
@@ -104,6 +128,7 @@ function happened(n) {
   play(n.k);
   switch (n.k) {
     case "hit": return float(n.at, n.n, n.heavy ? "heavy" : "");
+    case "struck": return navigator.vibrate?.(60);
     case "combo": return navigator.vibrate?.(30 + n.n);
     case "hurt": navigator.vibrate?.(40); return float(n.at, "−" + n.n, "hurt");
     case "parry": navigator.vibrate?.(20); return float(n.at, "Parry: " + n.text, "word");
@@ -132,7 +157,7 @@ function happened(n) {
     case "rest": return say("Rested. The enemies are back");
     case "stole": return say("A crow took a meal. Hit it to get it back");
     case "lost": return say("A healer has died");
-    case "began": meals = null; return say("A new journey begins");
+    case "began": meals = null; chat.forget(); return say("A new journey begins");
     case "fell": return say("You fell. Your things are safe");
     case "died": return ["The Warden", "The last stook"].includes(n.text) ? say(`${n.text} is defeated`) : null;
   }
@@ -142,8 +167,8 @@ function happened(n) {
 let goalTimer;
 function showGoal() {
   $("#goal").classList.add("shown");
-  clearTimeout(goalTimer);
-  goalTimer = setTimeout(() => $("#goal").classList.remove("shown"), 7000);
+  waits.delete(goalTimer);
+  goalTimer = later(7000, () => $("#goal").classList.remove("shown"));
 }
 
 /// Health is never shown, only felt: the edges redden once it runs low.
@@ -201,18 +226,22 @@ function count(n) {
 }
 
 /// Stays a moment after the player has walked on, so it can be read.
-let noticed = 0;
+let noticed;
 function notice(text) {
   const box = $("#notice");
   if (text) {
     setText(box.lastChild, text);
     box.classList.add("on");
-    noticed = performance.now();
-  } else if (performance.now() - noticed > 2200) box.classList.remove("on");
+    waits.delete(noticed);
+    noticed = null;
+  } else noticed ??= later(2200, () => box.classList.remove("on"));
 }
 
 let meals = null;
+let goalWas = "";
+let named = input.device;
 function hud() {
+  named = input.device;
   const v = view;
   count(v.combo);
   feel(v);
@@ -221,13 +250,14 @@ function hud() {
   meals = v.meals;
   $("#menuButton").classList.toggle("news", v.points > 0);
   $("#menuButton").setAttribute("aria-label", v.points ? "Menu, skill points to spend" : "Menu");
-  if ($("#goal").textContent !== v.goal) showGoal();
+  const goal = withKeys(v.goal, input.device);
+  if (goalWas !== v.goal) { goalWas = v.goal; showGoal(); }
   $(".health i").style.transform = `scaleX(${Math.max(0, v.health / v.maxHealth)})`;
   setText($("#healthText"), `${Math.max(0, v.health)} / ${v.maxHealth}`);
   $(".stamina i").style.transform = `scaleX(${Math.max(0, v.stamina / 100)})`;
   setText($("#level"), `Level ${v.level}${v.points ? ` · ${v.points} to spend` : ""}`);
   setText($("#meals"), `Meals ${v.meals}`);
-  setText($("#goal"), v.goal);
+  setText($("#goal"), goal);
   const names = Array.from({ length: v.echoSlots }, (_, i) => v.echoes[i] ?? "");
   const key = names.join();
   const box = $("#echoes");
@@ -243,9 +273,12 @@ function hud() {
   box.classList.toggle("primed", v.primed);
   $("#talk").hidden = !v.talk;
   setText($("#talk b"), v.speaker ?? "");
-  setText($("#talk span"), v.talk ?? "");
-  answers(v.asks ?? []);
-  notice(v.notice);
+  const talk = withKeys(v.talk ?? "", input.device);
+  const note = withKeys(v.notice ?? "", input.device);
+  setText($("#talk span"), talk);
+  chat.add(v.speaker || "Somebody", talk);
+  answers(v.asks ?? [], v.old ?? []);
+  notice(note);
   root.classList.toggle("spirit", v.spirit);
   $("#over").hidden = !v.over;
   root.classList.toggle("over", v.over);
@@ -258,9 +291,25 @@ function hud() {
   }
 }
 
+/// In 3D the cross stands ahead. In 2.5D it is where the mouse is, or a few steps before the player.
+function cross() {
+  const box = $("#cross");
+  const hide = !view || view.talk || view.over || mapOpen || busy() || travelling;
+  box.hidden = hide;
+  const mouse = settings.view !== "3D" && input.device === "keys" && input.aimed();
+  root.classList.toggle("aiming", Boolean(!hide && mouse));
+  if (hide) return;
+  const [x, y] = mouse || (settings.view === "3D" ? [0, -innerHeight * 0.13] : view.facing.map((v) => v * 110));
+  box.style.transform = `translate(${x}px, ${y * (settings.view === "3D" ? 1 : 0.74)}px)`;
+}
+
 let shown = "";
 function frame() {
   requestAnimationFrame(frame);
+  tick();
+  if (view) { compass(settings.view === "3D" && !mapOpen ? input.turn[0] : 0, view.facing); cross(); }
+  if (busy() && !debug.isOpen()) input.menuPad(document.querySelector("dialog[open]"), () => document.querySelector("dialog[open]").close());
+  if (playing && view && named !== input.device) hud();
   if (playing && !busy() && !travelling) {
     const now = input.read();
     if (!mapOpen) {
@@ -455,9 +504,12 @@ const lookedUp = new Set();
 /// Saves, shows that, and goes back to the main menu.
 let left;
 async function leave() {
+  playing = false;
+  resume();
   menu.close();
   input.letGo();
-  playing = false;
+  input.free();
+  root.classList.remove("still");
   pace();
   places.show(place(), "leave");
   coverSoon();
@@ -479,6 +531,7 @@ function begin() {
   title.close();
   $("#hud").hidden = false;
   $("#game").focus();
+  input.hold();
   showGoal();
   navigator.storage?.persist?.();
   pace();
@@ -487,14 +540,14 @@ function begin() {
 let waiting = false;
 menu.setup({
   view: () => view,
-  command: (c) => { game.command(JSON.stringify(c)); waiting = true; },
-  closed: () => { pace(); if (playing) $("#game").focus(); },
-  debug: () => { menu.close(); openDebug(); },
+  command: (c) => { if (["demo", "return"].includes(c.do)) resume(); game.command(JSON.stringify(c)); waiting = true; },
+  closed: () => back(),
+  debug: () => { resume(); menu.close(); openDebug(); },
   playing: () => playing,
   leave,
 });
 
-const openDebug = () => { input.letGo(); debug.open(); pace(); };
+const openDebug = () => { input.letGo(); input.free(); debug.open(); pace(); };
 debug.setup({
   look: () => look(),
   filter: (table, blur) => game.set_filter(table, blur),
@@ -505,31 +558,106 @@ debug.setup({
   mapped: () => settings.colours === "map" && !view?.demo,
 });
 
-function setMap(open) {
+function setMap(open, last = true) {
   if (!playing || open === mapOpen) return;
   mapOpen = open;
-  if (open) input.letGo();
+  if (open) { input.letGo(); input.free(); }
   apply();
   showGoal();
+  if (!open && last) back();
 }
-const openMenu = (tab) => { if (debug.isOpen()) debug.close(); setMap(false); input.letGo(); menu.open(tab); pace(); };
-input.on("menu", () => (menu.isOpen() ? menu.close() : playing && openMenu()));
-// B opens the inventory from anywhere in the game, and closes it again.
+
+/// Something over the game has closed. What was opened from the pause menu goes back there.
+function back() {
+  pace();
+  root.classList.toggle("still", playing && (paused || busy() || mapOpen));
+  if (!playing || busy() || mapOpen) return;
+  if (paused) return pause.open();
+  $("#game").focus();
+  input.hold();
+}
+
+/// Everything stops: the world, the letters on the screen, and every sound.
+function stop(held) {
+  if (!playing || busy() || travelling || mapOpen) return;
+  paused = true;
+  input.letGo();
+  input.free();
+  silence(true);
+  pause.open(held);
+  root.classList.add("still");
+  pace();
+}
+function resume() {
+  paused = false;
+  silence(false);
+}
+
+/// Opens one thing over the game, and closes whatever was open before.
+function openOver(open) {
+  input.letGo();
+  input.free();
+  if (debug.isOpen()) debug.close();
+  const was = paused;
+  paused = false;
+  for (const box of [menu, chat, pause]) if (box.isOpen()) box.close();
+  setMap(false, false);
+  paused = was;
+  open();
+  root.classList.toggle("still", playing);
+  pace();
+}
+const openMenu = (tab) => openOver(() => menu.open(tab));
+const openMap = () => openOver(() => setMap(true));
+const openChat = () => openOver(chat.open);
+
+pause.setup([
+  ["Continue"], ["Inventory", () => openMenu("Inventory")], ["Skills", () => openMenu("Skills")], ["Map", openMap],
+  ["Chat", openChat], ["Settings", () => openMenu("Settings")], ["Controls", () => openMenu("Controls")],
+  ["Save and leave", () => leave()],
+], (by) => {
+  if (by && by !== "Continue") return;
+  if (!playing || !paused || busy() || mapOpen) return;
+  resume();
+  back();
+});
+chat.setup(() => back());
+
+/// Each key opens its window from anywhere in the game, and closes it again.
+const toggle = (name) => () => (menu.isOpen() && menu.at() === name ? menu.close() : openMenu(name));
+const TOGGLES = {
+  inventory: toggle("Inventory"), skills: toggle("Skills"), settings: toggle("Settings"), controls: toggle("Controls"),
+  menu: () => (menu.isOpen() ? menu.close() : openMenu()),
+  map: () => (mapOpen ? setMap(false) : openMap()),
+  chat: () => (chat.isOpen() ? chat.close() : openChat()),
+  pause: () => (pause.isOpen() ? pause.close() : stop()),
+};
+for (const name of ["pause", "map"]) input.on(name, TOGGLES[name]);
+input.on("lost", () => stop(true));
 addEventListener("keydown", (e) => {
-  if (e.code !== "KeyB" || e.repeat || e.ctrlKey || e.metaKey || e.altKey || !playing || debug.isOpen()) return;
+  const name = input.named(e.code);
+  if (!input.WINDOWS.has(name) || e.repeat || e.ctrlKey || e.metaKey || e.altKey || !playing || travelling || debug.isOpen()) return;
+  // Enter presses the button that has the focus. Tab goes on moving through an open window.
+  if (e.code === "Enter" && e.target.closest?.("button, input")) return;
+  if (e.code === "Tab" && busy()) return;
   e.preventDefault();
-  if (menu.isOpen() && menu.at() === "Inventory") menu.close();
-  else openMenu("Inventory");
+  TOGGLES[name]();
 });
 /// What the player can say now. Picked by touch, mouse, number keys or directional pad.
-function answers(says) {
+function answers(says, old) {
   const box = $("#asks");
-  const key = says.join("|");
+  const key = says.join("|") + old.join();
   if (box.dataset.key === key) return;
   box.dataset.key = key;
   box.hidden = !says.length;
+  // To pick an answer, the mouse has to be free.
+  document.body.classList.toggle("choosing", says.length > 0);
+  if (says.length) input.free();
+  else if (playing && !busy() && !mapOpen) input.hold();
+  document.querySelector("#hud").style.setProperty("--rows", says.length);
   box.replaceChildren(...says.map((text, n) => {
     const b = document.createElement("button");
+    b.classList.toggle("old", old[n] === true);
     b.type = "button";
     b.textContent = text;
     b.dataset.n = n + 1;
@@ -539,30 +667,36 @@ function answers(says) {
 }
 function answer(n) {
   if (!$("#asks").children[n]) return false;
+  chat.add("You", $("#asks").children[n].textContent);
   game.command(JSON.stringify({ do: "answer", n }));
   $("#game").focus();
   return true;
 }
 input.on("answer", answer);
 addEventListener("keydown", (e) => {
-  const n = /^(?:Digit|Numpad)([1-4])$/.exec(e.code)?.[1];
+  const n = /^(?:Digit|Numpad)([1-6])$/.exec(e.code)?.[1];
   if (!n || e.repeat || e.ctrlKey || e.metaKey || e.altKey || !playing || busy() || !answer(n - 1)) return;
   e.preventDefault();
   e.stopImmediatePropagation();
 }, true);
 
 /// 2.5D or 3D, at any moment.
-const turnView = () => { change({ view: settings.view === "3D" ? "2.5D" : "3D" }); $("#game").focus(); };
+const turnView = () => { change({ view: settings.view === "3D" ? "2.5D" : "3D" }); $("#game").focus(); input.hold(); };
 input.on("view", () => { if (!menu.isOpen() && !mapOpen) turnView(); });
 $("#viewButton").addEventListener("click", () => { setMap(false); turnView(); });
-input.on("map", () => { if (!menu.isOpen()) setMap(!mapOpen); });
-addEventListener("keydown", (e) => { if (e.code === "Escape") setMap(false); });
+addEventListener("keydown", (e) => {
+  if (e.code !== "Escape" || e.repeat || e.defaultPrevented || !playing || busy()) return;
+  // Without this, the same press would close what it has just opened.
+  e.preventDefault();
+  if (mapOpen) setMap(false);
+  else stop();
+});
 $("#game").addEventListener("pointerdown", () => setMap(false));
 input.listen($("#game"), () => playing && !busy());
-$("#menuButton").addEventListener("click", () => openMenu());
-$("#mapButton").addEventListener("click", () => setMap(!mapOpen));
+$("#menuButton").addEventListener("click", () => { setMap(false); stop(); });
+$("#mapButton").addEventListener("click", TOGGLES.map);
 $("#near").addEventListener("click", () => input.tap("interact"));
-document.addEventListener("visibilitychange", () => { input.letGo(); pace(); });
+document.addEventListener("visibilitychange", () => { input.letGo(); if (document.hidden) stop(); pace(); });
 
 $("#spellsButton").addEventListener("click", () => {
   const open = root.classList.toggle("spells");
@@ -634,7 +768,7 @@ async function boot() {
   await bring(places.PLACES[place()] ?? places.byNumber(1), () => {});
   loaded = true;
   apply();
-  onChange(apply);
+  onChange(() => { apply(); if (view && playing) hud(); });
   const saved = stored();
   try {
     game.start(saved ?? "");
@@ -645,6 +779,8 @@ async function boot() {
     localStorage.removeItem(SAVE);
     game.start("");
   }
+  gentle = null;
+  apply();
   frame();
   await world;
   tell("world", 1);

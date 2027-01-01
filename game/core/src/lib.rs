@@ -13,6 +13,7 @@ pub mod quest;
 pub mod skills;
 pub mod stook;
 pub mod swarm;
+pub mod talk;
 pub mod thirds;
 pub mod tuning;
 pub mod who;

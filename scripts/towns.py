@@ -542,8 +542,11 @@ class Place:
         for i in range(n):
             t = (i + 0.5) / n
             s, lean = (t - 0.5) * long, math.atan2(deck((i + 1) / n) - deck(i / n), long / n)
-            shape = (long / n * 1.02, 0.16, w * self.rng.uniform(0.96, 1.04))
-            out.append(self.part("slab", wood, (ux * s, deck(t) - 0.08, uy * s), shape, yaw, 0, lean))
+            thick = self.rng.uniform(0.12, 0.16)
+            out.append(self.part("board", wood, (ux * s, deck(t) - thick / 2, uy * s), (long / n * 0.97, thick, w), yaw, 0, lean))
+            # A beam along both sides keeps the edge of the bridge straight.
+            for side in (-1, 1):
+                out.append(self.part("board", dark, (ux * s - uy * side * w / 2, deck(t) - 0.1, uy * s + ux * side * w / 2), (long / n * 1.03, 0.26, 0.14), yaw, 0, lean))
         if o["rail"]:
             k = max(2, int(long / 2.2))
             for side in (-1, 1):
@@ -551,11 +554,13 @@ class Place:
                 for i in range(k + 1):
                     t = i / k
                     s = (t - 0.5) * long
-                    out.append(self.part("slab", dark, (ux * s + ox, deck(t) + 0.45, uy * s + oy), (0.16, 1.1, 0.16)))
+                    ground = min(0.0, self.rise(mx + (ux * s + ox) * 10, my + (uy * s + oy) * 7)) - 0.3
+                    top = deck(t) + 1.0
+                    out.append(self.part("board", dark, (ux * s + ox, (top + ground) / 2, uy * s + oy), (0.16, top - ground, 0.16), yaw))
                     if i < k:
                         a, b = deck(t), deck(t + 1 / k)
                         s += long / k / 2
-                        out.append(self.part("slab", wood, (ux * s + ox, (a + b) / 2 + 0.9, uy * s + oy), (long / k + 0.1, 0.14, 0.12), yaw, 0, math.atan2(b - a, long / k)))
+                        out.append(self.part("board", wood, (ux * s + ox, (a + b) / 2 + 0.9, uy * s + oy), (long / k + 0.1, 0.14, 0.12), yaw, 0, math.atan2(b - a, long / k)))
         self.thing(mx, my, out, level=0, flat=True)
         self.bridges.append([*(round(float(v), 2) for v in (ax, ay, bx, by, max(w, 2.2) / 2)), [round(float(deck(i / 8)), 2) for i in range(9)]])
 
@@ -944,7 +949,7 @@ def road_id(a, b):
     return next(r for r in ROADS if set(r.split("-")) == {a, b})
 
 
-SHAPES = ["walls", "slab", "roof", "hip", "ends", "round", "cone", "disc", "band", "ball", "stone", "hull", "rim", "flag", "leaf", "stick"]
+SHAPES = ["walls", "slab", "roof", "hip", "ends", "round", "cone", "disc", "band", "ball", "stone", "hull", "rim", "flag", "leaf", "stick", "board"]
 
 
 def ways(name):

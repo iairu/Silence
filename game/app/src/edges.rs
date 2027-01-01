@@ -9,6 +9,7 @@ use crate::actors::Kit;
 use crate::bridge::with;
 use crate::look::{BlobMaterial, Look, Paint, sheet, smooth};
 use crate::places::Shapes;
+use crate::ripples::Ripples;
 use crate::stage::Stands;
 use bevy::asset::{RenderAssetUsages, embedded_asset};
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
@@ -125,6 +126,7 @@ struct Mason<'a> {
     /// The paint of the nearest trees.
     leaf: Handle<BlobMaterial>,
     glass: &'a Handle<StandardMaterial>,
+    ripples: &'a Ripples,
 }
 
 impl Mason<'_> {
@@ -144,6 +146,7 @@ impl Mason<'_> {
             "bush" => self.shapes.bush.clone(),
             "leaves" => self.shapes.leaves.clone(),
             "crown" => self.shapes.crowns[1].clone(),
+            "board" => self.shapes.parts[crate::places::BOARD].clone(),
             "roof" => self.shapes.parts[2].clone(),
             "hull" => self.shapes.parts[11].clone(),
             "flag" => self.shapes.parts[13].clone(),
@@ -255,7 +258,7 @@ fn surround(
     mut commands: Commands,
     game: Res<Game>,
     kit: Option<Res<Kit>>,
-    shapes: Res<Shapes>,
+    (shapes, ripples): (Res<Shapes>, Res<Ripples>),
     paint: Res<Paint>,
     mut standing: Local<Option<usize>>,
     old: Query<Entity, With<Around>>,
@@ -278,7 +281,13 @@ fn surround(
         ..default()
     });
     let leaf = land.drawn.trees.first().map_or(0, |t| t.1);
-    let mason = Mason { kit: &kit, shapes: &shapes, leaf: paint.of_place(leaf), glass: &glass };
+    let mason = Mason {
+        kit: &kit,
+        shapes: &shapes,
+        leaf: paint.of_place(leaf),
+        glass: &glass,
+        ripples: &ripples,
+    };
     let mut rng = Rng::new(0xED6E + land.index() as u32);
 
     let view = meshes.add(opening());
@@ -330,14 +339,16 @@ fn surround(
         let long = 2.0 * reach / count;
         for k in 0..count as usize {
             i += 1;
-            let at = land.mid + out * edge + along * (long * (k as f32 + 0.5) - reach);
+            let spot = |k: f32| land.mid + out * edge + along * (long * (k + 0.5) - reach);
+            let water = |at: V2| land.high(at) < -0.8 || land.wet(at);
+            let at = spot(k as f32);
             let gap = land.exits.iter().any(|e| {
                 let (gate, width) = (e.at - land.mid, GAP + long * 0.5);
                 (gate - (at - land.mid)).dot(along).abs() < width
                     && (gate - (at - land.mid)).dot(out).abs() < 6.0
             });
             // Water and cliffs are a boundary of their own.
-            if gap || land.high(at) < -0.8 || land.wet(at) {
+            if gap || water(at) {
                 continue;
             }
             let step = Step { i, at: at - land.mid, long, south: side == 2, rng: &mut rng };
@@ -345,7 +356,16 @@ fn surround(
             commands.spawn((Stands(at), Around)).with_children(|p| {
                 // Local x runs along the boundary, and z points into the place.
                 let turn = Transform::from_rotation(Quat::from_rotation_y(yaw));
-                p.spawn((turn, Visibility::default())).with_children(|p| build(&mason, p, step));
+                p.spawn((turn, Visibility::default())).with_children(|p| {
+                    build(&mason, p, step);
+                    for side in [-1.0, 1.0] {
+                        let out = spot(k as f32 + side * 1.6);
+                        let deep = land.high(out) - land.high(at);
+                        if water(spot(k as f32 + side)) && land.high(out) < -0.5 {
+                            finish(&mason, p, long, side, deep, side > 0.0);
+                        }
+                    }
+                });
             });
         }
     }
@@ -411,6 +431,46 @@ fn rails(m: &Mason, p: &mut ChildSpawnerCommands, s: &Step, paint: &str, heights
     m.line(p, paint, [-end, 0.0, 0.0], [-end, top, 0.0], 0.07);
     for &y in heights {
         m.line(p, paint, [-end, y, 0.0], [end, y, 0.0], 0.05);
+    }
+}
+
+/// Where a boundary meets water it does not simply stop. On one bank it runs out into a
+/// small pier, on the other its last rails come down to the ground. `side` is where the
+/// water lies, and `deep` how far below the ground here.
+fn finish(m: &Mason, p: &mut ChildSpawnerCommands, s: f32, side: f32, deep: f32, pier: bool) {
+    let end = s * 0.5 * side;
+    let x = |d: f32| end + d * side;
+    let post = |p: &mut ChildSpawnerCommands, d: f32, z: f32, low: f32, top: f32| {
+        m.put(p, "board", "wood", [x(d), (low + top) / 2.0, z], [0.17, top - low, 0.17], NONE);
+    };
+    let rail = |p: &mut ChildSpawnerCommands, a: [f32; 3], b: [f32; 3]| {
+        m.line(p, "wood", [x(a[0]), a[1], a[2]], [x(b[0]), b[1], b[2]], 0.055);
+    };
+    post(p, 0.0, 0.0, -0.3, 1.25);
+    if !pier {
+        rail(p, [0.0, 1.05, 0.0], [1.5, -0.1, 0.0]);
+        rail(p, [0.0, 0.6, 0.0], [0.9, -0.1, 0.0]);
+        return;
+    }
+    const LONG: f32 = 5.2;
+    let deck = (deep + 0.55).clamp(0.1, 0.35);
+    for z in [0.62, 2.0] {
+        rail(p, [0.0, 1.05, 0.0], [1.3, deck + 0.9, z]);
+    }
+    for i in 0..13 {
+        let d = (i as f32 + 0.5) * LONG / 13.0;
+        m.put(p, "board", "trunk", [x(d), deck, 1.3], [LONG / 13.0 * 0.95, 0.1, 1.7], NONE);
+    }
+    for z in [0.5, 2.1] {
+        let q = Quat::from_rotation_y(FRAC_PI_2);
+        m.put(p, "board", "wood", [x(LONG * 0.5), deck - 0.1, z], [0.12, 0.18, LONG], q);
+        for d in [1.3, 3.1, 4.95] {
+            post(p, d, z, deep - 0.7, deck + if d > 4.0 { 0.55 } else { 0.95 });
+            if d + 0.4 > LONG || deep < -0.4 {
+                m.ripples.around(p, Vec3::new(x(d), deep + 0.1, z), 0.36);
+            }
+        }
+        rail(p, [1.3, deck + 0.9, z], [3.1, deck + 0.9, z]);
     }
 }
 
@@ -768,7 +828,7 @@ const LOOKS: [(&str, f32, Build); 25] = [
 ];
 
 /// What the gateways of a road look like, where they are not simply clean.
-const ROADS: [(&str, &str); 26] = [
+pub const ROADS: [(&str, &str); 26] = [
     ("ashmere-marrowby", "devotable"),
     ("ashmere-tangle", "overgrown"),
     ("cupfall-marrowby", "overgrown"),

@@ -82,6 +82,8 @@ pub struct Look {
     pub calm: bool,
     /// Shows enemy health as bars. Off unless the player asks for it.
     pub bars: bool,
+    /// Shows what stands far away in every place.
+    pub far: bool,
     /// Whether everything takes the colours of the place's map.
     pub mapped: bool,
     /// Where the view is heading, and where it is: 0 is 2.5D, 1 is 3D.
@@ -108,6 +110,7 @@ impl Default for Look {
             contrast: false,
             calm: false,
             bars: false,
+            far: true,
             mapped: true,
             deep_goal: 0.0,
             deep: 0.0,

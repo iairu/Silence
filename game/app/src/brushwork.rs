@@ -338,6 +338,39 @@ fn grows(mut mesh: Mesh, how: f32) -> Mesh {
     mesh
 }
 
+/// A sawn board, one unit in size. Its strokes end where the wood ends, so that what is
+/// built of boards, such as a bridge, has a straight edge.
+pub fn board() -> Mesh {
+    let b = Bristles {
+        flow: Flow::Forward,
+        cover: 60,
+        edge: 0,
+        length: 0.2,
+        width: 0.12,
+        inset: Some(0.0),
+    };
+    let mut mesh = grows(paint_over(Cuboid::new(1.0, 1.0, 1.0).into(), b), FLAT);
+    let of = |mesh: &Mesh, name| match mesh.attribute(name) {
+        Some(VertexAttributeValues::Float32x4(v)) => v.clone(),
+        _ => vec![],
+    };
+    let normals = floats3(&mesh, Mesh::ATTRIBUTE_NORMAL);
+    let (runs, cards) = (of(&mesh, Mesh::ATTRIBUTE_TANGENT), of(&mesh, Mesh::ATTRIBUTE_COLOR));
+    if let Some(VertexAttributeValues::Float32x3(points)) =
+        mesh.attribute_mut(Mesh::ATTRIBUTE_POSITION)
+    {
+        for (i, p) in points.iter_mut().enumerate().filter(|(i, _)| cards[*i][2] > 0.5) {
+            let run = Vec3::new(runs[i][0], runs[i][1], runs[i][2]);
+            let side = normals[i].cross(run);
+            let reach = (run * cards[i][0]).abs() + (side * cards[i][1]).abs();
+            let room = (Vec3::splat(0.5) - reach).max(Vec3::ZERO);
+            let at = Vec3::from(*p);
+            *p = at.clamp(-room, room).to_array();
+        }
+    }
+    mesh
+}
+
 /// The walls of a house or a tower, one unit in size: planks and plaster.
 pub fn walls(mesh: Mesh) -> Mesh {
     let b = Bristles {

@@ -4,13 +4,14 @@ const KEY = "untitled-rpg.settings";
 export const KEYS = {
   up: "KeyW", down: "KeyS", left: "KeyA", right: "KeyD", attack: "KeyJ", guard: "KeyK",
   dodge: "Space", sprint: "ShiftLeft", eat: "KeyC", map: "KeyM", menu: "Tab",
+  skills: "KeyN", settings: "KeyO", controls: "KeyH", chat: "Enter", pause: "KeyP",
   view: "KeyV", lookLeft: "Comma", lookRight: "Period",
 };
 
 /// These never change, whatever the other keys are set to. Y and Z trade places
 /// between keyboard layouts, so both do the same.
 export const FIXED = {
-  KeyB: "inventory", KeyF: "interact", KeyQ: "ability0", KeyE: "ability1", KeyR: "ability2", KeyT: "ability3",
+  KeyB: "inventory", KeyI: "inventory", KeyF: "interact", KeyQ: "ability0", KeyE: "ability1", KeyR: "ability2", KeyT: "ability3",
   KeyG: "ability4", KeyY: "ability5", KeyZ: "ability5", KeyX: "ability6",
 };
 
@@ -43,7 +44,7 @@ export const LOOK = {
 };
 
 const start = {
-  bars: false, base: 0, step: 0, strokes: 1, rich: 1, blur: 1, contrast: matchMedia("(prefers-contrast: more)").matches,
+  bars: false, strike: true, far: true, base: 0, step: 0, strokes: 1, rich: 1, blur: 1, contrast: matchMedia("(prefers-contrast: more)").matches,
   calm: matchMedia("(prefers-reduced-motion: reduce)").matches, speed: 1, volume: 0.5, music: 0.6, size: 1,
   colours: "map", view: "2.5D", turnSpeed: 1, curves: LOOK.curves, mapCurves: LOOK.mapCurves, smear: LOOK.smear, mapSmear: LOOK.mapSmear, mirror: false, sharp: false, reds: LOOK.reds, keys: { ...KEYS },
 };

@@ -7,6 +7,7 @@
 use crate::Game;
 use crate::brushwork;
 use crate::look::{BlobMaterial, Grows, Paint};
+use crate::ripples::Ripples;
 use crate::stage::{Border, Hangs, Hilly, Sky, Stands, campfire, sky};
 use bevy::asset::RenderAssetUsages;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
@@ -14,6 +15,7 @@ use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use rpg_core::land::{Land, MEADOW, Prop, hard};
 use rpg_core::math::{Rng, V2, v2};
+use std::f32::consts::TAU;
 
 pub struct PlacesPlugin;
 
@@ -22,6 +24,10 @@ impl Plugin for PlacesPlugin {
         app.add_systems(Update, raise);
     }
 }
+
+/// Where these are in `Shapes::parts`.
+const HULL: usize = 11;
+pub const BOARD: usize = 16;
 
 /// Belongs to the place that stands now, and goes with it.
 #[derive(Component)]
@@ -35,7 +41,7 @@ pub struct Shapes {
     pub trunk: Handle<Mesh>,
     pub slab: Handle<Mesh>,
     /// In the order of `SHAPES` in `scripts/towns.py`.
-    pub parts: [Handle<Mesh>; 16],
+    pub parts: [Handle<Mesh>; 17],
     pub crowns: [Handle<Mesh>; 4],
     pub bush: Handle<Mesh>,
     /// A hewn stone, one unit wide.
@@ -71,6 +77,7 @@ impl Shapes {
                 add(brushwork::pennant(1.0)),
                 add(brushwork::pennant(0.5)),
                 add(brushwork::stick()),
+                add(brushwork::board()),
             ],
             crowns: brushwork::crowns().map(&mut add),
             block: add(brushwork::block()),
@@ -120,6 +127,94 @@ fn hills(land: &Land) -> Mesh {
         .with_inserted_indices(Indices::U32(faces))
 }
 
+/// A bush with leaves of this paint. Every third one carries berries or blossom.
+fn bush(
+    commands: &mut Commands,
+    (shapes, paint): (&Shapes, &Paint),
+    at: V2,
+    (leaves, size): (usize, f32),
+    (turn, berry): (f32, f32),
+) -> Entity {
+    let mut root = commands.spawn((Stands(at), Built));
+    root.with_children(|p| {
+        p.spawn((
+            Mesh3d(shapes.bush.clone()),
+            MeshMaterial3d(paint.of_place(leaves)),
+            Transform::from_rotation(Quat::from_rotation_y(turn * TAU)).with_scale(Vec3::new(
+                size,
+                size * (0.8 + 0.3 * berry),
+                size,
+            )),
+            Grows,
+        ));
+        let name = ["crimson", "cream", "gold"][(berry * 9.0) as usize % 3];
+        for i in 0..if berry < 0.35 { 7 } else { 0 } {
+            let a = i as f32 * 2.4 + turn;
+            let up = 0.3 + 0.07 * i as f32;
+            let out = 0.42 * (1.0 - (up - 0.3).powi(2));
+            p.spawn((
+                Mesh3d(shapes.parts[9].clone()),
+                MeshMaterial3d(paint.get(name)),
+                Transform::from_xyz(a.cos() * out * size, up * size, a.sin() * out * size)
+                    .with_scale(Vec3::splat(0.07)),
+                NotShadowCaster,
+            ));
+        }
+    });
+    root.id()
+}
+
+/// Where a tree meets the ground: roots, a hollow now and then, and rings on the water if
+/// it stands in some.
+fn foot(
+    p: &mut ChildSpawnerCommands,
+    (shapes, paint, ripples): (&Shapes, &Paint, &Ripples),
+    (n, size, slim): (usize, f32, f32),
+    wet: bool,
+    toward: f32,
+) {
+    let mut root =
+        |a: Vec3, b: Vec3, thick: f32| {
+            let turn = Quat::from_rotation_arc(Vec3::Y, (b - a).normalize_or(Vec3::Y));
+            p.spawn((
+                Mesh3d(shapes.trunk.clone()),
+                MeshMaterial3d(paint.get("trunk")),
+                Transform::from_translation((a + b) / 2.0)
+                    .with_rotation(turn)
+                    .with_scale(Vec3::new(thick, a.distance(b) / 1.8, thick)),
+            ));
+        };
+    let count = if wet { 5 } else { 4 };
+    for i in 0..count {
+        let a = (i as f32 + 0.35 * (n as f32 * 1.7 + i as f32 * 2.3).sin()) * TAU / count as f32;
+        let out = Vec3::new(a.cos(), 0.0, a.sin());
+        let bend = Vec3::new(-a.sin(), 0.0, a.cos()) * 0.22 * (i as f32 * 2.9 + n as f32).sin();
+        let reach = if wet { 1.15 } else { 0.72 };
+        let knee = out * reach * 0.55 + Vec3::Y * if wet { 0.34 } else { 0.13 };
+        let high = if wet { 0.85 } else { 0.42 };
+        root((out * 0.1 * slim + Vec3::Y * high) * size, knee * size, 0.34 * slim * size);
+        root(knee * size, (out * reach + bend - Vec3::Y * 0.16) * size, 0.22 * slim * size);
+    }
+    if n % 5 == 2 && slim > 0.85 {
+        let face = Quat::from_rotation_y(toward);
+        for (name, wide, tall, far) in
+            [("bark", 0.155, 0.235, 0.205), ("dark", 0.105, 0.175, 0.235)]
+        {
+            p.spawn((
+                Mesh3d(shapes.parts[9].clone()),
+                MeshMaterial3d(paint.get(name)),
+                Transform::from_translation(face * Vec3::new(0.0, 0.95, far) * size)
+                    .with_rotation(face)
+                    .with_scale(Vec3::new(wide, tall, 0.05) * size),
+                NotShadowCaster,
+            ));
+        }
+    }
+    if wet {
+        ripples.around(p, Vec3::Y * 0.1, 0.95 * size);
+    }
+}
+
 /// Bushes stand where the map has grass, clear of everything one walks up to. They are
 /// soft: one can walk through them. Each takes the colour of the nearest tree.
 fn bushes(commands: &mut Commands, land: &Land, shapes: &Shapes, paint: &Paint) {
@@ -144,30 +239,7 @@ fn bushes(commands: &mut Commands, land: &Land, shapes: &Shapes, paint: &Paint) 
             let far = |t: &&(u8, usize, f32, f32, f32)| v2(t.2, t.3).dist(here);
             let leaves = tree.min_by(|a, b| far(a).total_cmp(&far(b))).map_or(*colour, |t| t.1);
             let size = 1.1 + 0.9 * grow;
-            commands.spawn((Stands(at), Built)).with_children(|p| {
-                let leaves = (
-                    Mesh3d(shapes.bush.clone()),
-                    MeshMaterial3d(paint.of_place(leaves)),
-                    Transform::from_rotation(Quat::from_rotation_y(turn * std::f32::consts::TAU))
-                        .with_scale(Vec3::new(size, size * (0.8 + 0.3 * berry), size)),
-                    Grows,
-                );
-                p.spawn(leaves);
-                // Every third one carries berries or blossom.
-                let name = ["crimson", "cream", "gold"][(berry * 9.0) as usize % 3];
-                for i in 0..if berry < 0.35 { 7 } else { 0 } {
-                    let a = i as f32 * 2.4 + turn;
-                    let up = 0.3 + 0.07 * i as f32;
-                    let out = 0.42 * (1.0 - (up - 0.3).powi(2));
-                    p.spawn((
-                        Mesh3d(shapes.parts[9].clone()),
-                        MeshMaterial3d(paint.get(name)),
-                        Transform::from_xyz(a.cos() * out * size, up * size, a.sin() * out * size)
-                            .with_scale(Vec3::splat(0.07)),
-                        NotShadowCaster,
-                    ));
-                }
-            });
+            bush(commands, (shapes, paint), at, (leaves, size), (turn, berry));
         }
     }
 }
@@ -175,7 +247,7 @@ fn bushes(commands: &mut Commands, land: &Land, shapes: &Shapes, paint: &Paint) 
 pub fn raise(
     mut commands: Commands,
     game: Res<Game>,
-    shapes: Res<Shapes>,
+    (shapes, ripples): (Res<Shapes>, Res<Ripples>),
     mut standing: Local<Option<usize>>,
     old: Query<Entity, With<Built>>,
     mut paint: ResMut<Paint>,
@@ -226,6 +298,13 @@ pub fn raise(
         root.with_children(|p| {
             for part in thing.parts.as_chunks::<11>().0 {
                 let [shape, colour, x, y, z, w, h, d, yaw, pitch, roll] = *part;
+                // Boats and the posts of a pier stand in rings on the water.
+                let under = land.high(thing.at + v2(x, z));
+                let post = thing.flat && shape as usize == BOARD && h > 1.5;
+                if under < -0.5 && (shape as usize == HULL || post) {
+                    let wide = if post { 0.34 } else { 0.45 * w.max(d) };
+                    ripples.around(p, Vec3::new(x, if post { under + 0.1 } else { 0.1 }, z), wide);
+                }
                 let mesh = &shapes.parts[(shape as usize).min(shapes.parts.len() - 1)];
                 p.spawn((
                     Mesh3d(mesh.clone()),
@@ -251,8 +330,28 @@ pub fn raise(
             ((t.0, t.1, at.x, at.y, size), true)
         })
     });
-    for ((kind, colour, x, y, size), border) in trees.chain(border) {
-        let mut root = commands.spawn((Stands(land.mid + v2(x, y)), Built));
+    let mut rng = Rng::new(0xF007 + land.index() as u32);
+    let rows = drawn.trees.len() + drawn.border.len() * 3;
+    for (n, ((kind, colour, x, y, size), border)) in trees.chain(border).enumerate() {
+        let at = land.mid + v2(x, y);
+        let wet = land.high(at) < -0.5;
+        // Bushes grow at the foot of most trees, except where many trees already hide it.
+        let last = border && !(n - drawn.trees.len()).is_multiple_of(3);
+        for _ in 0..if wet || last || rows > 900 { 0 } else { 2 } {
+            let (a, far, grow) = (rng.unit() * TAU, 0.75 + 0.4 * rng.unit(), rng.unit());
+            let (pick, berry) = (rng.unit(), rng.unit());
+            let to = at + v2(a.cos(), a.sin()) * (far * size);
+            let clear =
+                land.people.iter().map(|p| p.at).chain([land.camp]).all(|b| b.dist(to) > 2.2);
+            if pick < 0.72 && clear && land.high(to) > -0.3 {
+                let it = (colour, size * (0.75 + 0.6 * grow));
+                let it = bush(&mut commands, (&shapes, &paint), to, it, (a, berry));
+                if border {
+                    commands.entity(it).insert(Border);
+                }
+            }
+        }
+        let mut root = commands.spawn((Stands(at), Built));
         if border {
             root.insert(Border);
         }
@@ -260,6 +359,10 @@ pub fn raise(
         let tall = [1.0, 0.8, 1.15, 1.45][kind as usize % 4];
         let slim = [1.0, 0.9, 0.7, 0.6][kind as usize % 4];
         root.with_children(|p| {
+            if !last || wet {
+                let to = land.mid - at;
+                foot(p, (&shapes, &paint, &ripples), (n, size, slim), wet, to.x.atan2(to.y));
+            }
             p.spawn((
                 Mesh3d(shapes.trunk.clone()),
                 MeshMaterial3d(paint.get("trunk")),

@@ -1,14 +1,17 @@
 /* The drawn interface kit on everything outside the menu. High contrast leaves all of it out. */
 
 :root:not(.contrast) {
-  :is(#ask, #hud, #debug) button { padding: .3rem 1rem .4rem; color: #f6ecd2; background: none; border: 0; border-radius: 0; text-shadow: 0 1px 2px #000;
+  :is(#ask, #pause, #hud, #debug) button { padding: .3rem 1rem .4rem; color: #f6ecd2; background: none; border: 0; border-radius: 0; text-shadow: 0 1px 2px #000;
     border-image: url(ui/button.webp) 15 16 17 16 fill / .6rem .65rem .7rem .65rem; }
-  :is(#ask, #hud, #debug) button:is(:hover, [aria-pressed=true], .save) { border-image-source: url(ui/button-lit.webp); border-image-slice: 18 20 20 20 fill; }
+  :is(#ask, #pause, #hud, #debug) button:is(:hover, :focus-visible, [aria-pressed=true], .save) { border-image-source: url(ui/button-lit.webp); border-image-slice: 18 20 20 20 fill; }
 
   /* The end of the game, and questions. */
   #over h2 { display: grid; place-items: center; width: min(34rem, 92vw); aspect-ratio: 5.92; color: #f6ecd2; font-size: min(3rem, 7.6vw);
     background: url(ui/banner.webp) center / 100% 100% no-repeat; text-shadow: 0 2px 4px #000; }
   #over { justify-items: center; }
+  :is(#pause, #chat) { padding: 2.6rem 2.6rem 2.8rem; color: #f6ecd2; background: #101c1ee0 content-box; border: 0; border-radius: 0; border-image: url(ui/panel.webp) 14 34 34 14 fill / 1rem 2.4rem 2.4rem 1rem; }
+  :is(#pause, #chat) { background: none; }
+  #compass { background: url(ui/unknown.webp) center / 100% no-repeat; }
   #ask { padding: 2.2rem 2.4rem 2.6rem; color: #f6ecd2; background: none; border: 0; border-radius: 0; border-image: url(ui/panel.webp) 14 34 34 14 fill / 1rem 2.4rem 2.4rem 1rem; }
 
   /* Messages, goals and talk. */

@@ -1,5 +1,6 @@
 // The menu: gear, skills, settings, controls.
 import { settings, change, KEYS, FIXED } from "./settings.js";
+import { keyName } from "./windows.js";
 
 const TABS = ["Inventory", "Skills", "Settings", "Controls"];
 const dialog = document.querySelector("#menu");
@@ -166,6 +167,8 @@ function options() {
     slider("Turning speed in 3D", "turnSpeed", 0.3, 2.5, 0.1),
     choice("Colours", "colours", [["Like the map", "map"], ["As before", "before"]]),
     toggle("Bars and numbers", "bars"),
+    toggle("Something far away", "far"),
+    toggle("Held blows can strike townsfolk", "strike"),
     choice("Game speed", "speed", [["Full", 1], ["85%", 0.85], ["70%", 0.7], ["50%", 0.5]]),
     choice("Text size", "size", [["Normal", 1], ["Large", 1.25], ["Largest", 1.5]]),
     toggle("High contrast", "contrast"),
@@ -195,13 +198,14 @@ function options() {
 const NAMES = {
   up: "Up", down: "Down", left: "Left", right: "Right", attack: "Attack, hold for a heavy one",
   guard: "Guard, just in time to parry", dodge: "Dodge", sprint: "Sprint",
-  eat: "Eat", map: "Map", menu: "Menu",
+  eat: "Eat", map: "Map", menu: "Inventory and the other pages", skills: "Skills", settings: "Settings", controls: "Controls",
+  chat: "Chat", pause: "Pause, as Escape does",
   view: "Switch between 2.5D and 3D", lookLeft: "Turn left in 3D", lookRight: "Turn right in 3D",
 };
 
 function controls() {
   const row = (name) => {
-    const b = button(settings.keys[name].replace(/^Key|^Digit/, ""), () => {
+    const b = button(keyName(settings.keys[name]), () => {
       b.textContent = "Press a key…";
       const take = (e) => {
         e.preventDefault();
@@ -217,15 +221,15 @@ function controls() {
         draw();
       };
       addEventListener("keydown", take, { capture: true, once: true });
-    }, { "aria-label": `${NAMES[name]}: ${settings.keys[name]}. Change key` });
+    }, { "aria-label": `${NAMES[name]}: ${keyName(settings.keys[name])}. Change key` });
     return el("div", { className: "setting" }, el("span", {}, NAMES[name]), b);
   };
   return [
     el("p", {}, "Mouse: left attacks, right guards. Arrow keys also move. Without a mouse, attacks turn to the nearest enemy."),
-    el("p", {}, "In 3D, the mouse, a finger on the picture or the right stick turns the view. Press Escape to free the mouse."),
-    el("p", {}, "Gamepad: X attack, left shoulder guard, B dodge, right shoulder sprint, A use, Y eat, back button map. Directional pad: four abilities, three more while holding the right shoulder."),
+    el("p", {}, "In 3D, the mouse, a finger on the picture or the right stick turns the view. Opening anything frees the mouse at once."),
+    el("p", {}, "Gamepad: X attack, left shoulder guard, B dodge, right shoulder sprint, A use, Y eat, start button pause, back button map. In menus the directional pad moves, A picks and B goes back. Directional pad: four abilities, three more while holding the right shoulder."),
     el("p", {}, "Touch: drag the stick past its edge to sprint."),
-    ...[["Inventory", "B"], ["Interact", "F"], ["Abilities, explained under Skills", "Q, E, R, T, G, Y or Z, X"]].map(([name, key]) => el("div", { className: "setting" },
+    ...[["Pause", "Escape"], ["Inventory", "B or I"], ["Interact", "F"], ["Abilities, explained under Skills", "Q, E, R, T, G, Y or Z, X"]].map(([name, key]) => el("div", { className: "setting" },
       el("span", {}, name), el("span", {}, key))),
     ...Object.keys(NAMES).map(row),
     button("Reset keys", () => { change({ keys: { ...KEYS } }); draw(); }),

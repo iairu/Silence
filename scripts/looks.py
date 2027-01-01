@@ -165,6 +165,12 @@ def near(a, b):
     return (2 + m / 256) * (r - r2) ** 2 + 4 * (g - g2) ** 2 + (2 + (255 - m) / 256) * (bl - b2) ** 2
 
 
+# Two who stand somewhere only for a quest.
+GUESTS = {
+    ("honeyfold", "Treasure hunter"): dict(male=1, weight=.35, muscle=.5, skin="tan", hair="wild", hc="dark", top="#a8683a", vest="#2f7a84", skirt="#3a3656", trousers="#3a3656", cape="#7a4a34", scarf="#c8503c", hat=["brim", "#7c5b47"], beard="short", eye="#6a5a3a", brow=[-.2, .2], mouth="smirk"),
+    ("plumb", "Clerk"): dict(toon=1, male=0, weight=.35, muscle=.3, skin="fair", hair="bun", hc="grey", top="#4b6fae", skirt="#3a3656", gown=1, scarf="#f0e4cc", glasses=1, mouth="calm", hold="paper"),
+}
+
 towns = {"noonstead": {role: dict(d) for role, d in NOONSTEAD.items()}}
 for town, t in PEOPLE.items():
     source, program = {}, ast.parse(open(f"{ART}/t_{town}.py").read()).body
@@ -180,6 +186,9 @@ for town, t in PEOPLE.items():
         if not fn:
             sys.exit(f"{town}: no painting of {p['name']}")
         towns.setdefault(town, {})[p["role"]] = look(fn, shared, f"{p['role']}. {p['look']}")
+
+for (town, role), d in GUESTS.items():
+    towns.setdefault(town, {}).setdefault(role, dict(d))
 
 # Everybody's cloth comes from a few dyed rolls, so that the phone's memory holds them.
 CLOTH = ["top", "skirt", "trousers", "apron", "vest", "scarf", "cape", "brace"]

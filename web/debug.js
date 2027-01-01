@@ -273,6 +273,6 @@ export function setup(api) {
     if (e.code === "F2" && !e.repeat && (isOpen() || game.ready())) {
       e.preventDefault();
       if (isOpen()) close(); else game.open();
-    } else if (e.code === "Escape" && isOpen()) close();
+    } else if (e.code === "Escape" && isOpen()) { e.preventDefault(); close(); }
   });
 }

@@ -3,8 +3,17 @@ import { settings, onChange } from "./settings.js";
 import { TUNES } from "./music-list.js";
 
 let ctx;
+/// The pause menu stops every sound where it is, and lets it go on from there.
+let quiet = false;
+export function silence(on) {
+  quiet = on;
+  if (on) ctx?.suspend();
+  else ctx?.resume();
+}
+
 export function wake() {
   ctx ??= new AudioContext();
+  if (quiet) return;
   if (ctx.state === "suspended") ctx.resume();
   tune();
 }
@@ -86,6 +95,7 @@ const sounds = {
   toll: () => { tone("sine", 196, 190, 1.4, 0.22); tone("sine", 523, 515, 0.9, 0.07); },
   caw: () => { tone("sawtooth", 620, 430, 0.12, 0.1); tone("sawtooth", 600, 400, 0.14, 0.1, 0.16); },
   stole: () => tone("sawtooth", 500, 900, 0.18, 0.12),
+  struck: () => { tone("triangle", 190, 70, 0.16, 0.4); tone("sine", 520, 300, 0.2, 0.08, 0.05); },
   hit: () => tone("triangle", 220, 90, 0.1, 0.35),
   hurt: () => tone("sawtooth", 160, 60, 0.22, 0.25),
   block: () => tone("square", 180, 140, 0.08, 0.12),

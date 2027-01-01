@@ -325,6 +325,20 @@ fn settle(
         });
         cast.people.push((root.id(), body));
     }
+    // Those who stand here only for something one comes across.
+    let quests = rpg_core::quest::QUESTS.iter().filter(|q| q.place == land.id);
+    for (town, c) in quests.flat_map(|q| q.cast.iter().map(move |c| (&q.town, c))) {
+        let d = dress::townsperson(town, &c.0);
+        let paint = plain.add(face(&mut images, &d));
+        let size = Transform::from_scale(Vec3::splat(dress::tall(&d, c.1)));
+        let mut root = commands.spawn(Stands(V2 { x: c.1, y: c.2 }));
+        root.with_children(|p| {
+            p.spawn((size, Visibility::default())).with_children(|p| {
+                dress::figure(p, &kit, &d, Some(&paint), false, false);
+            });
+        });
+        cast.others.push(root.id());
+    }
     for &(_, at, _) in land.props.iter().filter(|p| p.0 == Prop::Scarecrow) {
         let arms = ("slab", "tan", [0.0, 1.7, 0.0], [1.7, 0.16, 0.16]);
         let mut root = commands.spawn(Stands(at));
@@ -347,11 +361,15 @@ fn draw_people(
 ) {
     let t = time.elapsed_secs();
     let ease = 1.0 - (-5.0 * time.delta_secs()).exp();
-    for ((_, body), person) in cast.people.iter().zip(&game.rules.land().people) {
+    for (i, ((_, body), person)) in cast.people.iter().zip(&game.rules.land().people).enumerate() {
         let Ok(mut m) = transforms.get_mut(*body) else { continue };
         let to = game.rules.body.at - person.at;
         let facing = if to.len() < 5.0 { to } else { V2 { x: person.at.x.sin() * 0.7, y: 1.0 } };
         m.rotation = m.rotation.slerp(yaw(facing), ease);
+        let down = game.rules.down(i);
+        if down > 0.0 {
+            m.rotation = yaw(facing) * Quat::from_rotation_x(-1.45 * down);
+        }
         if !look.calm {
             m.scale.y = 1.0 + 0.015 * (t * 1.8 + person.at.x).sin();
         }
@@ -1692,6 +1710,7 @@ fn start_effects(mut commands: Commands, kit: Res<Kit>, game: Res<Game>) {
                     }
                 }
             }
+            Event::Struck { at } => put(&kit.ring, &kit.glow, *at, 0.0, 0.3, 1.2, 0.25),
             Event::Dash => put(&kit.fan, &kit.glow, b.at, angle + PI, 0.5, 2.0, 0.3),
             Event::Flow => put(&kit.ring, &kit.glow, b.at, 0.0, 2.4, 0.5, 0.35),
             Event::Puff { at } => put(&kit.ring, &kit.glow, *at, 0.0, 0.4, 2.4, 0.4),

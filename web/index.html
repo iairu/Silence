@@ -34,7 +34,9 @@
   </section>
   <p id="goal"></p>
   <div id="boss" hidden><span></span><div class="bar"><i></i></div></div>
+  <div id="cross" aria-hidden="true" hidden><i></i></div>
   <nav class="corner">
+    <div id="compass" role="img" aria-label="You face north"><div><b>N</b><b>E</b><b>S</b><b>W</b><i></i></div></div>
     <button id="viewButton" type="button" aria-label="3D view" aria-pressed="false">2.5D</button>
     <button id="mapButton" type="button" aria-label="Map" aria-pressed="false"><img src="ui/icon-map.webp" alt=""></button>
     <button id="menuButton" type="button" aria-label="Menu"><img src="ui/icon-menu.webp" alt=""></button>
@@ -75,6 +77,15 @@
   <div class="tabs" role="tablist"></div>
   <div id="page" role="tabpanel" tabindex="-1"></div>
   <button id="closeMenu" type="button" aria-label="Back to the game"></button>
+</dialog>
+<dialog id="pause" aria-labelledby="paused">
+  <h1 id="paused">Paused</h1>
+  <div></div>
+</dialog>
+<dialog id="chat" aria-labelledby="said">
+  <h1 id="said">Chat</h1>
+  <ol tabindex="0" aria-labelledby="said"></ol>
+  <button type="button" class="shut" aria-label="Back to the game"></button>
 </dialog>
 <section id="place" class="on" aria-live="polite">
   <img class="tiny" alt="">

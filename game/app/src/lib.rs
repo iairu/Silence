@@ -7,12 +7,14 @@ mod brushwork;
 mod dress;
 mod edges;
 mod face;
+mod far;
 mod filter;
 mod flame;
 mod look;
 mod places;
 mod props;
 mod recipes;
+mod ripples;
 mod sky;
 mod stage;
 
@@ -65,6 +67,8 @@ fn run() {
             edges::EdgesPlugin,
             flame::FlamePlugin,
             sky::SkyPlugin,
+            far::FarPlugin,
+            ripples::RipplesPlugin,
             actors::ActorsPlugin,
         ))
         .add_systems(PreUpdate, advance)
@@ -131,6 +135,7 @@ fn note(event: &Event, screen: &dyn Fn(V2) -> Value) -> Option<Value> {
         Event::Swing { heavy, round } => {
             json!({"k": if *heavy { "heavy" } else if *round { "round" } else { "swing" }})
         }
+        Event::Struck { .. } => json!({"k": "struck"}),
         Event::Dash => json!({"k": "dash"}),
         Event::Combo { count } => json!({"k": "combo", "n": count}),
         Event::Flow => json!({"k": "flow"}),
@@ -252,6 +257,8 @@ fn picture(w: &Rules) -> Value {
         "talk": w.talk.as_ref().map(|t| t.now()),
         // Answers to pick from, once everything is said.
         "asks": w.talk.as_ref().filter(|t| t.last()).map(|t| &t.asks),
+        // Which of them were said before.
+        "old": w.talk.as_ref().filter(|t| t.last()).map(|t| &t.old),
         "speaker": w.speaker().map(|s| s.0),
         "place": w.land().index(),
         // Why one cannot go on here, and the numbers of the places one can reach from here.

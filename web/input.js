@@ -20,8 +20,30 @@ let is3D = false;
 let edge = 0;
 let before = 0;
 
+/// What the player last used: "keys", "touch" or "pad". Hints name its buttons.
+export let device = matchMedia("(pointer: coarse)").matches ? "touch" : "keys";
+
+/// Gives the mouse back to the player and stops the view where it is.
+export function free() {
+  edge = 0;
+  turnPad = [0, 0];
+  freed = true;
+  document.exitPointerLock?.();
+}
+let freed = false;
+
+/// The mouse turns the view again, if the browser lets it.
+export function hold() {
+  freed = false;
+  if (is3D && device === "keys" && !document.pointerLockElement) grab();
+}
+let grab = () => {};
+
+/// Where blows go in 2.5D, as far from the middle as the mouse is, or null without a mouse.
+export const aimed = () => aim;
+
 export function deep(yes) {
-  if (is3D && !yes) document.exitPointerLock?.();
+  if (is3D && !yes) { freed = true; document.exitPointerLock?.(); }
   is3D = yes;
   edge = 0;
 }
@@ -46,12 +68,27 @@ export function letGo() {
   pressed = 0;
 }
 
-const named = (code) => FIXED[code] ?? ARROWS[code] ?? Object.keys(settings.keys).find((k) => settings.keys[k] === code);
+export const named = (code) => FIXED[code] ?? ARROWS[code] ?? Object.keys(settings.keys).find((k) => settings.keys[k] === code);
+
+/// These open and close from anywhere in the game, so the page itself listens for them.
+export const WINDOWS = new Set(["inventory", "skills", "settings", "controls", "menu", "map", "chat", "pause"]);
 
 export function listen(canvas, isPlaying) {
+  grab = () => canvas.requestPointerLock?.()?.catch?.(() => {});
+  // Escape takes the mouse back without ever reaching the page, so this is how it is told.
+  document.addEventListener("pointerlockchange", () => {
+    if (document.pointerLockElement) {
+      // Something opened while the browser was still thinking about it.
+      if (freed || !isPlaying()) document.exitPointerLock();
+      return;
+    }
+    if (!freed && isPlaying()) actions.lost?.();
+  });
+  addEventListener("pointerdown", (e) => { device = e.pointerType === "touch" ? "touch" : "keys"; }, true);
   addEventListener("keydown", (e) => {
+    device = "keys";
     const name = named(e.code);
-    if (!name || !isPlaying() || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!name || WINDOWS.has(name) || !isPlaying() || e.ctrlKey || e.metaKey || e.altKey) return;
     // Enter and Space keep working on a focused button.
     if (e.target.closest?.("button") && (e.code === "Space" || e.code === "Enter")) return;
     e.preventDefault();
@@ -73,7 +110,7 @@ export function listen(canvas, isPlaying) {
   };
   canvas.addEventListener("pointermove", (e) => {
     if (e.pointerType === "mouse") point(e);
-    if (!is3D || !isPlaying()) return;
+    if (!is3D || !isPlaying() || document.body.classList.contains("choosing")) return;
     if (e.pointerType === "mouse") {
       look(e.movementX * 0.004, e.movementY * 0.003);
       // Where a page may not hold the mouse, its edges go on turning.
@@ -87,9 +124,9 @@ export function listen(canvas, isPlaying) {
   canvas.addEventListener("pointerleave", () => { edge = 0; });
   let finger = null;
   canvas.addEventListener("pointerdown", (e) => {
-    if (!is3D || !isPlaying()) return;
+    if (!is3D || !isPlaying() || document.body.classList.contains("choosing")) return;
     if (e.pointerType !== "mouse") finger = { id: e.pointerId, x: e.clientX, y: e.clientY };
-    else if (!document.pointerLockElement) canvas.requestPointerLock?.()?.catch?.(() => {});
+    else if (!document.pointerLockElement) { freed = false; grab(); }
   });
   for (const end of ["pointerup", "pointercancel"]) addEventListener(end, (e) => { if (finger?.id === e.pointerId) finger = null; });
   canvas.addEventListener("pointerdown", (e) => {
@@ -141,6 +178,26 @@ function touch() {
   }
 }
 
+/// The gamepad in menus: up and down go through the buttons, A picks one, B and start go back.
+export function menuPad(box, back) {
+  const p = navigator.getGamepads?.().find((g) => g?.connected && g.mapping === "standard");
+  if (!p) return;
+  const now = [0, 1, 9, 12, 13, 14, 15].reduce((all, i) => all | (p.buttons[i]?.pressed ? 1 << i : 0), 0);
+  const fresh = now & ~menuWas;
+  menuWas = now;
+  // Whatever closed the menu is not pressed again in the game.
+  padWas = -1;
+  if (!fresh) return;
+  device = "pad";
+  const all = [...box.querySelectorAll("button:not(:disabled), input")].filter((b) => b.checkVisibility?.() ?? true);
+  const at = all.indexOf(document.activeElement);
+  const step = fresh & (1 << 12 | 1 << 14) ? -1 : fresh & (1 << 13 | 1 << 15) ? 1 : 0;
+  if (step) all[(Math.max(at, step < 0 ? 0 : -1) + step + all.length) % all.length]?.focus();
+  else if (fresh & 1) document.activeElement?.click?.();
+  else back();
+}
+let menuWas = -1;
+
 let turnPad = [0, 0];
 function gamepad() {
   const p = navigator.getGamepads?.().find((g) => g?.connected && g.mapping === "standard");
@@ -156,7 +213,9 @@ function gamepad() {
   const now = held | taps | extra | ability;
   const fresh = now & ~padWas;
   padWas = now;
-  if (fresh & (1 << 20)) actions.menu?.();
+  menuWas = -1;
+  if (fresh || Math.hypot(p.axes[0], p.axes[1]) > 0.4) device = "pad";
+  if (fresh & (1 << 20)) actions.pause?.();
   if (fresh & (1 << 21)) actions.map?.();
   const [x, y, ax, ay] = p.axes;
   if (is3D) turnPad = Math.hypot(ax, ay) > 0.2 ? [ax, ay] : [0, 0];

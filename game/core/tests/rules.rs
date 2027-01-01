@@ -7,6 +7,7 @@ use rpg_core::land::{Land, MEADOW, NOONSTEAD, keep_out};
 use rpg_core::math::{Rng, v2};
 use rpg_core::player::Act;
 use rpg_core::quest::QUESTS;
+use rpg_core::talk::Topic;
 use rpg_core::who::Who;
 use rpg_core::{Command, Event, Input, World};
 
@@ -482,7 +483,7 @@ fn the_start_is_calm_and_the_warden_waits_in_the_test_level() {
     let mut w = World::new(1);
     w.hero.meals = 2;
     w.step(Input::default());
-    assert_eq!(w.foes.len(), 6);
+    assert_eq!(w.foes.len(), 7);
     assert!(w.foes.iter().all(|f| f.foe != Foe::Warden && f.home.dist(NOONSTEAD.camp) > 10.0));
     let before = serde_json::to_string(&w.save()).unwrap();
     w.command(Command::Demo);
@@ -693,11 +694,14 @@ fn a_way_opens_once_somebody_has_told_it() {
     let road = town.exits[0].to.clone();
     let i = town.people.iter().position(|p| p.road == road).unwrap();
     w.body.at = town.people[i].at + v2(0.0, 1.2);
-    for (talk, said) in town.people[i].talk.iter().enumerate() {
+    let who = &town.people[i];
+    approach(&mut w, &who.who);
+    for (talk, said) in who.talk.iter().enumerate() {
         assert!(!w.knows(&road), "not after {talk} talks");
-        w.step(Input { interact: true, ..WALK });
+        if talk > 0 {
+            assert!(bring_up(&mut w, Topic::Way));
+        }
         assert_eq!(&w.talk.as_ref().unwrap().now(), said);
-        w.step(Input { interact: true, ..WALK });
     }
     assert!(w.knows(&road) && w.events.contains(&Event::Learned));
 
@@ -784,19 +788,46 @@ fn go_to(w: &mut World, place: &str) {
     }
 }
 
-/// Talks with somebody until they ask for an answer, or until they have said it all.
-fn hear(w: &mut World, who: &str) {
+/// Walks up to somebody and begins a conversation.
+fn approach(w: &mut World, who: &str) {
     let person = w.land().people.iter().find(|p| p.who == who).expect(who);
     w.foes.clear();
+    w.talk = None;
     w.body.fight = 0.0;
     w.body.at = person.at + v2(0.0, 1.2);
-    for _ in 0..30 {
-        if w.talk.as_ref().is_some_and(|t| t.last() && !t.asks.is_empty()) {
-            return;
-        }
+    w.step(Input { interact: true, ..WALK });
+    assert!(w.talk.is_some(), "{who} says nothing");
+}
+
+/// Goes on until there is something to answer.
+fn hear_out(w: &mut World) {
+    while w.talk.as_ref().is_some_and(|t| !t.last() || t.asks.is_empty()) {
         w.step(Input { interact: true, ..WALK });
     }
-    panic!("{who} asks for nothing");
+}
+
+/// Brings something up, wherever it is among the topics. False if it is not.
+fn bring_up(w: &mut World, topic: Topic) -> bool {
+    for _ in 0..8 {
+        hear_out(w);
+        let topics = w.talk.as_ref().map_or(vec![], |t| t.topics.clone());
+        let n = topics.iter().position(|t| *t == topic);
+        let Some(n) = n.or_else(|| topics.iter().position(|t| *t == Topic::More)) else {
+            return false;
+        };
+        w.command(Command::Answer { n });
+        if topics[n] == topic {
+            return true;
+        }
+    }
+    false
+}
+
+/// Walks up to somebody and brings up their quest, until they ask for an answer.
+fn hear(w: &mut World, who: &str) {
+    approach(w, who);
+    assert!(bring_up(w, Topic::Quest), "{who} asks for nothing");
+    hear_out(w);
 }
 
 /// A journey that stands in the town of this quest and has just taken it on.
@@ -804,6 +835,9 @@ fn take_on(i: usize) -> World {
     let q = &QUESTS[i];
     let mut w = World::new(3);
     go_to(&mut w, &q.town);
+    if q.giver.is_empty() {
+        return w;
+    }
     hear(&mut w, &q.giver);
     w.command(Command::Answer { n: 0 });
     assert!(w.talk.is_none() && w.goal() == q.task, "{}", q.id);
@@ -819,7 +853,10 @@ fn look_around(w: &mut World, quest: usize) {
         assert_eq!(w.nearby(), Some(spot.does.as_str()));
         w.step(Input { interact: true, ..WALK });
         assert!(w.talk.as_ref().expect(&spot.does).now().len() > 10);
-        if w.nearby().is_some() {
+        for _ in 0..spot.says.len().max(1) {
+            if w.nearby().is_none() {
+                break;
+            }
             w.step(Input { interact: true, ..WALK });
         }
     }
@@ -829,7 +866,7 @@ fn look_around(w: &mut World, quest: usize) {
 }
 
 #[test]
-fn every_answer_to_every_quest_pays_the_same() {
+fn every_answer_without_a_price_of_its_own_pays_the_same() {
     for (i, q) in QUESTS.iter().enumerate() {
         let mut pay = vec![];
         for n in 0..q.choices.len() {
@@ -843,23 +880,106 @@ fn every_answer_to_every_quest_pays_the_same() {
             w.command(Command::Answer { n });
             assert_eq!(w.heard.quests[&q.id].said, Some(n));
             assert!(w.talk.is_some() && q.teaches.is_none_or(|a| w.can(a)));
-            pay.push((w.hero.level, w.hero.xp, w.drops.len()));
+            if q.choices[n].gets.is_none() {
+                pay.push((w.hero.level, w.hero.xp, w.drops.len()));
+            }
 
             // It is over, and stays over in the save.
             let save = serde_json::to_string(&w.save()).unwrap();
             let mut again = World::from_save(serde_json::from_str(&save).unwrap());
-            assert!(again.spots().is_empty());
-            // With nothing else to talk about.
-            again.goals.stook = true;
+            assert!(!q.spots.iter().any(|s| again.spots().contains(&s.at)), "{}", q.id);
             go_to(&mut again, &q.town);
-            let at = again.land().people.iter().find(|p| p.who == q.giver).unwrap().at;
-            again.foes.clear();
-            again.body.at = at + v2(0.0, 1.2);
-            again.step(Input { interact: true, ..WALK });
-            assert_eq!(again.talk.unwrap().now(), q.later);
+            if q.giver.is_empty() {
+                again.foes.clear();
+                again.body.at = q.spots.last().unwrap().at;
+                again.step(Input { interact: true, ..WALK });
+            } else {
+                approach(&mut again, &q.giver);
+                assert!(bring_up(&mut again, Topic::Quest));
+            }
+            assert_eq!(again.talk.unwrap().words, [q.later.as_str()]);
         }
         assert!(pay.iter().all(|p| *p == pay[0]), "{}: {pay:?}", q.id);
     }
+}
+
+/// Everybody always offers something to say, and every topic leads back to more.
+#[test]
+fn there_is_always_something_to_choose() {
+    let mut met = 0;
+    for land in rpg_core::land::lands().iter().filter(|l| !l.road && !l.exits.is_empty()) {
+        let mut w = World::new(1);
+        go_to(&mut w, &land.id);
+        for p in &land.people {
+            approach(&mut w, &p.who);
+            hear_out(&mut w);
+            let t = w.talk.as_ref().unwrap();
+            assert!((2..=5).contains(&t.asks.len()), "{}/{}: {:?}", land.id, p.who, t.asks);
+            assert_eq!(t.topics.last(), Some(&Topic::Off));
+            assert!(bring_up(&mut w, Topic::Say(0)), "{}/{}", land.id, p.who);
+            assert!(bring_up(&mut w, Topic::Say(2)) && bring_up(&mut w, Topic::Off));
+            assert!(w.talk.is_none());
+            met += 1;
+        }
+    }
+    assert!(met > 200);
+}
+
+#[test]
+fn a_direction_by_the_compass_opens_a_way() {
+    let mut w = World::new(1);
+    approach(&mut w, "Cobbler");
+    assert!(!w.knows("highbrook-noonstead") && bring_up(&mut w, Topic::Points));
+    assert!(w.knows("highbrook-noonstead"));
+}
+
+fn hold_attack(w: &mut World, seconds: f32) {
+    for _ in 0..(seconds * 60.0) as usize {
+        w.step(Input { attack: true, ..WALK });
+    }
+    w.step(WALK);
+}
+
+#[test]
+fn only_a_held_blow_strikes_townsfolk_and_they_remember_it() {
+    let mut w = World::new(1);
+    approach(&mut w, "Baker");
+    let i = w.land().people.iter().position(|p| p.who == "Baker").unwrap();
+    hold_attack(&mut w, 0.2);
+    assert!(w.heard.anger.is_empty() && w.down(i) == 0.0);
+    hold_attack(&mut w, 0.6);
+    assert!(w.down(i) > 0.5 && w.heard.anger["noonstead"].blows == 1);
+    for _ in 0..180 {
+        w.step(WALK);
+    }
+    // Sorry, said soon enough, keeps it between the two.
+    let mut sorry = World::from_save(w.save());
+    sorry.body.at = w.body.at;
+    w.step(Input { interact: true, ..WALK });
+    assert_eq!(w.talk.as_ref().unwrap().asks.len(), 3);
+    w.command(Command::Answer { n: 0 });
+    assert_eq!(w.heard.anger["noonstead"].blows, 0);
+
+    // Not said, they stay silent for two nights, and the town for two quests.
+    sorry.foes.clear();
+    sorry.step(Input { interact: true, ..WALK });
+    assert_eq!(sorry.talk.as_ref().unwrap().asks.len(), 2);
+    sorry.command(Command::Answer { n: 1 });
+    for _ in 0..2 {
+        sorry.body.at = sorry.land().camp;
+        sorry.step(Input { interact: true, ..WALK });
+    }
+    approach(&mut sorry, "Baker");
+    assert!(bring_up(&mut sorry, Topic::Way) && !sorry.heard.anger.is_empty());
+}
+
+#[test]
+fn a_setting_keeps_everybody_safe() {
+    let mut w = World::new(1);
+    w.command(Command::Gentle { on: true });
+    approach(&mut w, "Baker");
+    hold_attack(&mut w, 1.0);
+    assert!(w.heard.anger.is_empty());
 }
 
 #[test]
@@ -870,7 +990,7 @@ fn driving_off_the_boars_solves_the_furrows_too() {
     let mut w = World::from_save(w.save());
     w.body.at = v2(33.0, -40.0) + w.land().mid;
     let boars: Vec<usize> = (0..w.foes.len()).filter(|k| w.foes[*k].foe == Foe::Boar).collect();
-    assert_eq!(boars.len(), 2);
+    assert_eq!(boars.len(), 3);
     for k in boars {
         w.foes[k].health = 0.0;
     }
@@ -890,7 +1010,7 @@ fn one_can_say_no_and_ask_again() {
     let mut w = World::new(3);
     hear(&mut w, "Ploughman");
     w.command(Command::Answer { n: 1 });
-    assert!(w.heard.quests.is_empty() && w.spots().is_empty());
+    assert!(w.heard.quests.is_empty() && w.talk.as_ref().unwrap().now() == QUESTS[2].no);
     hear(&mut w, "Ploughman");
 }
 
@@ -1382,37 +1502,17 @@ fn halves_that_are_left_alone_find_each_other() {
 }
 
 #[test]
-fn rumours_come_after_the_rest_and_end_with_what_they_are_about() {
+fn rumours_end_with_what_they_are_about() {
     for r in rpg_core::quest::RUMOURS.iter() {
-        let town = Land::named(&r.town).unwrap();
-        let person = town.people.iter().find(|p| p.who == r.who).expect(&r.who);
         for beaten in [false, true] {
             let mut w = World::new(5);
             go_to(&mut w, &r.town);
             w.goals.stook = beaten;
-            let mut heard = 0;
-            for talk in 0..person.talk.len() + 4 {
-                w.foes.clear();
-                w.body.at = person.at + v2(0.0, 1.2);
-                for _ in 0..40 {
-                    w.step(Input { interact: true, ..WALK });
-                    if let Some(t) = &w.talk {
-                        let says = t.now();
-                        if says.contains(r.line.as_str()) {
-                            assert!(talk >= person.talk.len());
-                            heard += 1;
-                        }
-                        if !t.asks.is_empty() && t.last() {
-                            w.command(Command::Answer { n: 0 });
-                        }
-                    }
-                    w.step(WALK);
-                    if w.talk.is_none() {
-                        break;
-                    }
-                }
+            approach(&mut w, &r.who);
+            assert_eq!(bring_up(&mut w, Topic::Rumour), !beaten, "{}", r.who);
+            if !beaten {
+                assert_eq!(w.talk.unwrap().now(), r.line);
             }
-            assert_eq!(heard > 0, !beaten, "{}", r.who);
         }
     }
 }
