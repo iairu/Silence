@@ -18,3 +18,15 @@ lto = "thin"
 codegen-units = 4
 strip = "debuginfo"
 panic = "abort"
+
+# These only run while the game starts, so they may be a little slower and smaller.
+[profile.web.package.naga]
+opt-level = "z"
+[profile.web.package.wesl]
+opt-level = "z"
+[profile.web.package.wgsl-parse]
+opt-level = "z"
+[profile.web.package.bevy_reflect]
+opt-level = "z"
+[profile.web.package.winit]
+opt-level = "z"

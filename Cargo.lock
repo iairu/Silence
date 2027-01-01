@@ -1761,15 +1761,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "bevy_water"
-version = "0.20.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ca0ac215ef93ff22443af4e0102853ebcb3214f9c0a1c14689b3ee628127b8f2"
-dependencies = [
- "bevy",
-]
-
-[[package]]
 name = "bevy_window"
 version = "0.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4320,7 +4311,6 @@ name = "rpg-app"
 version = "0.1.0"
 dependencies = [
  "bevy",
- "bevy_water",
  "rpg-core",
  "serde",
  "serde_json",

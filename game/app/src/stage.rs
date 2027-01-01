@@ -22,7 +22,6 @@ use bevy::light::{
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
-use bevy_water::material::{StandardWaterMaterial, WaterMaterial, WaterMaterialPlugin};
 use rpg_core::healer::Speaker;
 use rpg_core::land::{Land, MEADOW, Prop, top};
 use rpg_core::math::{Rng, V2, v2};
@@ -69,8 +68,7 @@ pub struct StagePlugin;
 
 impl Plugin for StagePlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins(WaterMaterialPlugin)
-            .insert_resource(DirectionalLightShadowMap { size: 2048 })
+        app.insert_resource(DirectionalLightShadowMap { size: 2048 })
             .insert_resource(GlobalAmbientLight {
                 color: Color::srgb(0.75, 0.82, 1.0),
                 brightness: 650.0,
@@ -129,7 +127,6 @@ fn build(
     mut images: ResMut<Assets<Image>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut plain: ResMut<Assets<Plain>>,
-    mut water: ResMut<Assets<StandardWaterMaterial>>,
     paint: Res<Paint>,
     shapes: Res<Shapes>,
 ) {
@@ -167,20 +164,14 @@ fn build(
         MeshMaterial3d(paint.get("ground")),
     ));
 
-    // The pond: water from bevy_water with a sandy shore over its edge.
+    // The pond: still water with a sandy shore over its edge.
     let (pond, radius) = MEADOW.pond.unwrap();
     commands.spawn((
         Mesh3d(meshes.add(disc(radius))),
-        MeshMaterial3d(water.add(StandardWaterMaterial {
-            base: StandardMaterial { perceptual_roughness: 0.25, ..default() },
-            extension: WaterMaterial {
-                amplitude: 0.35,
-                deep_color: Color::srgb(0.30, 0.52, 0.62),
-                coord_scale: Vec2::splat(radius * 2.0 * 5.0),
-                // Waves live in the shading only, so none can dip under the ground.
-                quality: 2,
-                ..default()
-            },
+        MeshMaterial3d(plain.put(StandardMaterial {
+            base_color: Color::srgb(0.30, 0.52, 0.62),
+            perceptual_roughness: 0.25,
+            ..default()
         })),
         Transform::from_translation(ground(pond) + Vec3::Y * 0.62),
         NotShadowCaster,
