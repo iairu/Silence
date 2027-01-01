@@ -129,7 +129,8 @@ try {
   await page.evaluate(async () => { (await import("./input.js")).turn[0] = -Math.PI / 2; });
   const from = await spot();
   await page.keyboard.down("w");
-  await page.waitForTimeout(700);
+  // As far as it takes, not as long: a slow machine draws only a few pictures a second.
+  for (let i = 0; i < 100 && from[0] - (await spot())[0] < 1.2; i++) await page.waitForTimeout(100);
   await page.keyboard.up("w");
   const to = await spot();
   assert.ok(from[0] - to[0] > 1 && Math.abs(to[1] - from[1]) < 1, `3D walk went from ${from} to ${to}`);
