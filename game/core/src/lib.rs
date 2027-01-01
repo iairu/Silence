@@ -10,6 +10,7 @@ pub mod math;
 pub mod player;
 pub mod skills;
 pub mod tuning;
+pub mod who;
 pub mod world;
 
 pub use math::V2;

@@ -83,7 +83,7 @@ function card(item, view, ...actions) {
   return el("div", { className: "item r" + item.rarity },
     icon(DRAWN[item.kind] ?? "amulet"),
     el("strong", {}, item.name),
-    el("small", {}, `${view.rarities[item.rarity]} · ${item.kind} · power ${item.power}`),
+    el("small", {}, [view.rarities[item.rarity], item.own ? "yours from the start" : item.kind, `power ${item.power}`].join(" · ")),
     item.trait && el("small", {}, item.trait),
     actions.length ? el("div", { className: "row" }, ...actions) : null);
 }
@@ -96,7 +96,7 @@ function gear() {
     v.armor ? card(v.armor, v) : empty("Armour", "no-tunic"),
     v.charm ? card(v.charm, v) : empty("Charm", "no-amulet")];
   return [
-    el("p", {}, `Level ${v.level}, ${Math.floor(v.xp * 100)}% of the way to the next. Meals: ${v.meals}. Next: ${v.goal}.`),
+    el("p", {}, `${v.who}, level ${v.level}, ${Math.floor(v.xp * 100)}% of the way to the next. Meals: ${v.meals}. Next: ${v.goal}.`),
     el("h2", {}, "Wearing"),
     el("div", { className: "items" }, ...worn),
     el("h2", {}, `Bag (${v.bag.length} of 24)`),

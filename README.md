@@ -28,6 +28,8 @@ Where to change something:
 - Things built out of strokes, edges included: `game/app/src/brushwork.rs`
 - The painting shown while logging in and leaving, one per place: `web/places.js`, `web/places.css`, `web/ui/places`
 - The main menu "By the fire": `web/title.js`, `web/title.css`, `web/ui/title`
+- The character choice and introductions, taken over as drawn by `scripts/screens.sh`: `web/ui/choice`, `web/ui/intro`
+- The twelve characters: what they carry in `game/core/src/who.rs`, what they wear in `game/app/src/dress.rs`
 - The menu screens: `web/menu.js`, `web/menu.css`; the drawn look of everything else: `web/drawn.css`; all drawings in `web/ui` come from `scripts/interface.py`
 - Brush strokes cut from Ondrej's art: `scripts/strokes.py` (sheets) and `scripts/dabs.py` (single ones)
 - Colour curves, blurred layers and their gradient maps over the whole picture: `web/debug.js` (debug panel, F2), `game/app/src/filter.rs`

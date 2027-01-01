@@ -3,6 +3,7 @@
 mod actors;
 mod bridge;
 mod brushwork;
+mod dress;
 mod filter;
 mod look;
 mod recipes;
@@ -13,9 +14,10 @@ use bevy::window::WindowResolution;
 use bridge::with;
 use look::{Look, smooth};
 use rpg_core::abilities::ABILITIES;
-use rpg_core::items::{KINDS, RARITIES};
+use rpg_core::items::{FIRST, KINDS, RARITIES};
 use rpg_core::math::V2;
 use rpg_core::skills::{SKILLS, open};
+use rpg_core::who::Who;
 use rpg_core::{Event, STEP, World as Rules};
 use serde_json::{Value, json};
 
@@ -177,10 +179,11 @@ fn tell_page(
     });
 }
 
-fn item(i: &rpg_core::items::Item) -> Value {
+fn item(i: &rpg_core::items::Item, who: Who) -> Value {
     json!({
         "id": i.id,
-        "name": i.name(),
+        "name": if i.id == FIRST { who.carries().0.into() } else { i.name() },
+        "own": i.id == FIRST,
         "kind": i.kind.name(),
         "rarity": i.rarity as usize,
         "power": i.power,
@@ -190,6 +193,7 @@ fn item(i: &rpg_core::items::Item) -> Value {
 
 fn picture(w: &Rules) -> Value {
     let (h, b) = (&w.hero, &w.body);
+    let item = |i: &rpg_core::items::Item| item(i, h.who);
     let boss = w
         .foes
         .iter()
@@ -217,6 +221,7 @@ fn picture(w: &Rules) -> Value {
             "keys": a.keys, "name": a.name, "text": a.text, "rest": a.rest, "left": left.ceil(),
         })).collect::<Vec<_>>(),
         "boss": boss,
+        "who": h.who.name(),
         "weapon": item(&h.weapon),
         "armor": h.armor.as_ref().map(item),
         "charm": h.charm.as_ref().map(item),

@@ -1,11 +1,15 @@
 use crate::combat::{Moves, Shape, moves};
-use crate::items::{Item, Kind, Slot, Trait};
+use crate::items::{FIRST, Item, Rarity, Slot, Trait};
 use crate::math::{V2, v2};
+use crate::who::Who;
 use serde::{Deserialize, Serialize};
 
 /// What the player keeps between visits.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Hero {
+    /// Who the player chose to be.
+    #[serde(default)]
+    pub who: Who,
     pub level: u32,
     pub xp: u32,
     pub known: Vec<String>,
@@ -19,6 +23,22 @@ pub struct Hero {
 }
 
 impl Hero {
+    pub fn new(who: Who) -> Hero {
+        let (_, kind, power) = who.carries();
+        Hero {
+            who,
+            level: 1,
+            xp: 0,
+            known: vec![],
+            bag: vec![],
+            weapon: Item { id: FIRST, kind, rarity: Rarity::Common, power, special: None },
+            armor: None,
+            charm: None,
+            scrap: [0; 4],
+            meals: 3,
+        }
+    }
+
     pub fn xp_needed(&self) -> u32 {
         30 + 25 * self.level
     }
@@ -79,23 +99,7 @@ impl Hero {
 
 impl Default for Hero {
     fn default() -> Self {
-        Hero {
-            level: 1,
-            xp: 0,
-            known: vec![],
-            bag: vec![],
-            weapon: Item {
-                id: 0,
-                kind: Kind::Blade,
-                rarity: crate::items::Rarity::Common,
-                power: 8,
-                special: None,
-            },
-            armor: None,
-            charm: None,
-            scrap: [0; 4],
-            meals: 3,
-        }
+        Hero::new(Who::default())
     }
 }
 

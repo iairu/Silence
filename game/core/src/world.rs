@@ -8,6 +8,7 @@ use crate::math::*;
 use crate::player::*;
 use crate::skills;
 use crate::tuning::{NORMAL, Tuning};
+use crate::who::Who;
 use serde::{Deserialize, Serialize};
 
 pub const HALF_W: f32 = 24.0;
@@ -103,7 +104,9 @@ pub enum Command {
     /// Saves, as every other choice does too, and changes nothing.
     Save,
     /// A new journey from the very beginning.
-    Begin,
+    Begin {
+        who: Who,
+    },
 }
 
 /// Something that happened, for the picture, the sound and the messages.
@@ -201,7 +204,7 @@ pub struct Goals {
 
 pub const SAVE_VERSION: u32 = 1;
 /// The only place there is so far. The page shows its painting, see `web/places.js`.
-const PLACE: &str = "greenmantle";
+const PLACE: &str = "noonstead";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Save {
@@ -425,7 +428,7 @@ impl World {
                 }
             }
             Command::Save => {}
-            Command::Begin => return self.begin_again(),
+            Command::Begin { who } => return self.begin_again(who),
             Command::ForgetAll => {
                 self.hero.known.clear();
                 self.body.health = self.body.health.min(self.hero.max_health());
@@ -445,7 +448,7 @@ impl World {
         if self.over() {
             self.ended += STEP;
             if input.interact && self.ended >= OVER_WAIT {
-                self.begin_again();
+                self.begin_again(self.hero.who);
             }
         } else if self.body.spirit {
             self.move_spirit(input);
@@ -915,10 +918,11 @@ impl World {
         self.body = Body { facing: self.body.facing, ..Body::new(self.body.at, health.ceil()) };
     }
 
-    fn begin_again(&mut self) {
+    fn begin_again(&mut self, who: Who) {
         // The numbering goes on, so nothing new is taken for something old.
         let (rng, next_id) = (self.rng.clone(), self.next_id);
-        *self = World::from_save(Save { rng, next_id, ..World::new(1).save() });
+        *self =
+            World::from_save(Save { hero: Hero::new(who), rng, next_id, ..World::new(1).save() });
         self.events.extend([Event::Began, Event::Saved]);
     }
 

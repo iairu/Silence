@@ -6,6 +6,8 @@ import * as menu from "./menu.js";
 import * as debug from "./debug.js";
 import * as places from "./places.js";
 import * as title from "./title.js";
+import { characterChoice } from "./ui/choice/character-choice.js";
+import { introduction } from "./ui/intro/introduction.js";
 import { play, wake } from "./sound.js";
 
 const SAVE = "untitled-rpg.save";
@@ -48,7 +50,7 @@ function apply() {
 
 /// Something lies over the game and takes the keys.
 const busy = () => menu.isOpen() || debug.isOpen();
-const pace = () => loaded && game.set_pace(settings.speed, !playing || mapOpen || busy() || document.hidden, title.isOpen() && !places.isOpen());
+const pace = () => loaded && game.set_pace(settings.speed, !playing || mapOpen || busy() || document.hidden, !playing && !places.isOpen());
 
 /// The save on this device, or null. Some private windows refuse to answer.
 function stored() {
@@ -94,7 +96,7 @@ function happened(n) {
     case "level": return say(`Level ${n.n}. You have a skill point`);
     case "rest": return say("Rested. The meadow is full again");
     case "lost": return say("A healer has died");
-    case "began": meals = null; return say("A new game begins");
+    case "began": meals = null; return say("A new journey begins");
     case "fell": return say("You fell. Your things are safe");
     case "died": return n.text === "The Warden" ? say("The Warden is defeated") : null;
   }
@@ -229,6 +231,7 @@ function ask(text, yes, no) {
   });
 }
 
+let intro;
 const apple = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 let install = null;
 
@@ -260,14 +263,31 @@ async function login() {
   await places.done(begin);
 }
 
-async function fresh() {
+/// A new journey: who will it be, then how they came here.
+function fresh() {
   wake();
-  if (stored()) {
-    if (!await ask("Start a new journey? The one you have will be lost.", "Start anew", "Keep mine")) return;
-    game.command('{"do":"begin"}');
-    waiting = true;
-  }
-  begin();
+  title.close();
+  $("#choice").hidden = false;
+  const close = () => { choice.remove(); $("#choice").hidden = true; };
+  const choice = characterChoice($("#choice"), {
+    base: "ui/choice/",
+    back: () => { close(); showTitle(); },
+    choose: async (who) => {
+      if (stored() && !await ask("Start a new journey? The one you have will be lost.", "Start anew", "Keep mine")) return choice.focus();
+      $("#intro").hidden = false;
+      const told = intro.show(who);
+      setTimeout(close, 500);
+      await told;
+      // The old journey is only gone now, at the very end.
+      game.command(JSON.stringify({ do: "begin", who }));
+      waiting = true;
+      begin();
+      setTimeout(() => { $("#intro").hidden = true; $("#intro .in").replaceChildren(); }, 500);
+    },
+  });
+  // Phones show only the faces; screen readers still get the names.
+  for (const r of choice.el.querySelectorAll("input")) r.ariaLabel = r.parentElement.textContent;
+  choice.focus();
 }
 
 /// Saves, shows that, and goes back to the main menu.
@@ -386,10 +406,12 @@ async function boot() {
     },
   }));
   let drawn = 0;
+  const told = introduction($("#intro"), "ui/intro/").then((i) => { intro = i; });
   const pictures = DRAWINGS.filter((d) => d.endsWith(".webp"));
   await Promise.all([
+    told,
     init({ module_or_path: new Response(counted, { headers: { "content-type": "application/wasm" } }) }),
-    ...["400", "700"].map((w) => document.fonts.load(`${w} 1rem Gaegu`)),
+    ...["400 1rem Gaegu", "700 1rem Gaegu", "700 1rem 'Gaegu as drawn'"].map((f) => document.fonts.load(f)),
     ...pictures.map((d) => places.fetched(d).then(() => tell("drawings", ++drawn / pictures.length))),
   ]);
   loaded = true;

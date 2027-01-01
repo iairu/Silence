@@ -5,6 +5,7 @@ use rpg_core::healer::{HEALERS, Unseen};
 use rpg_core::items::*;
 use rpg_core::math::{Rng, v2};
 use rpg_core::player::Act;
+use rpg_core::who::Who;
 use rpg_core::world::CAMP;
 use rpg_core::{Command, Event, Input, World};
 
@@ -230,7 +231,8 @@ fn a_new_journey_can_start_at_any_time() {
     let mut w = World::new(1);
     w.hero.level = 7;
     w.unseen.wounds = [1.0, 1.0];
-    w.command(Command::Begin);
+    w.command(serde_json::from_str(r#"{"do":"begin","who":"courier"}"#).unwrap());
+    assert!(w.hero.who == Who::Courier && w.hero.moves().ranged);
     assert!(w.hero.level == 1 && w.unseen.anyone() && w.events.contains(&Event::Saved));
 }
 

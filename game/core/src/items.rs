@@ -5,6 +5,8 @@ use crate::math::Rng;
 use serde::{Deserialize, Serialize};
 
 pub const BAG_SIZE: usize = 24;
+/// The weapon a character sets out with. Everything found later has a higher number.
+pub const FIRST: u32 = 0;
 /// Scrap of one rarity needed to forge an item of that rarity.
 pub const FORGE_COST: u32 = 3;
 

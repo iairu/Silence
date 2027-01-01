@@ -1,0 +1,128 @@
+{
+ "firstTown": {
+  "id": "noonstead",
+  "name": "Noonstead"
+ },
+ "characters": [
+  {
+   "id": "fighter",
+   "name": "Fighter",
+   "lines": [
+    "You guarded a gate for three years, and nobody ever came.",
+    "One night you left it for an hour. You never told anyone.",
+    "You have been walking ever since.",
+    "Ahead is a town called Noonstead. Its gate has no guard at all."
+   ]
+  },
+  {
+   "id": "helper",
+   "name": "Helper",
+   "lines": [
+    "You sat beside an old neighbour all winter.",
+    "“Will I see the spring?” they asked. “Of course,” you said.",
+    "The snow melted a week too late.",
+    "You took the first road out. The first smoke you see is Noonstead’s."
+   ]
+  },
+  {
+   "id": "traveller",
+   "name": "Traveller",
+   "lines": [
+    "You told everyone that you knew the way.",
+    "You followed a cart, then its tracks, then nothing at all.",
+    "“Lost?” asks a farmer. “No,” you say.",
+    "The farmer points anyway. Noonstead, says the sign."
+   ]
+  },
+  {
+   "id": "warden",
+   "name": "Warden",
+   "lines": [
+    "You swore to stand between one person and the world.",
+    "Once, they asked you to step aside. You did.",
+    "Nothing happened. They even thanked you.",
+    "Your sword has felt heavier since. You set it down for a moment outside Noonstead."
+   ]
+  },
+  {
+   "id": "linkbearer",
+   "name": "Linkbearer",
+   "lines": [
+    "Two friends gave you a promise to hold, one end each.",
+    "One of them let go.",
+    "You told the other that it still held.",
+    "Your chain drags on one side now. It leaves a crooked line all the way to Noonstead."
+   ]
+  },
+  {
+   "id": "reckoner",
+   "name": "Reckoner",
+   "lines": [
+    "People pay you to remember who owes what.",
+    "Last month, two of them remembered it differently. You said you were certain.",
+    "You have counted again every night since.",
+    "It is eleven miles to Noonstead. Or twelve."
+   ]
+  },
+  {
+   "id": "smith",
+   "name": "Smith",
+   "lines": [
+    "You mended every gate in your valley.",
+    "One hinge was bad. “It’ll hold,” you said.",
+    "It did, all autumn.",
+    "You left before the first snow. Noonstead is too far away to hear a gate fall."
+   ]
+  },
+  {
+   "id": "mender",
+   "name": "Mender",
+   "lines": [
+    "People with a fever will tell you anything.",
+    "You never repeat it.",
+    "Well. Once. You meant to help.",
+    "You packed your staff that same evening. In Noonstead, nobody knows you yet."
+   ]
+  },
+  {
+   "id": "hearthkeeper",
+   "name": "Hearthkeeper",
+   "lines": [
+    "Two people at your table weren’t speaking.",
+    "You told each of them that the other was sorry.",
+    "They hugged. You passed the bread.",
+    "You cook on the road now, for one. Noonstead smells of somebody else’s baking."
+   ]
+  },
+  {
+   "id": "bellringer",
+   "name": "Bellringer",
+   "lines": [
+    "You rang for every wedding in your village, and for every fire.",
+    "Once, you rang late. You said that the rope had caught.",
+    "Now your bell rides on your back, wrapped in cloth.",
+    "Noonstead has a fine tall tower. It is almost noon. You stop to listen."
+   ]
+  },
+  {
+   "id": "storyteller",
+   "name": "Storyteller",
+   "lines": [
+    "You tell a story about a traveller and a wolf.",
+    "Every night the wolf gets a little bigger.",
+    "Yesterday a child asked whether it was true. You opened your mouth and couldn’t remember.",
+    "Noonstead hasn’t heard the story yet."
+   ]
+  },
+  {
+   "id": "courier",
+   "name": "Courier",
+   "lines": [
+    "There is one letter left in your bag.",
+    "The rain took the name off it weeks ago. You told everyone it was delivered.",
+    "You still knock on doors with it, in every town.",
+    "The next door is in Noonstead."
+   ]
+  }
+ ]
+}

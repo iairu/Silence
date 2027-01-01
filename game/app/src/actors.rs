@@ -2,6 +2,7 @@
 
 use crate::Game;
 use crate::brushwork;
+use crate::dress;
 use crate::look::{BlobMaterial, Look, Paint};
 use crate::stage::{Stands, ground};
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
@@ -13,9 +14,10 @@ use rpg_core::abilities::{CAST_TIME, LEAP_TIME, MEND, SPIN, SPIN_REACH, SPIN_TIM
 use rpg_core::combat::{Shape, Zone, moves, strength};
 use rpg_core::enemy::{Enemy, Foe, Mood};
 use rpg_core::healer::HEALERS;
-use rpg_core::items::{Kind, Rarity};
+use rpg_core::items::{FIRST, Kind, Rarity};
 use rpg_core::math::V2;
 use rpg_core::player::Act;
+use rpg_core::who::Who;
 use rpg_core::world::{BODY, Loot};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
@@ -42,7 +44,7 @@ impl Plugin for ActorsPlugin {
 
 /// Shapes and see-through colours shared by everything here.
 #[derive(Resource)]
-struct Kit {
+pub struct Kit {
     ball: Handle<Mesh>,
     /// Eyes and other small things stay whole, so faces can be read.
     dot: Handle<Mesh>,
@@ -66,9 +68,10 @@ struct Kit {
     paint: HashMap<&'static str, Handle<BlobMaterial>>,
 }
 
-const PAINTS: [&str; 15] = [
+const PAINTS: [&str; 26] = [
     "cloth", "skin", "steel", "wood", "boar", "spitter", "mauler", "warden", "dark", "bone",
-    "fire", "wave", "seeker", "robe", "spirit",
+    "fire", "wave", "seeker", "robe", "spirit", "cream", "crimson", "navy", "violet", "green",
+    "teal", "gold", "ginger", "brown", "silver", "tan",
 ];
 
 #[derive(Clone)]
@@ -85,7 +88,7 @@ struct Rig {
 
 #[derive(Resource, Default)]
 struct Cast {
-    player: Option<(Rig, (Kind, bool))>,
+    player: Option<(Rig, Figure)>,
     foes: HashMap<u32, Rig>,
     shots: HashMap<u32, Entity>,
     loot: HashMap<u32, Entity>,
@@ -229,7 +232,7 @@ fn prepare(
 type Part = (Mesh3d, MeshMaterial3d<BlobMaterial>, Transform);
 
 impl Kit {
-    fn part(&self, mesh: &str, paint: &str, at: [f32; 3], scale: [f32; 3]) -> Part {
+    pub fn part(&self, mesh: &str, paint: &str, at: [f32; 3], scale: [f32; 3]) -> Part {
         let mesh = match mesh {
             "ball" => &self.ball,
             "dot" => &self.dot,
@@ -249,7 +252,7 @@ impl Kit {
     }
 }
 
-fn turned(mut part: Part, q: Quat) -> Part {
+pub fn turned(mut part: Part, q: Quat) -> Part {
     part.2.rotation = q;
     part
 }
@@ -270,9 +273,12 @@ fn yaw(facing: V2) -> Quat {
 
 // ---- player -----------------------------------------------------------------
 
-fn spawn_player(commands: &mut Commands, kit: &Kit, weapon: Kind, spirit: bool, at: V2) -> Rig {
-    // A spirit is the same person, all in one paint and without a weapon.
-    let paint = |name: &'static str| if spirit { "spirit" } else { name };
+/// Who it is, what they hold, whether it is still what they set out with, and
+/// whether they have fallen. Any change builds the figure anew.
+type Figure = (Who, Kind, bool, bool);
+
+fn spawn_player(commands: &mut Commands, kit: &Kit, figure: Figure, at: V2) -> Rig {
+    let (who, weapon, own, spirit) = figure;
     let mut body = Entity::PLACEHOLDER;
     let mut arm = Entity::PLACEHOLDER;
     let root = commands
@@ -281,31 +287,21 @@ fn spawn_player(commands: &mut Commands, kit: &Kit, weapon: Kind, spirit: bool, 
             body = p
                 .spawn((Transform::default(), Visibility::default()))
                 .with_children(|p| {
-                    p.spawn(kit.part("pill", paint("cloth"), [0.0, 0.72, 0.0], [0.62, 0.52, 0.52]));
-                    p.spawn(kit.part("ball", paint("skin"), [0.0, 1.42, 0.04], [0.33, 0.33, 0.33]));
-                    p.spawn(kit.part("ball", paint("dark"), [0.0, 1.64, -0.14], [0.34, 0.2, 0.3]));
-                    for x in [-0.12, 0.12] {
-                        // Tall eyes with a narrow pupil, as Ondrej draws them.
-                        p.spawn(kit.part("dot", "bone", [x, 1.53, 0.31], [0.095, 0.14, 0.05]));
-                        p.spawn(kit.part("dot", "dark", [x, 1.53, 0.36], [0.045, 0.1, 0.03]));
-                        p.spawn(kit.part(
-                            "pill",
-                            paint("dark"),
-                            [x * 1.4, 0.2, 0.0],
-                            [0.2, 0.2, 0.26],
-                        ));
-                    }
-                    if weapon == Kind::Blade && !spirit {
-                        p.spawn(turned(
-                            kit.part("ball", "wood", [-0.42, 0.85, 0.22], [0.38, 0.42, 0.1]),
-                            Quat::from_rotation_y(-0.4),
-                        ));
-                        p.spawn(kit.part("ball", "steel", [-0.46, 0.85, 0.32], [0.12, 0.12, 0.08]));
+                    dress::clothes(p, kit, who, spirit);
+                    if !spirit {
+                        match (who, weapon) {
+                            (Who::Hearthkeeper, Kind::Blade) => {
+                                dress::shield(p, kit, "steel", "dark")
+                            }
+                            (Who::Fighter, Kind::Blade) => dress::shield(p, kit, "wood", "steel"),
+                            (_, Kind::Blade) if !own => dress::shield(p, kit, "wood", "steel"),
+                            _ => {}
+                        }
                     }
                     arm = p
                         .spawn((Transform::from_xyz(0.36, 0.85, 0.1), Visibility::default()))
                         .with_children(|p| {
-                            if !spirit {
+                            if !spirit && !(own && dress::tool(p, kit, who)) {
                                 weapon_parts(p, kit, weapon);
                             }
                         })
@@ -358,12 +354,12 @@ fn draw_player(
 ) {
     let (hero, b) = (&game.rules.hero, &game.rules.body);
     let kind = hero.weapon.kind;
-    if cast.player.as_ref().is_none_or(|p| p.1 != (kind, b.spirit)) {
+    let figure = (hero.who, kind, hero.weapon.id == FIRST, b.spirit);
+    if cast.player.as_ref().is_none_or(|p| p.1 != figure) {
         if let Some((old, _)) = cast.player.take() {
             commands.entity(old.root).despawn();
         }
-        cast.player =
-            Some((spawn_player(&mut commands, &kit, kind, b.spirit, b.at), (kind, b.spirit)));
+        cast.player = Some((spawn_player(&mut commands, &kit, figure, b.at), figure));
         return;
     }
     let Some((rig, _)) = &cast.player else { return };

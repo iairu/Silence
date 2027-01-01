@@ -17,6 +17,8 @@
 <link rel="stylesheet" href="drawn.css">
 <link rel="stylesheet" href="places.css">
 <link rel="stylesheet" href="title.css">
+<link rel="stylesheet" href="ui/choice/character-choice.css">
+<link rel="stylesheet" href="ui/intro/introduction.css">
 </head>
 <body>
 <div id="stage"><canvas id="game" aria-label="Game view" tabindex="-1"></canvas></div>
@@ -57,6 +59,8 @@
 <main id="title" aria-label="Main menu">
   <p id="loading" role="status" hidden></p>
 </main>
+<section id="choice" hidden></section>
+<section id="intro" hidden></section>
 <dialog id="ask" aria-labelledby="askText">
   <p id="askText"></p>
   <div><button id="askYes" type="button"></button><button id="askNo" type="button"></button></div>

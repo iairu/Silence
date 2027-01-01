@@ -14,12 +14,17 @@ const TYPES = {
   ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm",
   ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json",
 };
+// Drawings that had to come over the network after the first loading bar. The offline
+// copy fetches them too, but not as pictures.
+let late = null;
 const server = createServer(async (req, res) => {
+  if (["image", "font"].includes(req.headers["sec-fetch-dest"])) late?.push(req.url);
   const path = normalize(new URL(req.url, "http://x").pathname);
   try {
     const file = join("dist", path.endsWith("/") ? path + "index.html" : path);
     const body = await readFile(file);
-    res.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream" }).end(body);
+    res.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream",
+      "cache-control": "max-age=600" /* as on GitHub Pages */ }).end(body);
   } catch {
     res.writeHead(404).end();
   }
@@ -45,9 +50,21 @@ const title = async () => {
   await item("new").waitFor({ timeout: 90_000 });
   await page.locator("#place").waitFor({ state: "hidden", timeout: 90_000 });
 };
+const choose = async (name) => {
+  await page.getByRole("radio", { name }).check({ force: true });
+  await picture("choice");
+  await page.getByRole("button", { name: "Choose " + name }).click();
+  if (await page.locator("#ask").isVisible()) await page.locator("#askYes").click();
+  await page.locator("#intro h1", { hasText: name }).waitFor();
+  await page.waitForTimeout(2000);
+  await picture("introduction");
+  await page.locator("#intro .in-skip").click();
+  await page.locator("#title").waitFor({ state: "hidden" });
+};
 const start = async (id = "continue") => {
   await title();
   await item(id).click();
+  if (id === "new") await choose("Warden");
   await page.waitForFunction(() => document.querySelector("#healthText").textContent.includes("/"), null, { timeout: 90_000 });
   await page.locator("#place").waitFor({ state: "hidden", timeout: 90_000 });
 };
@@ -66,9 +83,7 @@ try {
   await title();
   assert.equal(await item("continue").count(), 0);
   // Every drawing came with the first loading bar, so nothing flashes in later.
-  const late = [];
-  const watch = (r) => { if (r.url().includes("/ui/")) late.push(r.url()); };
-  page.on("request", watch);
+  late = [];
   await picture("title");
   await start("new");
   assert.equal(await page.locator("#title img").count(), 0);
@@ -188,7 +203,6 @@ try {
     localStorage.setItem(key, JSON.stringify({ ...save, spirit: { x: 7.8, y: 15.8 } }));
   });
 
-  page.off("request", watch);
   assert.deepEqual(late, []);
 
   // With the network gone, the installed copy still starts, save and all.
@@ -198,7 +212,7 @@ try {
   await context.setOffline(true);
   await page.reload();
   await title();
-  assert.equal(await item("continue").textContent(), "Continue The Greenmantle");
+  assert.equal(await item("continue").textContent(), "Continue Noonstead");
   await start();
 
   // The healer talks, then lifts the player where they stand.
@@ -238,21 +252,23 @@ try {
   await page.locator("#menuButton").click();
   await page.locator("#tab-Settings").click();
   await page.locator("#page button", { hasText: "Save and leave" }).click();
-  await page.locator("#place h2", { hasText: "The Greenmantle" }).waitFor();
+  await page.locator("#place h2", { hasText: "Noonstead" }).waitFor();
   await picture("leave");
   await title();
-  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("untitled-rpg.save")).place), "greenmantle");
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("untitled-rpg.save")).place), "noonstead");
 
   // A new journey asks first, then starts from the beginning.
   await page.evaluate(() => document.activeElement.blur());
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Enter");
-  await page.locator("#askNo").click();
+  // Changing one's mind leads back, with the journey still there.
+  await page.getByRole("button", { name: "Back" }).click();
+  assert.equal(await item("continue").count(), 1);
   await item("new").click();
-  await page.locator("#askYes").click();
-  await page.locator("#title").waitFor({ state: "hidden" });
-  await page.locator("#feed", { hasText: "A new game begins" }).waitFor();
+  await choose("Courier");
+  await page.locator("#feed", { hasText: "A new journey begins" }).waitFor();
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem("untitled-rpg.save")).hero.who === "courier");
   assert.deepEqual(errors, []);
   console.log("The browser game works, online and offline.");
 } catch (e) {

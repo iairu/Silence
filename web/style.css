@@ -1,5 +1,6 @@
 /* Gaegu runs small, so it is drawn a little larger than it asks for. */
 @font-face { font-family: Gaegu; font-weight: 400; src: url(ui/gaegu-400.woff2); font-display: swap; size-adjust: 113%; }
+@font-face { font-family: "Gaegu as drawn"; font-weight: 700; src: url(ui/gaegu-700.woff2); font-display: swap; }
 @font-face { font-family: Gaegu; font-weight: 700; src: url(ui/gaegu-700.woff2); font-display: swap; size-adjust: 113%; }
 
 :root {
@@ -96,6 +97,15 @@ button[aria-pressed=true], button[aria-selected=true] { background: var(--ink); 
 #loading { margin: 0; padding: 2rem max(2rem, 8vw); max-width: 44ch; line-height: 1.4; }
 
 @media (max-width: 40rem) { .spells:not(.spirit, .map) #hud:has(#touch:not([hidden])) #spells { grid-template-columns: repeat(4, auto); right: 1rem; bottom: 16rem; } .spells #hud:has(#touch:not([hidden])) #near { left: 1rem; bottom: 10.4rem; transform: none; padding: .4rem .8rem; } .vitals { width: 36vw; } #goal { top: 4.4rem; max-width: 80vw; width: max-content; } #hud:has(#touch:not([hidden])) #boss { bottom: 12rem; } #near { bottom: 34%; } #talk { bottom: calc(34% + 3.4rem); } }
+/* A new journey: the character choice and the chosen one's introduction, from ui/choice and ui/intro. */
+:is(#choice, #intro) { position: fixed; inset: 0; }
+#choice { background: #0a1516; }
+.contrast .cc { background-image: none !important; background-color: #000; --ink: #fff; --gold: #ffd27a; }
+.calm :is(.cc, .in) * { animation: none !important; transition: none !important; } .calm .in-air { display: none; }
+
+/* On a phone held sideways the whole story has to fit beside its button. */
+@container (max-height: 480px) and (min-aspect-ratio: 1/1) { .in .in-page { --u: calc(100cqh / 660); width: 50cqw; } .in .in-page p { margin-bottom: .3em; } }
+
 /* A question over the main menu. */
 #ask { inset: 0; margin: auto; height: max-content; width: min(25rem, 88vw); padding: 1.6rem; text-align: center; color: var(--ink); background: var(--panel); border: 2px solid var(--edge); border-radius: 1rem; }
 #ask::backdrop { background: #0a1214b0; }

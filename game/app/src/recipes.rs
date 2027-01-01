@@ -110,9 +110,17 @@ const BASE: Recipe = Recipe {
 };
 const SCENERY: Recipe = Recipe { place: Place::Scenery, rough: 0.95, ..BASE };
 const GROUND: Recipe = Recipe { place: Place::Ground, rough: 0.95, ..BASE };
+const CLOTH: Recipe = Recipe {
+    base: 0.6,
+    scale: 0.22,
+    layers: &[lay(Wide, 0.34, 0.5, 0.15), lay(Brushed, 0.16, 0.5, 0.15), lay(Rise, 0.3, 0.5, 0.5)],
+    brush: brush(Pencil, 0.55, 0.5),
+    ..BASE
+};
+const HAIR: Recipe = Recipe { base: 0.58, scale: 0.16, brush: brush(Grain, 0.5, 0.6), ..CLOTH };
 
 #[rustfmt::skip]
-pub const RECIPES: [Recipe; 22] = [
+pub const RECIPES: [Recipe; 33] = [
     // Cold hollows, moss, lichen, then dry straw where the sun lies.
     Recipe {
         name: "ground", base: 0.64, scale: 0.022, accent: 0.04,
@@ -258,6 +266,24 @@ pub const RECIPES: [Recipe; 22] = [
         map: &[(0.0, 0x1c1a2c), (0.3, 0x4c4658), (0.55, 0x8d8288), (0.78, 0xc9b9b0), (1.0, 0xf6ecdf)],
         layers: &[lay(Wide, 0.34, 0.5, 0.12), lay(Brushed, 0.18, 0.5, 0.15), lay(Rise, 0.3, 0.5, 0.5)],
         brush: brush(Pencil, 0.60, 0.50), rich: 0.3,
+        ..BASE
+    },
+    // Cloth and hair of the twelve characters, after their drawings.
+    Recipe { name: "cream", map: &[(0.0, 0x2a1a2c), (0.3, 0x7d6558), (0.55, 0xbfa583), (0.78, 0xe8d6b0), (1.0, 0xfff8e4)], ..CLOTH },
+    Recipe { name: "crimson", map: &[(0.0, 0x1e0618), (0.3, 0x6e1424), (0.55, 0xb02a30), (0.78, 0xdc5a42), (1.0, 0xffc49a)], ..CLOTH },
+    Recipe { name: "navy", map: &[(0.0, 0x080a2a), (0.3, 0x1c2c66), (0.55, 0x2f559c), (0.78, 0x5a8cc4), (1.0, 0xc4e4f4)], ..CLOTH },
+    Recipe { name: "violet", map: &[(0.0, 0x120822), (0.3, 0x38205c), (0.55, 0x5d3a8c), (0.78, 0x8d68b8), (1.0, 0xdcc4f0)], ..CLOTH },
+    Recipe { name: "green", map: &[(0.0, 0x06201c), (0.3, 0x14503a), (0.55, 0x2a864a), (0.78, 0x66b85c), (1.0, 0xdcf4a8)], ..CLOTH },
+    Recipe { name: "teal", map: &[(0.0, 0x062028), (0.3, 0x12545c), (0.55, 0x229088), (0.78, 0x5accb0), (1.0, 0xd4ffe4)], ..CLOTH },
+    Recipe { name: "gold", map: &[(0.0, 0x2c1210), (0.3, 0x7c4414), (0.55, 0xc8861e), (0.78, 0xf0be46), (1.0, 0xfff4b4)], ..CLOTH },
+    Recipe { name: "ginger", map: &[(0.0, 0x2a0c10), (0.3, 0x7c2c12), (0.55, 0xc85e1e), (0.78, 0xee9840), (1.0, 0xffe0a0)], ..HAIR },
+    Recipe { name: "brown", map: &[(0.0, 0x180c12), (0.3, 0x46281e), (0.55, 0x7a4c30), (0.78, 0xa87a50), (1.0, 0xe4c69a)], ..HAIR },
+    Recipe { name: "silver", map: &[(0.0, 0x20222e), (0.3, 0x5c6474), (0.55, 0x98a4b0), (0.78, 0xccd6da), (1.0, 0xffffff)], ..HAIR },
+    Recipe {
+        name: "tan", base: 0.66, scale: 0.11,
+        map: &[(0.0, 0x2c0c1c), (0.35, 0x6e3226), (0.6, 0xa8643e), (0.8, 0xce9060), (1.0, 0xf6d0a0)],
+        layers: &[lay(Wide, 0.07, 0.5, 0.25), lay(Rise, 0.06, 0.5, 0.5)],
+        brush: brush(Pencil, 0.10, 0.40), rich: 0.1,
         ..BASE
     },
     // The player after falling: breath on cold glass.

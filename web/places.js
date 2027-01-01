@@ -3,7 +3,7 @@
 // one who leaves. Every place gets the same frame, so it never hints at anything.
 
 /// The places the game has so far. `focus` is the part to keep on narrow screens.
-export const PLACES = { greenmantle: { name: "The Greenmantle", focus: 50 } };
+export const PLACES = { noonstead: { name: "Noonstead", focus: 50 }, greenmantle: { name: "The Greenmantle", focus: 50 } };
 
 const SAY = { first: () => "Loading", login: (name) => `Returning to ${name.replace(/^The /, "the ")}`, leave: () => "Saving your journey" };
 
@@ -15,9 +15,12 @@ let since = 0;
 const kept = [];
 export async function fetched(src) {
   const picture = new Image();
-  picture.src = src;
   kept.push(picture);
-  await picture.decode().catch(() => {});
+  const arrived = new Promise((done) => { picture.onload = picture.onerror = done; });
+  picture.src = src;
+  await arrived;
+  // The many large drawings of characters would fill a phone's memory all at once.
+  if (!/people|scenes|paintings/.test(src)) await picture.decode().catch(() => {});
 }
 
 /// The very first screen stays dark until its own frame is there.
