@@ -17,7 +17,7 @@
   #talk { padding: 1.1rem 2rem 1.4rem 1.6rem; background: none; border-radius: 0; border-image: url(ui/panel.webp) 14 34 34 14 fill / 1rem 2.4rem 2.4rem 1rem; }
 
   /* Keys on round badges. */
-  #hud:has(#touch[hidden]) #near::before { display: inline-grid; place-items: center; width: 1.8rem; height: 1.8rem; margin: -.2rem .6rem -.2rem -.2rem; padding: 0;
+  #hud:has(#touch[hidden]) :is(#near, #asks button)::before { display: inline-grid; place-items: center; width: 1.8rem; height: 1.8rem; margin: -.2rem .6rem -.2rem -.2rem; padding: 0;
     border: 0; background: url(ui/badge.webp) center / 100% no-repeat; font-size: .95rem; }
   #hud .corner button, #spells button { padding: .45rem; border-image: none; background: url(ui/slot.webp) center / 100% 100% no-repeat; opacity: .8; }
   #hud .corner button { width: 3rem; height: 3rem; }

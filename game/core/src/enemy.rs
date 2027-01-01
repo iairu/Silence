@@ -14,6 +14,10 @@ pub enum Foe {
     Listener,
     /// Gives back the last kind of blow that hit it.
     Nodder,
+    /// Fence posts on legs, three in a row. In line they share every blow.
+    Even,
+    /// White dust that hides in a cloud of itself. Only a hard blow clears it.
+    Flourling,
 }
 
 pub struct FoeStats {
@@ -102,6 +106,26 @@ impl Foe {
                 xp: 32,
                 pattern: &[Rush, Slam, Bolt],
             },
+            Foe::Even => FoeStats {
+                name: "Even",
+                health: 30.0,
+                damage: 10.0,
+                speed: 3.6,
+                size: 0.4,
+                sight: 7.0,
+                xp: 11,
+                pattern: &[Rush],
+            },
+            Foe::Flourling => FoeStats {
+                name: "Flourling",
+                health: 25.0,
+                damage: 12.0,
+                speed: 3.0,
+                size: 0.5,
+                sight: 7.0,
+                xp: 16,
+                pattern: &[Rush],
+            },
         }
     }
 
@@ -178,6 +202,10 @@ pub struct Enemy {
     pub learned: Option<Shape>,
     /// Carries a stolen meal.
     pub loot: bool,
+    /// An Even out of line.
+    pub loose: bool,
+    /// A Flourling inside its cloud.
+    pub veiled: bool,
 }
 
 impl Enemy {
@@ -198,6 +226,8 @@ impl Enemy {
             spot: None,
             learned: None,
             loot: false,
+            loose: false,
+            veiled: false,
         }
     }
 
@@ -243,6 +273,7 @@ impl Enemy {
             Foe::Crow => 3.4,
             Foe::Nodder => 2.6,
             Foe::Spitter => 6.5,
+            Foe::Even => 3.4,
             _ => 4.6,
         }
     }
@@ -252,7 +283,17 @@ impl Enemy {
         // An angry boar turns round and comes straight back.
         let angry = self.foe == Foe::Boar && self.health < self.max_health * 0.5;
         let again = self.foe == Foe::Nodder && !self.step.is_multiple_of(3);
-        Mood::Recover { t: if angry || again { 0.2 } else { 0.9 } }
+        // Out of its cloud, it needs a while to make a new one.
+        let bare = self.foe == Foe::Flourling;
+        Mood::Recover {
+            t: if angry || again {
+                0.2
+            } else if bare {
+                1.6
+            } else {
+                0.9
+            },
+        }
     }
 
     pub fn in_fight(&self) -> bool {

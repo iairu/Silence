@@ -10,6 +10,8 @@
 //! a healer who stands in it. Healers do not come back, and falling with none
 //! left ends the game. Nothing counts them on the screen.
 
+use crate::math::V2;
+use crate::quest::Step;
 use serde::{Deserialize, Serialize};
 
 pub const HEALER_SIZE: f32 = 0.5;
@@ -129,6 +131,8 @@ impl Unseen {
 pub enum Speaker {
     Healer(usize),
     Person(usize),
+    /// Nobody: something one looks at.
+    Spot(V2),
 }
 
 /// A conversation that is open right now.
@@ -137,11 +141,29 @@ pub struct Talk {
     pub who: Speaker,
     pub words: Vec<&'static str>,
     pub line: usize,
+    /// Answers to pick from, once the last line is said, and what they are about.
+    pub asks: Vec<&'static str>,
+    pub step: Option<Step>,
 }
 
 impl Talk {
+    pub fn new(who: Speaker, words: Vec<&'static str>) -> Talk {
+        Talk { who, words, line: 0, asks: vec![], step: None }
+    }
     pub fn now(&self) -> &'static str {
-        self.words[self.line]
+        self.heard().1
+    }
+    /// Who says this line, if not the one the player talks to, and the line. A line
+    /// that begins "(Name)" is said by somebody else, and one in brackets by nobody.
+    pub fn heard(&self) -> (Option<&'static str>, &'static str) {
+        let line = self.words[self.line];
+        let Some((name, rest)) = line.strip_prefix('(').and_then(|l| l.split_once(')')) else {
+            return (None, line);
+        };
+        match rest.trim() {
+            "" => (Some(""), name),
+            rest => (Some(name.split(',').next().unwrap_or(name)), rest),
+        }
     }
     pub fn last(&self) -> bool {
         self.line + 1 == self.words.len()

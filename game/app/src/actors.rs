@@ -36,6 +36,7 @@ impl Plugin for ActorsPlugin {
                 settle,
                 draw_healers,
                 draw_people,
+                draw_glints,
                 veil,
                 start_effects,
                 run_effects,
@@ -70,13 +71,22 @@ pub struct Kit {
     paint: HashMap<&'static str, Handle<BlobMaterial>>,
 }
 
-const FOES: [Foe; 7] =
-    [Foe::Boar, Foe::Spitter, Foe::Mauler, Foe::Warden, Foe::Crow, Foe::Listener, Foe::Nodder];
+const FOES: [Foe; 9] = [
+    Foe::Boar,
+    Foe::Spitter,
+    Foe::Mauler,
+    Foe::Warden,
+    Foe::Crow,
+    Foe::Listener,
+    Foe::Nodder,
+    Foe::Even,
+    Foe::Flourling,
+];
 
-const PAINTS: [&str; 26] = [
+const PAINTS: [&str; 28] = [
     "cloth", "skin", "steel", "wood", "boar", "spitter", "mauler", "warden", "dark", "bone",
     "fire", "wave", "seeker", "robe", "spirit", "cream", "crimson", "navy", "violet", "green",
-    "teal", "gold", "ginger", "brown", "silver", "tan",
+    "teal", "gold", "ginger", "brown", "silver", "tan", "post", "flour",
 ];
 
 #[derive(Clone)]
@@ -105,6 +115,8 @@ struct Cast {
     /// Where somebody stands, and the body that turns.
     people: Vec<(Entity, Entity)>,
     others: Vec<Entity>,
+    /// Glints over what a quest wants looked at, and where they are.
+    glints: Vec<(V2, [Entity; 2])>,
     /// The number of the place all these stand in.
     place: Option<usize>,
 }
@@ -294,6 +306,50 @@ fn draw_people(
         if !look.calm {
             m.scale.y = 1.0 + 0.015 * (t * 1.8 + person.at.x).sin();
         }
+    }
+}
+
+/// A small light over whatever a quest wants looked at.
+fn draw_glints(
+    mut commands: Commands,
+    kit: Res<Kit>,
+    game: Res<Game>,
+    time: Res<Time>,
+    look: Res<Look>,
+    mut cast: ResMut<Cast>,
+    mut transforms: Query<&mut Transform>,
+) {
+    let spots = game.rules.spots();
+    cast.glints.retain(|(at, [root, _])| {
+        let keep = spots.contains(at);
+        if !keep {
+            commands.entity(*root).despawn();
+        }
+        keep
+    });
+    for at in spots {
+        if let Some((_, [_, e])) = cast.glints.iter().find(|g| g.0 == at) {
+            let Ok(mut m) = transforms.get_mut(*e) else { continue };
+            let t = if look.calm { 0.0 } else { time.elapsed_secs() };
+            m.scale = Vec3::splat(1.0 + 0.18 * (t * 2.6).sin());
+            m.rotation = Quat::from_rotation_y(t * 0.8);
+            continue;
+        }
+        let mut light = Entity::PLACEHOLDER;
+        let mut root = commands.spawn(Stands(at));
+        root.with_children(|p| {
+            light = p
+                .spawn((Transform::from_xyz(0.0, 0.9, 0.0), Visibility::default()))
+                .with_children(|p| {
+                    for (i, big) in [0.13, 0.09, 0.06].into_iter().enumerate() {
+                        let (s, c) = (i as f32 * 2.1).sin_cos();
+                        let at = [s * 0.16, 0.22 * i as f32, c * 0.16];
+                        p.spawn((kit.part("dot", "wave", at, [big; 3]), NotShadowCaster));
+                    }
+                })
+                .id();
+        });
+        cast.glints.push((at, [root.id(), light]));
     }
 }
 
@@ -713,6 +769,8 @@ fn spawn_foe(commands: &mut Commands, kit: &Kit, f: &Enemy) -> Rig {
         Foe::Crow => 2.1,
         Foe::Listener => 2.9,
         Foe::Nodder => 2.2,
+        Foe::Even => 2.1,
+        Foe::Flourling => 1.8,
     };
     let root = commands
         .spawn((Stands(f.at), Secret))
@@ -728,6 +786,8 @@ fn spawn_foe(commands: &mut Commands, kit: &Kit, f: &Enemy) -> Rig {
                         Foe::Crow => crow(p, kit),
                         Foe::Listener => listener(p, kit),
                         Foe::Nodder => nodder(p, kit),
+                        Foe::Even => even(p, kit),
+                        Foe::Flourling => flourling(p, kit),
                     };
                 })
                 .id();
@@ -925,6 +985,55 @@ fn nodder(p: &mut ChildSpawnerCommands, kit: &Kit) -> Entity {
         .id()
 }
 
+/// A fence post that walks: two planks for arms on each side, and red shoes.
+fn even(p: &mut ChildSpawnerCommands, kit: &Kit) -> Entity {
+    p.spawn(kit.part("slab", "post", [0.0, 1.02, 0.0], [0.46, 1.1, 0.26]));
+    p.spawn(kit.part("cone", "post", [0.0, 1.72, 0.0], [0.34, 0.36, 0.2]));
+    for s in [-1.0, 1.0] {
+        p.spawn(kit.part("slab", "dark", [0.12 * s, 0.32, 0.0], [0.1, 0.36, 0.1]));
+        p.spawn(kit.part("ball", "crimson", [0.13 * s, 0.1, 0.08], [0.11, 0.1, 0.18]));
+        p.spawn(kit.part("slab", "post", [0.33 * s, 0.68, 0.0], [0.24, 0.15, 0.14]));
+    }
+    eyes(p, kit, 1.38, 0.15, 0.1, 0.08);
+    p.spawn(kit.part("slab", "dark", [0.0, 1.16, 0.15], [0.14, 0.03, 0.03]));
+    p.spawn((Transform::from_xyz(0.0, 0.95, 0.0), Visibility::default()))
+        .with_children(|p| {
+            for s in [-1.0, 1.0] {
+                p.spawn(kit.part("slab", "post", [0.33 * s, 0.0, 0.06], [0.24, 0.15, 0.2]));
+            }
+        })
+        .id()
+}
+
+/// A grinning heap of flour. The arm is its cloud, which grows out of it.
+fn flourling(p: &mut ChildSpawnerCommands, kit: &Kit) -> Entity {
+    p.spawn(kit.part("ball", "flour", [0.0, 0.62, 0.0], [0.5, 0.58, 0.44]));
+    p.spawn(kit.part("ball", "flour", [0.0, 1.08, 0.0], [0.3, 0.34, 0.28]));
+    p.spawn(turned(
+        kit.part("cone", "flour", [0.1, 1.42, 0.0], [0.2, 0.4, 0.2]),
+        Quat::from_rotation_z(-0.5),
+    ));
+    for s in [-1.0, 1.0] {
+        p.spawn(kit.part("ball", "flour", [0.2 * s, 0.12, 0.05], [0.2, 0.14, 0.22]));
+        p.spawn(turned(
+            kit.part("pill", "flour", [0.55 * s, 0.72, 0.1], [0.16, 0.36, 0.16]),
+            Quat::from_rotation_z(0.9 * s),
+        ));
+        p.spawn(kit.part("dot", "dark", [0.16 * s, 0.98, 0.33], [0.1, 0.14, 0.05]));
+    }
+    p.spawn(kit.part("slab", "dark", [0.0, 0.68, 0.43], [0.36, 0.1, 0.05]));
+    p.spawn((Transform::from_xyz(0.0, 0.6, 0.0), Visibility::default()))
+        .with_children(|p| {
+            for i in 0..7 {
+                let (s, c) = (i as f32 * 0.9).sin_cos();
+                let big = 0.55 + 0.12 * (i % 3) as f32;
+                let high = 0.25 * (i % 2) as f32;
+                p.spawn(kit.part("ball", "flour", [s * 0.85, high, c * 0.85], [big; 3]));
+            }
+        })
+        .id()
+}
+
 fn warden(p: &mut ChildSpawnerCommands, kit: &Kit) -> Entity {
     p.spawn(kit.part("ball", "warden", [0.0, 1.55, -0.1], [1.35, 1.35, 1.15]));
     p.spawn(kit.part("ball", "bone", [0.0, 2.5, 0.75], [0.62, 0.6, 0.42]));
@@ -1025,6 +1134,13 @@ fn draw_foes(
             }
             // Until it hears something it is a scarecrow.
             Foe::Listener if f.mood == Mood::Idle => squash.y = 1.0,
+            // In step with the others.
+            Foe::Even if f.mood == Mood::Chase && !f.loose => {
+                lift = (now * 7.0).sin().abs() * 0.12;
+            }
+            Foe::Even if f.loose && f.mood == Mood::Chase => {
+                arm = (now * 20.0).sin();
+            }
             _ => {}
         }
         // No bar shows their health either: the badly hurt sag.
@@ -1038,7 +1154,17 @@ fn draw_foes(
             m.translation.y = lift;
         }
         if let Ok((mut m, _)) = transforms.get_mut(rig.arm) {
-            m.rotation = m.rotation.slerp(Quat::from_rotation_x(arm), ease);
+            if f.foe == Foe::Flourling {
+                // The cloud turns, faster when something is about to jump out of it.
+                let hurry = matches!(f.mood, Mood::Windup { .. }) as u32 as f32;
+                let big = if f.veiled { 1.0 } else { 0.01 };
+                m.scale = m.scale.lerp(Vec3::splat(big), ease * 0.35);
+                if !look.calm {
+                    m.rotate_y((0.8 + 3.0 * hurry) * time.delta_secs());
+                }
+            } else {
+                m.rotation = m.rotation.slerp(Quat::from_rotation_x(arm), ease);
+            }
         }
         if let Some((mut m, _)) = rig.bar.and_then(|b| transforms.get_mut(b).ok()) {
             let k = (f.health / f.max_health).clamp(0.0, 1.0);
@@ -1241,6 +1367,7 @@ fn start_effects(mut commands: Commands, kit: Res<Kit>, game: Res<Game>) {
             }
             Event::Dash => put(&kit.fan, &kit.glow, b.at, angle + PI, 0.5, 2.0, 0.3),
             Event::Flow => put(&kit.ring, &kit.glow, b.at, 0.0, 2.4, 0.5, 0.35),
+            Event::Puff { at } => put(&kit.ring, &kit.glow, *at, 0.0, 0.4, 2.4, 0.4),
             Event::Crash { at } => {
                 put(&kit.ring, &kit.glow, *at, 0.0, 0.5, 2.2, 0.35);
                 put(&kit.disc, &kit.glow, *at, 0.0, 0.4, 1.2, 0.2);

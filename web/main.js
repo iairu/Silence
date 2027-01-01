@@ -108,6 +108,10 @@ function happened(n) {
       const a = !view.demo && view.abilities.find((a) => a.from === n.n);
       return a && say(`You learned ${a.name}. Key ${a.keys}`);
     }
+    case "taught": {
+      const a = view?.abilities[n.n];
+      return a && say(`You learned ${a.name}. Key ${a.keys}`);
+    }
     case "leave": return void travel(n.n).catch(() => {
       game.command('{"do":"stay"}');
       travelling = false;
@@ -231,6 +235,7 @@ function hud() {
   $("#talk").hidden = !v.talk;
   setText($("#talk b"), v.speaker ?? "");
   setText($("#talk span"), v.talk ?? "");
+  answers(v.asks ?? []);
   notice(v.notice);
   root.classList.toggle("spirit", v.spirit);
   $("#over").hidden = !v.over;
@@ -481,6 +486,36 @@ addEventListener("keydown", (e) => {
   if (menu.isOpen() && menu.at() === "Inventory") menu.close();
   else openMenu("Inventory");
 });
+/// What the player can say now. Picked by touch, mouse, number keys or directional pad.
+function answers(says) {
+  const box = $("#asks");
+  const key = says.join("|");
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  box.hidden = !says.length;
+  box.replaceChildren(...says.map((text, n) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = text;
+    b.dataset.n = n + 1;
+    b.addEventListener("click", () => answer(n));
+    return b;
+  }));
+}
+function answer(n) {
+  if (!$("#asks").children[n]) return false;
+  game.command(JSON.stringify({ do: "answer", n }));
+  $("#game").focus();
+  return true;
+}
+input.on("answer", answer);
+addEventListener("keydown", (e) => {
+  const n = /^(?:Digit|Numpad)([1-4])$/.exec(e.code)?.[1];
+  if (!n || e.repeat || e.ctrlKey || e.metaKey || e.altKey || !playing || busy() || !answer(n - 1)) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+}, true);
+
 /// 2.5D or 3D, at any moment.
 const turnView = () => { change({ view: settings.view === "3D" ? "2.5D" : "3D" }); $("#game").focus(); };
 input.on("view", () => { if (!menu.isOpen() && !mapOpen) turnView(); });

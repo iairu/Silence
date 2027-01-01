@@ -58,13 +58,13 @@ pub const CAST_TIME: f32 = 0.3;
 const SHOUT_RADIUS: f32 = 6.0;
 const WARD_TIME: f32 = 3.0;
 
-/// The level at which each one is learned, until quests hand them out.
+/// The level at which each one is learned, unless a quest teaches it before.
 pub const LEVELS: [u32; COUNT] = [1, 2, 3, 4, 5, 1, 6];
 
 impl World {
     /// Whether the player has ability `i`. The test level has them all.
     pub fn can(&self, i: usize) -> bool {
-        self.in_demo() || self.hero.level >= LEVELS[i]
+        self.in_demo() || self.hero.level >= LEVELS[i] || self.hero.taught.contains(&i)
     }
 
     /// Tries to use ability `i`, `aim` being the direction to go or face.

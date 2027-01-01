@@ -67,8 +67,12 @@ button[aria-pressed=true], button[aria-selected=true] { background: var(--ink); 
 .over #goal { display: none; } .over #near { bottom: 14% !important; white-space: nowrap; } .map #over { display: none; }
 #talk b { display: block; } #talk b:empty { display: none; }
 #talk { position: absolute; left: 50%; bottom: calc(24% + 3.4rem); transform: translateX(-50%); margin: 0; width: max-content; max-width: min(30rem, 86vw); padding: .7rem 1.1rem; border-radius: 1rem; background: #0d0c14e0; text-align: center; font-size: 1.05rem; line-height: 1.4; }
+#asks { position: absolute; left: 50%; top: calc(76% - 2.9rem); transform: translateX(-50%); display: grid; gap: .45rem; width: max-content; max-width: min(34rem, 92vw); } #asks[hidden] { display: none; }
+#asks button { display: flex; align-items: center; gap: .6rem; margin: 0; text-align: left; line-height: 1.25; }
+#hud:has(#touch[hidden]) #asks button::before { content: attr(data-n); flex: none; padding: .05rem .5rem; border: 2px solid; border-radius: .4rem; font-weight: 700; }
+#hud:has(#asks:not([hidden])) #touch { display: none; }
 .spirit .stamina, .spirit #echoes, .spirit .pads { visibility: hidden; }
-.map #near, .map #talk, .map #touch, .map #numbers { display: none; }
+.map #near, .map #talk, .map #asks, .map #touch, .map #numbers { display: none; }
 #hud:has(#touch[hidden]) #near::before { content: "F"; margin-right: .6rem; padding: .05rem .5rem; border: 2px solid; border-radius: .4rem; font-weight: 700; }
 #feed { position: absolute; left: max(.8rem, env(safe-area-inset-left)); top: 1rem; display: grid; gap: .2rem; font-size: .9rem; }
 #numbers span { position: fixed; font-weight: 800; font-size: 1.1rem; translate: -50% -50%; animation: rise .7s ease-out forwards; }
@@ -97,7 +101,7 @@ button[aria-pressed=true], button[aria-selected=true] { background: var(--ink); 
 #title { position: fixed; inset: 0; background: var(--night); }
 #loading { margin: 0; padding: 2rem max(2rem, 8vw); max-width: 44ch; line-height: 1.4; }
 
-@media (max-width: 40rem) { .spells:not(.spirit, .map) #hud:has(#touch:not([hidden])) #spells { grid-template-columns: repeat(4, auto); right: 1rem; bottom: 16rem; } .spells #hud:has(#touch:not([hidden])) #near { left: 1rem; bottom: 10.4rem; transform: none; padding: .4rem .8rem; } .vitals { width: 36vw; } #goal { top: 4.4rem; max-width: 80vw; width: max-content; } #hud:has(#touch:not([hidden])) #boss { bottom: 12rem; } #near { bottom: 34%; } #talk { bottom: calc(34% + 3.4rem); } }
+@media (max-width: 40rem) { .spells:not(.spirit, .map) #hud:has(#touch:not([hidden])) #spells { grid-template-columns: repeat(4, auto); right: 1rem; bottom: 16rem; } .spells #hud:has(#touch:not([hidden])) #near { left: 1rem; bottom: 10.4rem; transform: none; padding: .4rem .8rem; } .vitals { width: 36vw; } #goal { top: 4.4rem; max-width: 80vw; width: max-content; } #hud:has(#touch:not([hidden])) #boss { bottom: 12rem; } #near { bottom: 34%; } #talk { bottom: calc(34% + 3.4rem); } #asks { top: calc(66% - 2.9rem); } }
 /* A new journey: the character choice and the chosen one's introduction, from ui/choice and ui/intro. */
 :is(#choice, #intro) { position: fixed; inset: 0; }
 #choice { background: #0a1516; }

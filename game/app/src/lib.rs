@@ -1,4 +1,5 @@
 //! The browser game: draws the rules from `rpg-core` and listens to the page.
+#![recursion_limit = "256"]
 
 mod actors;
 mod bridge;
@@ -153,6 +154,8 @@ fn note(event: &Event, screen: &dyn Fn(V2) -> Value) -> Option<Value> {
         Event::Leave { place } => json!({"k": "leave", "n": place}),
         Event::Arrived => json!({"k": "arrived"}),
         Event::Learned => json!({"k": "learned"}),
+        Event::Taught { ability } => json!({"k": "taught", "n": ability}),
+        Event::Puff { .. } => json!({"k": "puff"}),
         Event::Saved => return None,
     })
 }
@@ -229,6 +232,8 @@ fn picture(w: &Rules) -> Value {
         "near": w.nearby(),
         // What somebody says. The price is never sent to the page.
         "talk": w.talk.as_ref().map(|t| t.now()),
+        // Answers to pick from, once everything is said.
+        "asks": w.talk.as_ref().filter(|t| t.last()).map(|t| &t.asks),
         "speaker": w.speaker().map(|s| s.0),
         "place": w.land().index(),
         // Why one cannot go on here, and the numbers of the places one can reach from here.

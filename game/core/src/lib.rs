@@ -9,6 +9,7 @@ pub mod items;
 pub mod land;
 pub mod math;
 pub mod player;
+pub mod quest;
 pub mod skills;
 pub mod tuning;
 pub mod who;

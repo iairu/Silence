@@ -20,6 +20,9 @@ pub struct Hero {
     /// Scrap by rarity, commonest first.
     pub scrap: [u32; 4],
     pub meals: u32,
+    /// Abilities somebody taught, before their level.
+    #[serde(default)]
+    pub taught: Vec<usize>,
 }
 
 impl Hero {
@@ -36,6 +39,7 @@ impl Hero {
             charm: None,
             scrap: [0; 4],
             meals: 3,
+            taught: vec![],
         }
     }
 

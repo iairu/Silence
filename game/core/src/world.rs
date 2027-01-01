@@ -7,6 +7,7 @@ use crate::items::*;
 use crate::land::{Land, MEADOW, NOONSTEAD, Person, hard, keep_out, lands};
 use crate::math::*;
 use crate::player::*;
+use crate::quest::{Progress, Step};
 use crate::skills;
 use crate::tuning::{NORMAL, Tuning};
 use crate::who::Who;
@@ -71,6 +72,10 @@ pub enum Command {
     KnowAll,
     Go {
         place: usize,
+    },
+    /// One of the answers in a conversation.
+    Answer {
+        n: usize,
     },
 }
 
@@ -166,6 +171,14 @@ pub enum Event {
     Arrived,
     /// Somebody told the way to another town, or the name of a part of this one.
     Learned,
+    /// Somebody taught an ability.
+    Taught {
+        ability: usize,
+    },
+    /// A cloud of flour goes up, or is blown away.
+    Puff {
+        at: V2,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -246,6 +259,9 @@ pub struct Heard {
     /// How often the player talked with each person, as "town/person".
     #[serde(default)]
     pub talks: BTreeMap<String, usize>,
+    /// Quests the player took on.
+    #[serde(default)]
+    pub quests: BTreeMap<String, Progress>,
 }
 
 pub struct World {
@@ -385,7 +401,11 @@ impl World {
     fn fill(&mut self) {
         self.foes.clear();
         self.shots.clear();
-        for &(foe, at) in &self.land().foes {
+        let quests = self.quest_foes();
+        for &(foe, at) in self.land().foes.iter().chain(&quests) {
+            if self.wandered_off(foe, at) {
+                continue;
+            }
             let id = self.id();
             self.foes.push(Enemy::new(id, foe, at, self.tuning.enemy_health));
         }
@@ -398,6 +418,9 @@ impl World {
     /// The one thing to try next.
     pub fn goal(&self) -> &'static str {
         let land = self.land();
+        if let Some(goal) = self.quest_goal().filter(|_| !self.body.spirit) {
+            return goal;
+        }
         if self.body.spirit {
             if land.road {
                 return "Walk on to the nearest town";
@@ -477,8 +500,12 @@ impl World {
             return (self.ended >= OVER_WAIT).then_some("Start a new game");
         }
         if let Some(t) = &self.talk {
+            if t.last() && !t.asks.is_empty() {
+                return None;
+            }
             return Some(match (t.last(), fallen) {
                 (false, _) => "Go on",
+                _ if matches!(t.who, Speaker::Spot(_)) => "Go on",
                 (true, true) => "Stand up",
                 (true, false) => "Goodbye",
             });
@@ -494,6 +521,9 @@ impl World {
         }
         if self.person().is_some() {
             return Some("Talk");
+        }
+        if let Some((_, spot)) = self.spot() {
+            return Some(&spot.does);
         }
         self.chests()
             .any(|(at, open)| !open && self.body.at.dist(at) < 1.8)
@@ -520,9 +550,13 @@ impl World {
     /// Who is talking, and where they stand.
     pub fn speaker(&self) -> Option<(&'static str, V2)> {
         let land = self.land();
-        self.talk.as_ref().map(|t| match t.who {
-            Speaker::Healer(who) => ("Spirit healer", land.healers[who]),
-            Speaker::Person(i) => (land.people[i].who.as_str(), land.people[i].at),
+        self.talk.as_ref().map(|t| {
+            let (name, at) = match t.who {
+                Speaker::Healer(who) => ("Spirit healer", land.healers[who]),
+                Speaker::Person(i) => (land.people[i].who.as_str(), land.people[i].at),
+                Speaker::Spot(at) => ("", at),
+            };
+            (t.heard().0.unwrap_or(name), at)
         })
     }
 
@@ -667,6 +701,7 @@ impl World {
                 }
             }
             Command::Save => {}
+            Command::Answer { n } => return self.answer(n),
             Command::Arrive => self.arrive(),
             Command::Stay => {
                 if let Some((_, _, _)) = self.leaving.take() {
@@ -1279,6 +1314,18 @@ impl World {
                 d *= 1.5;
             }
         }
+        // Hard enough to throw somebody out of line, or a cloud off somebody.
+        let knocks = heavy || push > 2.0 || matches!(self.body.act, Act::Dash { .. });
+        let puff = f.veiled.then_some(f.at);
+        if f.veiled {
+            // Light blows only raise more dust.
+            d *= if knocks { 1.0 } else { 0.15 };
+            f.veiled = !knocks;
+        }
+        if f.foe == Foe::Even {
+            d = self.share(i, d);
+        }
+        let f = &mut self.foes[i];
         let amount = d.round().max(1.0);
         f.health -= amount;
         if f.foe != Foe::Warden {
@@ -1287,6 +1334,11 @@ impl World {
         if f.mood == Mood::Idle && f.foe != Foe::Listener {
             f.mood = Mood::Chase;
         }
+        if knocks && matches!(f.foe, Foe::Even | Foe::Flourling) {
+            f.push = (f.at - self.body.at).norm() * 10.0;
+            f.mood = Mood::Staggered { t: 1.3 };
+            f.loose = true;
+        }
         if f.foe == Foe::Nodder {
             f.learned = Some(by);
         }
@@ -1294,9 +1346,35 @@ impl World {
             self.hero.meals += 1;
             self.events.push(Event::Got { text: "the stolen meal".into() });
         }
+        self.events.extend(puff.map(|at| Event::Puff { at }));
         let f = &self.foes[i];
         self.body.fight = 4.0;
         self.events.push(Event::Hit { at: f.at, amount: amount as u32, heavy });
+    }
+
+    /// The Evens that stand in line with each other, from left to right.
+    fn in_line(&self) -> Vec<usize> {
+        let evens = (0..self.foes.len())
+            .filter(|&k| self.foes[k].foe == Foe::Even && !self.foes[k].loose)
+            .filter(|&k| self.foes[k].health > 0.0);
+        evens.collect()
+    }
+
+    /// Evens in line take an equal part of every blow. Out of line, one takes it double.
+    fn share(&mut self, i: usize, damage: f32) -> f32 {
+        let line = self.in_line();
+        if !line.contains(&i) || line.len() < 2 {
+            return damage * 2.0;
+        }
+        let part = damage / line.len() as f32;
+        for k in line.into_iter().filter(|k| *k != i) {
+            self.foes[k].health -= part;
+            if self.foes[k].mood == Mood::Idle {
+                self.foes[k].mood = Mood::Chase;
+            }
+            self.events.push(Event::Hit { at: self.foes[k].at, amount: part as u32, heavy: false });
+        }
+        part
     }
 
     /// Removes the defeated and hands out what they carried.
@@ -1336,20 +1414,25 @@ impl World {
                 let id = self.id();
                 self.drops.push(Drop { id, at: f.at, loot: Loot::Scrap(Rarity::Common) });
             }
-            self.hero.xp += f.foe.stats().xp;
-            while self.hero.xp >= self.hero.xp_needed() {
-                self.hero.xp -= self.hero.xp_needed();
-                self.hero.level += 1;
-                if !self.body.spirit {
-                    self.body.health = self.hero.max_health();
-                }
-                self.events.push(Event::LevelUp { level: self.hero.level });
-            }
+            self.gain(f.foe.stats().xp);
+            self.drove_off(&f);
             self.events.push(Event::Saved);
         }
     }
 
-    fn drop_item(&mut self, at: V2, kind: Kind, rarity: Rarity) {
+    pub(crate) fn gain(&mut self, xp: u32) {
+        self.hero.xp += xp;
+        while self.hero.xp >= self.hero.xp_needed() {
+            self.hero.xp -= self.hero.xp_needed();
+            self.hero.level += 1;
+            if !self.body.spirit {
+                self.body.health = self.hero.max_health();
+            }
+            self.events.push(Event::LevelUp { level: self.hero.level });
+        }
+    }
+
+    pub(crate) fn drop_item(&mut self, at: V2, kind: Kind, rarity: Rarity) {
         let id = self.id();
         let item = Item::make(id, kind, rarity, self.hero.level, &mut self.rng);
         self.drops.push(Drop { id, at: keep_out(at, 0.3), loot: Loot::Item(item) });
@@ -1357,14 +1440,19 @@ impl World {
 
     fn interact(&mut self) {
         if let Some(mut t) = self.talk.take() {
-            if !t.last() {
-                t.line += 1;
+            if !t.last() || !t.asks.is_empty() {
+                // At the end somebody waits for an answer.
+                t.line += !t.last() as usize;
                 self.talk = Some(t);
                 return;
+            }
+            if let Some(Step::Look(i)) = t.step {
+                return self.looked(i);
             }
             let who = match t.who {
                 Speaker::Healer(who) => who,
                 Speaker::Person(i) => return self.hear_out(i),
+                Speaker::Spot(_) => return,
             };
             if self.body.spirit {
                 self.unseen.lift(who);
@@ -1389,7 +1477,7 @@ impl World {
         if let Some(who) = self.healer() {
             self.body.facing = (self.land().healers[who] - self.body.at).norm();
             let words = self.unseen.words(who, self.body.spirit);
-            self.talk = Some(Talk { who: Speaker::Healer(who), words, line: 0 });
+            self.talk = Some(Talk::new(Speaker::Healer(who), words));
             return;
         }
         if self.body.spirit {
@@ -1399,8 +1487,17 @@ impl World {
             let person = &self.land().people[i];
             self.body.facing = (person.at - self.body.at).norm();
             let talks = self.heard.talks.get(&self.key(&person.who)).copied().unwrap_or(0);
-            let words = vec![person.talk[talks.min(person.talk.len() - 1)].as_str()];
-            self.talk = Some(Talk { who: Speaker::Person(i), words, line: 0 });
+            // Once they have told what they know, they may ask for something.
+            let asks = self.quest_talk(i).filter(|_| talks >= person.talk.len());
+            self.talk = asks.or_else(|| {
+                let words = vec![person.talk[talks.min(person.talk.len() - 1)].as_str()];
+                Some(Talk::new(Speaker::Person(i), words))
+            });
+            return;
+        }
+        if let Some((i, spot)) = self.spot() {
+            self.body.facing = (spot.at - self.body.at).norm();
+            self.talk = Some(self.look_at(i, spot));
             return;
         }
         for (i, &(at, kind, rarity)) in self.land().chests.iter().enumerate() {
@@ -1422,7 +1519,8 @@ impl World {
         let person = &self.land().people[i];
         let talks = self.heard.talks.entry(self.key(&person.who)).or_default();
         *talks += 1;
-        if *talks == person.talk.len() {
+        let told = *talks == person.talk.len();
+        if told {
             if !person.road.is_empty() && !self.knows(&person.road) {
                 self.heard.ways.push(person.road.clone());
             }
@@ -1430,6 +1528,7 @@ impl World {
                 self.heard.parts.push(self.key(&person.part));
             }
             self.events.push(Event::Learned);
+            self.talk = self.quest_talk(i);
         }
         self.events.push(Event::Saved);
     }
@@ -1512,6 +1611,8 @@ impl World {
             });
         let noise = self.noise;
         let healers = [0, 1].map(|who| self.land().healer(who));
+        let row = (self.foes[i].foe == Foe::Even).then(|| self.row(i, target));
+        let wet = self.land().wet(self.foes[i].at);
         let f = &mut self.foes[i];
         let stats = f.foe.stats();
         if f.foe == Foe::Listener {
@@ -1560,10 +1661,19 @@ impl World {
             Mood::Chase => {
                 f.facing = to.norm();
                 f.wait = (f.wait - STEP).max(0.0);
+                let bare = f.foe == Foe::Flourling && !f.veiled;
+                if bare && f.wait == 0.0 && !wet && dist < stats.sight + 2.0 {
+                    // Up goes the dust, and for a moment nothing else happens.
+                    f.veiled = true;
+                    f.wait = 1.4;
+                    self.events.push(Event::Puff { at: f.at });
+                }
                 let ready = match f.foe {
                     Foe::Warden => true,
                     // It never starts. It gives back what it was shown.
                     Foe::Nodder => f.learned.is_some() && !taken,
+                    // The next from the left, and only out of the line.
+                    Foe::Even => !taken && f.wait == 0.0 && !f.loose && row.is_some_and(|r| r.1),
                     _ => !taken && f.wait == 0.0,
                 };
                 if f.home.dist(target) > stats.sight + 9.0 {
@@ -1571,11 +1681,20 @@ impl World {
                     f.mood = Mood::Idle;
                     f.health = f.max_health;
                     f.step = 0;
+                    (f.loose, f.veiled) = (false, false);
                 } else if dist < f.reach() && ready {
                     f.mood = Mood::Windup { shape: f.next_shape(), t: 0.0 };
                     if f.foe == Foe::Crow {
                         self.events.push(Event::Caw);
                     }
+                } else if let Some((place, _)) = row {
+                    // Back to its place in the line, where it is safe.
+                    let way = place - f.at;
+                    let hurry = if f.loose { 1.8 } else { 1.0 };
+                    f.at += way.norm() * (stats.speed * hurry * STEP).min(way.len());
+                    f.loose &= way.len() > 0.6;
+                } else if f.veiled && f.wait > 0.0 {
+                    // Hidden, and waiting for the dust to settle.
                 } else if !ready && dist < f.ring() + 1.0 {
                     // Round the player at a distance, always the same way.
                     let side = if f.id.is_multiple_of(2) { 1.0 } else { -1.0 };
@@ -1675,6 +1794,24 @@ impl World {
         }
     }
 
+    /// Where this Even belongs in the line, and whether it is its turn.
+    fn row(&self, i: usize, target: V2) -> (V2, bool) {
+        let line: Vec<usize> = (0..self.foes.len())
+            .filter(|&k| self.foes[k].foe == Foe::Even && self.foes[k].in_fight())
+            .collect();
+        // The others hold the line for whoever is out of it.
+        let held = self.in_line();
+        let held = if held.is_empty() { &line } else { &held };
+        let sum = held.iter().fold(V2::default(), |a, &k| a + self.foes[k].at);
+        let n = line.len().max(1) as f32;
+        let to = (target - sum * (1.0 / held.len().max(1) as f32)).norm();
+        let slot = line.iter().position(|k| *k == i).unwrap_or(0) as f32;
+        let across = v2(-to.y, to.x);
+        let place = target - to * self.foes[i].ring() + across * ((slot - (n - 1.0) * 0.5) * 1.5);
+        let first = line.iter().min_by_key(|k| self.foes[**k].step);
+        (place, first == Some(&i))
+    }
+
     /// A charging boar knocks other enemies out of its way.
     fn bowl_over(&mut self, i: usize) {
         let (at, size) = (self.foes[i].at, self.foes[i].foe.stats().size);
@@ -1697,7 +1834,17 @@ impl World {
         };
         let damage = foe.stats().damage;
         self.foes[i].mood = Mood::Recover { t: if enraged { 0.6 } else { 1.0 } };
-        self.foes[i].wait = if foe == Foe::Crow { 1.5 } else { 0.6 };
+        self.foes[i].wait = match foe {
+            Foe::Crow => 1.5,
+            Foe::Flourling => 0.8,
+            _ => 0.6,
+        };
+        // It jumps out of its cloud, or out of the line, and can be met there.
+        self.foes[i].veiled = false;
+        if foe == Foe::Even {
+            self.foes[i].loose = true;
+            self.foes.iter_mut().filter(|f| f.foe == Foe::Even).for_each(|f| f.wait = 2.2);
+        }
         match shape {
             Shape::Rush => {
                 self.foes[i].mood = Mood::Rushing { t: 0.0, landed: false, grazed: [false; 2] }

@@ -141,7 +141,7 @@ const CLOTH: Recipe = Recipe {
 const HAIR: Recipe = Recipe { base: 0.58, scale: 0.16, brush: brush(Grain, 0.5, 0.6), ..CLOTH };
 
 #[rustfmt::skip]
-pub const RECIPES: [Recipe; 35] = [
+pub const RECIPES: [Recipe; 37] = [
     // Cold hollows, moss, lichen, then dry straw where the sun lies.
     Recipe {
         name: "ground", base: 0.64, scale: 0.022, accent: 0.04,
@@ -291,6 +291,9 @@ pub const RECIPES: [Recipe; 35] = [
     },
     // Cloth and hair of the twelve characters, after their drawings.
     Recipe { name: "cream", map: &[(0.0, 0x2a1a2c), (0.3, 0x7d6558), (0.55, 0xbfa583), (0.78, 0xe8d6b0), (1.0, 0xfff8e4)], ..CLOTH },
+    // Fence posts that walk, and flour that does.
+    Recipe { name: "post", map: &[(0.0, 0x141a34), (0.3, 0x33506e), (0.55, 0x58809c), (0.78, 0x86acbe), (1.0, 0xd8ecec)], ..CLOTH },
+    Recipe { name: "flour", base: 0.82, map: &[(0.0, 0x3c3a5c), (0.35, 0x9a98bc), (0.6, 0xd4d2e4), (0.82, 0xf4f0ee), (1.0, 0xffffff)], ..CLOTH },
     Recipe { name: "crimson", map: &[(0.0, 0x1e0618), (0.3, 0x6e1424), (0.55, 0xb02a30), (0.78, 0xdc5a42), (1.0, 0xffc49a)], ..CLOTH },
     Recipe { name: "navy", map: &[(0.0, 0x080a2a), (0.3, 0x1c2c66), (0.55, 0x2f559c), (0.78, 0x5a8cc4), (1.0, 0xc4e4f4)], ..CLOTH },
     Recipe { name: "violet", map: &[(0.0, 0x120822), (0.3, 0x38205c), (0.55, 0x5d3a8c), (0.78, 0x8d68b8), (1.0, 0xdcc4f0)], ..CLOTH },

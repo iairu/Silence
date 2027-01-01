@@ -1,11 +1,12 @@
 use rpg_core::abilities::*;
 use rpg_core::combat::{Shape, moves};
-use rpg_core::enemy::{Foe, Mood};
+use rpg_core::enemy::{Enemy, Foe, Mood};
 use rpg_core::healer::Unseen;
 use rpg_core::items::*;
-use rpg_core::land::{Land, MEADOW, NOONSTEAD};
+use rpg_core::land::{Land, MEADOW, NOONSTEAD, keep_out};
 use rpg_core::math::{Rng, v2};
 use rpg_core::player::Act;
+use rpg_core::quest::QUESTS;
 use rpg_core::who::Who;
 use rpg_core::{Command, Event, Input, World};
 
@@ -761,4 +762,219 @@ fn a_spirit_on_a_road_walks_on_to_a_healer() {
     walk_out(&mut w, 1 - back).unwrap();
     w.command(Command::Arrive);
     assert!(w.body.spirit && !w.over() && !w.land().road);
+}
+
+// ---- quests -----------------------------------------------------------------
+
+/// Talks with somebody until they ask for an answer, or until they have said it all.
+fn hear(w: &mut World, who: &str) {
+    let person = w.land().people.iter().find(|p| p.who == who).expect(who);
+    w.foes.clear();
+    w.body.fight = 0.0;
+    w.body.at = person.at + v2(0.0, 1.2);
+    for _ in 0..30 {
+        if w.talk.as_ref().is_some_and(|t| t.last() && !t.asks.is_empty()) {
+            return;
+        }
+        w.step(Input { interact: true, ..WALK });
+    }
+    panic!("{who} asks for nothing");
+}
+
+/// A journey that stands in the town of this quest and has just taken it on.
+fn take_on(i: usize) -> World {
+    let q = &QUESTS[i];
+    let mut w = World::new(3);
+    if q.town != w.land().id {
+        w.command(Command::Go { place: Land::named(&q.town).unwrap().index() });
+        w.command(Command::Arrive);
+    }
+    hear(&mut w, &q.giver);
+    w.command(Command::Answer { n: 0 });
+    assert!(w.talk.is_none() && w.goal() == q.task, "{}", q.id);
+    w
+}
+
+fn look_around(w: &mut World, quest: usize) {
+    for spot in &QUESTS[quest].spots {
+        w.foes.clear();
+        w.body.at = spot.at;
+        w.body.fight = 0.0;
+        assert_eq!(w.nearby(), Some(spot.does.as_str()));
+        w.step(Input { interact: true, ..WALK });
+        assert!(w.talk.as_ref().unwrap().now().len() > 10);
+        if w.nearby().is_some() {
+            w.step(Input { interact: true, ..WALK });
+        }
+    }
+}
+
+#[test]
+fn every_answer_to_every_quest_pays_the_same() {
+    for (i, q) in QUESTS.iter().enumerate() {
+        let mut pay = vec![];
+        for n in 0..q.choices.len() {
+            let mut w = take_on(i);
+            look_around(&mut w, i);
+            if !q.here {
+                assert_eq!(w.goal(), q.home);
+                hear(&mut w, &q.giver);
+            }
+            assert_eq!(w.talk.as_ref().unwrap().asks.len(), q.choices.len());
+            w.command(Command::Answer { n });
+            assert_eq!(w.heard.quests[&q.id].said, Some(n));
+            assert!(w.talk.is_some() && q.teaches.is_none_or(|a| w.can(a)));
+            pay.push((w.hero.level, w.hero.xp, w.drops.len()));
+
+            // It is over, and stays over in the save.
+            let save = serde_json::to_string(&w.save()).unwrap();
+            let mut again = World::from_save(serde_json::from_str(&save).unwrap());
+            assert!(again.spots().is_empty());
+            let at = again.land().people.iter().find(|p| p.who == q.giver).unwrap().at;
+            again.foes.clear();
+            again.body.at = at + v2(0.0, 1.2);
+            again.step(Input { interact: true, ..WALK });
+            assert_eq!(again.talk.unwrap().now(), q.later);
+        }
+        assert!(pay.iter().all(|p| *p == pay[0]), "{}: {pay:?}", q.id);
+    }
+}
+
+#[test]
+fn driving_off_the_boars_solves_the_furrows_too() {
+    let i = QUESTS.iter().position(|q| q.id == "lines").unwrap();
+    let mut w = take_on(i);
+    w.command(Command::Save);
+    let mut w = World::from_save(w.save());
+    w.body.at = v2(33.0, -40.0) + w.land().mid;
+    let boars: Vec<usize> = (0..w.foes.len()).filter(|k| w.foes[*k].foe == Foe::Boar).collect();
+    assert_eq!(boars.len(), 2);
+    for k in boars {
+        w.foes[k].health = 0.0;
+    }
+    w.foes.retain(|f| f.foe == Foe::Boar);
+    w.step(Input { attack: true, ..WALK });
+    for _ in 0..60 {
+        w.step(WALK);
+    }
+    assert_eq!(w.goal(), QUESTS[i].home);
+    hear(&mut w, "Ploughman");
+    // Without having listened to the ground, there is only one thing to say.
+    assert_eq!(w.talk.as_ref().unwrap().asks, [QUESTS[i].choices[1].say.as_str()]);
+}
+
+#[test]
+fn one_can_say_no_and_ask_again() {
+    let mut w = World::new(3);
+    hear(&mut w, "Ploughman");
+    w.command(Command::Answer { n: 1 });
+    assert!(w.heard.quests.is_empty() && w.spots().is_empty());
+    hear(&mut w, "Ploughman");
+}
+
+/// The player in an open field with only these enemies around.
+fn field(foe: Foe, n: usize) -> World {
+    let mut w = duel(Foe::Boar);
+    let at = w.body.at;
+    w.foes = (0..n)
+        .map(|k| Enemy::new(900 + k as u32, foe, at + v2(k as f32 * 1.5 - 1.5, -1.7), 1.0))
+        .collect();
+    w
+}
+
+#[test]
+fn evens_share_every_blow_until_one_is_out_of_line() {
+    let mut w = field(Foe::Even, 3);
+    w.body.facing = v2(0.0, -1.0);
+    swing(&mut w);
+    for _ in 0..15 {
+        w.step(WALK);
+    }
+    let left: Vec<f32> = w.foes.iter().map(|f| 30.0 - f.health).collect();
+    assert!(left.iter().all(|d| *d > 0.0 && (d - left[0]).abs() <= 1.0), "{left:?}");
+
+    // Each waits for its turn, from left to right.
+    let mut w = field(Foe::Even, 3);
+    let mut turns = vec![];
+    for _ in 0..1800 {
+        w.body.health = 80.0;
+        w.step(WALK);
+        // Straight and evenly spaced, whenever all three are in it.
+        if w.foes.iter().all(|f| !f.loose && f.mood == Mood::Chase && f.wait < 0.1) {
+            let [a, b, c] = [0, 1, 2].map(|k| w.foes[k].at);
+            assert!(((a + c) * 0.5).dist(b) < 0.5, "{a:?} {b:?} {c:?}");
+        }
+        let now: Vec<u32> =
+            w.foes.iter().filter(|f| matches!(f.mood, Mood::Windup { .. })).map(|f| f.id).collect();
+        assert!(now.len() < 2);
+        if let Some(id) = now.first().filter(|id| turns.last() != Some(*id)) {
+            turns.push(*id);
+        }
+    }
+    assert!(turns.len() >= 4, "{turns:?}");
+    assert_eq!(turns[..4], [900, 901, 902, 900]);
+}
+
+#[test]
+fn only_a_hard_blow_clears_the_cloud_of_a_flourling() {
+    let mut w = field(Foe::Flourling, 1);
+    w.foes[0].at = w.body.at + v2(0.0, -1.6);
+    for _ in 0..30 {
+        w.step(WALK);
+    }
+    assert!(w.foes[0].veiled);
+    w.body.facing = v2(0.0, -1.0);
+    w.step(Input { attack: true, aim: Some(v2(0.0, -1.0)), ..WALK });
+    for _ in 0..20 {
+        w.step(WALK);
+    }
+    assert!(w.foes[0].veiled && w.foes[0].health > 20.0, "{:?}", w.foes[0]);
+    w.body.at = w.foes[0].at + v2(0.0, 1.6);
+    press(&mut w, SPIN);
+    assert!(!w.foes[0].veiled && w.foes[0].health < 20.0, "{:?}", w.foes[0]);
+}
+
+/// Every point one can walk to from the fire, on a grid of 40 cm.
+fn walkable(land: &Land) -> std::collections::HashMap<(i32, i32), (i32, i32)> {
+    let point = |c: (i32, i32)| land.camp + v2(1.8, 0.6) + v2(c.0 as f32, c.1 as f32) * 0.4;
+    let mut from = std::collections::HashMap::from([((0, 0), (0, 0))]);
+    let mut next = std::collections::VecDeque::from([(0, 0)]);
+    while let Some(c) = next.pop_front() {
+        for (x, y) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+            let to = (c.0 + x, c.1 + y);
+            let p = point(to);
+            if !from.contains_key(&to) && land.inside(p) && keep_out(p, 0.4).dist(p) < 0.15 {
+                from.insert(to, c);
+                next.push_back(to);
+            }
+        }
+    }
+    from
+}
+
+#[test]
+fn everything_in_a_quest_can_be_walked_to() {
+    for q in QUESTS.iter() {
+        let land = Land::named(&q.town).unwrap();
+        let ways = walkable(land);
+        let start = land.camp + v2(1.8, 0.6);
+        let giver = land.people.iter().find(|p| p.who == q.giver).unwrap().at;
+        let foes = q.foes.iter().map(|f| v2(f.1, f.2));
+        for at in q.spots.iter().map(|s| s.at).chain([giver]).chain(foes) {
+            let near = |c: &(i32, i32)| (start + v2(c.0 as f32, c.1 as f32) * 0.4).dist(at) < 1.5;
+            let end = ways.keys().find(|c| near(c));
+            assert!(end.is_some(), "{}: no way to {:?}", q.id, at - land.mid);
+            if std::env::var("ROUTES").is_ok() {
+                let (mut c, mut path) = (*end.unwrap(), vec![]);
+                while c != (0, 0) {
+                    path.push(c);
+                    c = ways[&c];
+                }
+                let path = path.iter().rev().step_by(9).chain(end);
+                let path = path.map(|c| start + v2(c.0 as f32, c.1 as f32) * 0.4 - land.mid);
+                let path: Vec<_> = path.map(|p| format!("{:.1},{:.1}", p.x, p.y)).collect();
+                println!("{} {:?} {}", q.id, at - land.mid, path.join(" "));
+            }
+        }
+    }
 }

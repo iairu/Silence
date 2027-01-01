@@ -393,6 +393,11 @@ impl Land {
         if self.grids.is_some() { (self.read(1, p) - 128.0) / 20.0 } else { 6.0 }
     }
 
+    /// Right beside water.
+    pub fn wet(&self, p: V2) -> bool {
+        self.grids.is_some() && self.free(p) < 1.2 && self.high(p) < 1.0
+    }
+
     /// Round things in the way: where and how wide.
     fn around(&self) -> impl Iterator<Item = (V2, f32)> {
         let props = self.props.iter().map(|o| (o.1, o.2 * foot(o.0)));

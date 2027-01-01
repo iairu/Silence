@@ -151,7 +151,8 @@ function gamepad() {
   const extra = (is(9) ? 1 << 20 : 0) | (is(8) ? 1 << 21 : 0);
   // Directional pad: four abilities, and three more with the right shoulder held.
   const pad = [12, 15, 13, 14].findIndex(is);
-  const ability = pad < 0 ? 0 : is(5) ? (pad < 3 ? 64 << (4 + pad) : 0) : 64 << pad;
+  const fits = pad >= 0 && !(padWas & (64 << pad)) && actions.answer?.(pad);
+  const ability = pad < 0 || fits ? 0 : is(5) ? (pad < 3 ? 64 << (4 + pad) : 0) : 64 << pad;
   const now = held | taps | extra | ability;
   const fresh = now & ~padWas;
   padWas = now;
