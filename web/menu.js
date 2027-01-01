@@ -22,10 +22,10 @@ export function el(tag, props = {}, ...children) {
 const button = (text, on, more = {}) => el("button", { type: "button", on, ...more }, text);
 
 /// A drawing from ui/. The words beside it say the same, so it stays silent.
-const art = (name, className = "") => el("img", { src: `ui/${name}.webp`, alt: "", className, draggable: false });
+export const art = (name, className = "") => el("img", { src: `ui/${name}.webp`, alt: "", className, draggable: false });
 const icon = (name, bare) => art(name, bare ? "icon bare" : "icon");
 const DRAWN = { "Blade and shield": "sword", Greatsword: "sword", Bow: "bow", Armour: "tunic", Charm: "amulet" };
-const ABILITY = ["spin", "let-go", "leap", "shout", "ward", "mend", "chorus"];
+export const ABILITY = ["spin", "let-go", "leap", "shout", "ward", "mend", "chorus"];
 
 export function setup(api) {
   game = api;

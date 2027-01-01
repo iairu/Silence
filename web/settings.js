@@ -14,8 +14,9 @@ export const FIXED = {
 };
 
 /// The look of the whole picture, as Ondrej set it in the debug panel. Curves are
-/// points [in, out] from 0 to 255. One channel (r, g or b) is blurred only up and
-/// down, one only left and right.
+/// points [in, out] from 0 to 255. Two layers lie over the picture: one has a channel
+/// (r, g or b) blurred only up and down, the other only left and right. Each has its own
+/// saturation and a gradient map from dark to light, used as strongly as `map` says.
 export const LOOK = {
   curves: {
     all: [[0, 0], [26, 5], [54, 46], [117, 115], [157, 161], [197, 184], [255, 255]],
@@ -23,7 +24,10 @@ export const LOOK = {
     g: [[0, 0], [255, 255]],
     b: [[0, 0], [42, 51], [81, 66], [255, 255]],
   },
-  smear: { down: { channel: "r", size: 4, opacity: 0.4 }, across: { channel: "b", size: 4, opacity: 0.4 } },
+  smear: {
+    down: { channel: "r", size: 4, opacity: 0.4, saturation: 1, map: 0, colors: ["#1d1430", "#b5482e", "#ffe3a8"] },
+    across: { channel: "b", size: 4, opacity: 0.4, saturation: 1, map: 0, colors: ["#0f1f33", "#3f7f78", "#f2ecd0"] },
+  },
 };
 
 const start = {

@@ -126,12 +126,25 @@ try {
   // Each blur keeps its own channel.
   await page.getByRole("button", { name: "Vertical blur: Green" }).click();
   await page.getByRole("slider", { name: "Horizontal blur size" }).fill("10");
+  // A full gradient map from black to green leaves no red.
+  const across = (name) => page.locator(`#debug [aria-label="Horizontal blur ${name}"]`);
+  await across("opacity").fill("1");
+  await across("saturation").fill("0.5");
+  await across("gradient map").fill("1");
+  for (const [k, color] of [["dark", "#000000"], ["middle", "#008000"], ["light", "#00ff00"]]) {
+    await across(`gradient map ${k} colour`).fill(color);
+  }
+  for (let i = 0; i < 20 && !((red = await reddest()) < 4); i++) await page.waitForTimeout(1000);
+  assert.ok(red < 4, `red is still ${red} under the gradient map`);
   await page.locator("#debug .save").click();
   await page.keyboard.press("Escape");
   await page.locator("#debug").waitFor({ state: "hidden" });
   assert.deepEqual(await kept(), [[0, 0], [255, 255]]);
   assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("untitled-rpg.settings")).smear),
-    { down: { channel: "g", size: 4, opacity: 0.4 }, across: { channel: "b", size: 10, opacity: 0.4 } });
+    {
+      down: { channel: "g", size: 4, opacity: 0.4, saturation: 1, map: 0, colors: ["#1d1430", "#b5482e", "#ffe3a8"] },
+      across: { channel: "b", size: 10, opacity: 1, saturation: 0.5, map: 1, colors: ["#000000", "#008000", "#00ff00"] },
+    });
 
   // B opens the inventory, switches to it from another page, and closes it.
   const inventory = page.locator("#menu[open] #tab-Inventory[aria-selected=true]");

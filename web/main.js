@@ -122,7 +122,7 @@ function spells(v) {
     box.append(...v.abilities.map((a, i) => {
       const b = document.createElement("button");
       b.type = "button";
-      b.append(Object.assign(document.createElement("b"), { textContent: a.keys }), a.name);
+      b.append(menu.art(menu.ABILITY[i]), Object.assign(document.createElement("b"), { textContent: a.keys.replace(" or ", "/") }), a.name);
       b.addEventListener("click", () => { input.tap("ability" + i); $("#game").focus(); });
       return b;
     }));

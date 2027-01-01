@@ -106,12 +106,13 @@ pub fn set_look(
     });
 }
 
-/// Colour curves and blurs for the whole picture: red, green and blue for each
-/// step from black to white, then the channel and size of the blur up and down
-/// and of the one left and right, then the opacity of both. Anything else is ignored.
+/// Colour curves for the whole picture: red, green and blue for each step from
+/// black to white. Then its two layers, blurred up and down and left and right:
+/// channel, size, opacity, saturation, strength of the gradient map and the
+/// map's dark, middle and light colour. Anything else is ignored.
 #[wasm_bindgen]
-pub fn set_filter(table: &[f32], blur: &[f32]) {
-    if let Some(filter) = Filter::read(table, blur) {
+pub fn set_filter(table: &[f32], layers: &[f32]) {
+    if let Some(filter) = Filter::read(table, layers) {
         with(|b| b.filter = Some(filter));
     }
 }

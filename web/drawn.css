@@ -1,0 +1,67 @@
+/* The drawn interface kit on everything outside the menu. High contrast leaves all of it out. */
+
+:root:not(.contrast) {
+  :is(#title, #hud, #debug) button { padding: .3rem 1rem .4rem; color: #f6ecd2; background: none; border: 0; border-radius: 0; text-shadow: 0 1px 2px #000;
+    border-image: url(ui/button.webp) 15 16 17 16 fill / .6rem .65rem .7rem .65rem; }
+  :is(#title, #hud, #debug) button:is(:hover, [aria-pressed=true], .save) { border-image-source: url(ui/button-lit.webp); border-image-slice: 18 20 20 20 fill; }
+
+  /* Title and end of the game. */
+  :is(#title h1, #over h2) { display: grid; place-items: center; width: min(34rem, 92vw); aspect-ratio: 5.92; color: #f6ecd2; font-size: min(3rem, 7.6vw);
+    background: url(ui/banner.webp) center / 100% 100% no-repeat; text-shadow: 0 2px 4px #000; }
+  #title { padding-inline: max(4vw, env(safe-area-inset-left)); }
+  #title > :not(h1) { margin-left: 1rem; }
+  #over { justify-items: center; }
+  #title .big { min-width: 12rem; padding: .7rem 2.4rem .9rem; border-image: url(ui/big.webp) 22 24 24 24 fill / 1rem 1.1rem 1.1rem 1.1rem; }
+
+  /* Messages, goals and talk. */
+  :is(#goal, #feed div) { padding: .45rem 1rem .5rem; background: none; border-radius: 0; border-image: url(ui/plate.webp) 14 fill / .5rem; }
+  #feed div { width: max-content; max-width: 70vw; }
+  #talk { padding: 1.1rem 2rem 1.4rem 1.6rem; background: none; border-radius: 0; border-image: url(ui/panel.webp) 14 34 34 14 fill / 1rem 2.4rem 2.4rem 1rem; }
+
+  /* Keys on round badges. */
+  #hud:has(#touch[hidden]) #near::before { display: inline-grid; place-items: center; width: 1.8rem; height: 1.8rem; margin: -.2rem .6rem -.2rem -.2rem; padding: 0;
+    border: 0; background: url(ui/badge.webp) center / 100% no-repeat; font-size: .95rem; }
+  #hud .corner button, #spells button { padding: .7rem; border-image: none; background: url(ui/slot.webp) center / 100% 100% no-repeat; opacity: .8; }
+  #hud .corner button { width: 3rem; height: 3rem; }
+  .corner button:is(:hover, :focus-visible, [aria-pressed=true], .news) { filter: brightness(1.35); }
+
+  /* Abilities, for touch and for players who want bars. */
+  #spells button { position: relative; display: grid; align-items: end; padding: .3rem; opacity: 1; font-size: .72rem; line-height: 1; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 1px 2px #000; }
+  #spells img { display: block; position: absolute; inset: .35rem; width: calc(100% - .7rem); }
+  #spells .resting { opacity: .45; }
+  #spells button { isolation: isolate; } #spells img { z-index: -1; }
+  #spells b { position: absolute; right: -.3rem; top: -.5rem; display: grid; place-items: center; min-width: 1.7rem; height: 1.7rem; padding: 0 .35rem; font-size: .8rem; background: url(ui/badge.webp) center / 100% 100% no-repeat; }
+
+  /* Bars, only for players who ask for them. */
+  .bar { height: 1.1rem; padding: 0; border: 0; border-radius: 0; background: url(ui/track.webp) center / 100% 100% no-repeat; }
+  .bar.health { height: 1.7rem; }
+  .bar i { inset: 22% 2.5%; background: url(ui/health.webp) center / 100% 100% no-repeat; }
+  .bar.stamina i { background-image: url(ui/energy.webp); }
+  .bar.health b { z-index: 1; line-height: 1.7rem; padding-left: .8rem; }
+  #echoes span { border: 0; border-radius: 0; padding: .3rem .7rem; background: none; border-image: url(ui/plate.webp) 14 fill / .4rem; opacity: .6; }
+  #echoes .full { opacity: 1; color: #7ff0cf; } #echoes.primed .full { color: #ffd98a; background: none; }
+
+  /* Touch. */
+  #stick { border: 0; background: url(ui/unknown.webp) center / 100% no-repeat; opacity: .75; }
+  #stick i { background: url(ui/badge.webp) center / 100% no-repeat; }
+  .pads button { border-radius: 0; opacity: .88; }
+
+  /* The debug panel. */
+  #debug { padding: 0 .3rem .3rem; border: 1rem solid transparent; border-radius: 0; background: none; border-image: url(ui/panel.webp) 14 34 34 14 fill / 1rem 2.4rem 2.4rem 1rem; }
+  #debug header { top: 0; margin: 0; padding: 0 0 .3rem; background: #101c1e; }
+  #debug header strong { display: grid; place-items: center; height: 2.1rem; line-height: 1; background: url(ui/header.webp) center / 100% 100% no-repeat; }
+  #debug button { padding: .3rem .55rem .4rem; }
+  #debug .blur { border-top-color: #8a5a34; }
+  #debug textarea { border: 0; padding: .5rem .6rem; background: none; border-image: url(ui/plate.webp) 14 fill / .5rem; }
+
+  /* Sliders and scrollbars. */
+  input[type=range] { appearance: none; background: none; }
+  input[type=range]::-webkit-slider-runnable-track { height: 1.1rem; background: url(ui/track.webp) center / 100% 100% no-repeat; }
+  input[type=range]::-webkit-slider-thumb { appearance: none; width: 1.7rem; height: 1.7rem; margin-top: -.3rem; background: url(ui/badge.webp) center / 100% no-repeat; }
+  input[type=range]::-moz-range-track { height: 1.1rem; background: url(ui/track.webp) center / 100% 100% no-repeat; }
+  input[type=range]::-moz-range-thumb { width: 1.7rem; height: 1.7rem; border: 0; background: url(ui/badge.webp) center / 100% no-repeat; }
+  :is(#page, #debug)::-webkit-scrollbar { width: 1rem; }
+  :is(#page, #debug)::-webkit-scrollbar-track { background: #0c171799; }
+  :is(#page, #debug)::-webkit-scrollbar-thumb { border: 0 solid transparent; border-image: url(ui/thumb.webp) 20 14 20 14 fill / .5rem .4rem; }
+}
+@media (max-height: 30rem) { :root:not(.contrast) .pads button { width: 4.2rem; height: 3.8rem; } }

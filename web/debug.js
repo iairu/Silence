@@ -1,8 +1,9 @@
-// The debug panel: colour curves and channel blurs over the whole picture.
+// The debug panel: colour curves and two blurred layers over the whole picture.
 //
 // A curve is a list of points [in, out], each from 0 to 255. Red, green and
 // blue go through their own curve first, then all three through the combined one.
-// The blurs come before the curves: one channel only up and down, one only left and right.
+// The layers come before the curves: one blurs a channel only up and down, the other one
+// only left and right. Each has its own saturation and gradient map.
 import { settings, change, LOOK } from "./settings.js";
 import { el } from "./menu.js";
 
@@ -11,6 +12,7 @@ const NAMES = { all: "Combined", r: "Red", g: "Green", b: "Blue" };
 const straight = () => ({ all: [[0, 0], [255, 255]], r: [[0, 0], [255, 255]], g: [[0, 0], [255, 255]], b: [[0, 0], [255, 255]] });
 const LAYERS = { down: "Vertical blur", across: "Horizontal blur" };
 const copy = (c) => JSON.parse(JSON.stringify(c));
+const percent = (v) => Math.round(v * 100) + "%";
 const clamp = (v, low, high) => Math.min(high, Math.max(low, v));
 
 const panel = document.querySelector("#debug");
@@ -40,6 +42,9 @@ function bend(points) {
   };
 }
 
+/// "#ff8000" as red, green and blue from 0 to 1.
+const parts = (color) => [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255);
+
 /// Hands everything to the game: the unsaved ones while the panel is open.
 export function send() {
   const now = draft ?? settings.curves;
@@ -48,11 +53,9 @@ export function send() {
   const table = new Float32Array(STEPS * 3);
   for (let i = 0; i < STEPS; i++) own.forEach((f, k) => { table[i * 3 + k] = all(f(i / (STEPS - 1) * 255)) / 255; });
   const layers = Object.keys(LAYERS).map((k) => (smear ?? settings.smear)[k]);
-  const blur = layers.flatMap((s) => {
-    // Players who ask for high contrast get a sharp picture.
-    return ["rgb".indexOf(s.channel), settings.contrast ? 0 : s.size];
-  });
-  game.filter(table, new Float32Array([...blur, ...layers.map((s) => s.opacity)]));
+  // Players who ask for high contrast get a sharp picture without layers.
+  game.filter(table, new Float32Array(layers.flatMap((s) => ["rgb".indexOf(s.channel), s.size,
+    settings.contrast ? 0 : s.opacity, s.saturation, s.map, ...s.colors.flatMap(parts)])));
 }
 
 export const isOpen = () => !panel.hidden;
@@ -137,7 +140,7 @@ function draw() {
   changed();
 }
 
-/// The settings of one blur: its channel, how far it reaches and how much of it shows.
+/// The settings of one layer: its blurred channel, how much of it shows, and its colours.
 function layer(k) {
   const name = LAYERS[k];
   const slide = (key, label, max, step, tell) => {
@@ -147,7 +150,14 @@ function layer(k) {
     return el("label", { className: "slide" }, label, range, value);
   };
   const picks = ["r", "g", "b"].map((c) => button(NAMES[c], () => { smear[k].channel = c; show(); }, { "aria-label": `${name}: ${NAMES[c]}` }));
+  const strip = el("div", { className: "strip" });
+  const colors = ["Dark", "Middle", "Light"].map((label, i) => {
+    const pick = el("input", { type: "color", value: smear[k].colors[i], "aria-label": `${name} gradient map ${label.toLowerCase()} colour` });
+    pick.addEventListener("input", () => { smear[k].colors[i] = pick.value; show(); });
+    return el("label", {}, label, pick);
+  });
   const show = () => {
+    strip.style.background = `linear-gradient(90deg, ${smear[k].colors})`;
     picks.forEach((b, i) => b.setAttribute("aria-pressed", "rgb"[i] === smear[k].channel));
     told();
   };
@@ -155,7 +165,10 @@ function layer(k) {
   return el("div", { className: "blur", role: "group", "aria-label": name },
     el("strong", {}, name), el("div", { className: "row" }, ...picks),
     slide("size", "size", 24, 0.5, (v) => v || "Off"),
-    slide("opacity", "opacity", 1, 0.05, (v) => Math.round(v * 100) + "%"));
+    slide("opacity", "opacity", 1, 0.05, percent),
+    slide("saturation", "saturation", 2, 0.05, percent),
+    slide("map", "gradient map", 1, 0.05, (v) => (v ? percent(v) : "Off")),
+    el("div", { className: "colors" }, ...colors), strip);
 }
 
 function changed(focus = -1) {
