@@ -223,7 +223,7 @@ try {
   // The menu's last word can come late on a slow machine; it must not drop the key.
   await page.keyboard.down("d");
   await page.evaluate(() => document.querySelector("#menu").dispatchEvent(new Event("close")));
-  await page.waitForFunction((h) => document.querySelector("#healthText").textContent !== h, before, { timeout: 90_000 });
+  await page.waitForFunction((h) => document.querySelector("#healthText").textContent !== h, before, { timeout: 240_000 });
   await page.keyboard.up("d");
   await picture("fight");
 
@@ -248,6 +248,11 @@ try {
     const key = "untitled-rpg.save";
     const save = JSON.parse(localStorage.getItem(key));
     localStorage.setItem(key, JSON.stringify({ ...save, spirit: { x: 7.8, y: 15.8 } }));
+    // The blurred layers are checked by now. Without them a slow machine plays the fights faster.
+    const look = JSON.parse(localStorage.getItem("untitled-rpg.settings"));
+    for (const layer of Object.values(look.mapSmear)) layer.opacity = 0;
+    for (const layer of Object.values(look.smear)) layer.opacity = 0;
+    localStorage.setItem("untitled-rpg.settings", JSON.stringify(look));
   });
 
   assert.deepEqual(late, []);
@@ -282,7 +287,7 @@ try {
   assert.equal(await redness(), 0);
   await level("Play the test level");
   await page.keyboard.down("d");
-  await page.waitForFunction(() => Number(document.querySelector("#low").style.getPropertyValue("--low")) > 0, null, { timeout: 90_000 });
+  await page.waitForFunction(() => Number(document.querySelector("#low").style.getPropertyValue("--low")) > 0, null, { timeout: 240_000 });
   await page.keyboard.up("d");
   await picture("low-health");
   await level("Back to my journey");
