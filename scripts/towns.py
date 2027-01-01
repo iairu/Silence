@@ -2,14 +2,14 @@
 
 usage: towns.py <map kit folder> <shared project folder> <game/core/data folder>
 
-Writes towns.json (what stands where, in the map's own colours) and towns.bin
-(two grids per town: how high the ground is, and how far the nearest water or
+Writes, packed with zlib, towns.json.z (what stands where, in the map's own
+colours) and towns.bin.z (two grids per town: how high the ground is, and how far the nearest water or
 cliff). The map decides everything here; change the map, not the output.
 
 Ten units of the 1440 by 900 sheet are one metre. The sheet is drawn squeezed to
 0.70 from north to south; that is undone. Places count in metres from the middle.
 """
-import importlib, json, math, multiprocessing, os, random, sys
+import importlib, json, math, multiprocessing, os, random, sys, zlib
 import cv2, numpy as np
 
 KIT, SHARED, OUT = sys.argv[1:4]
@@ -992,8 +992,10 @@ def main():
     with multiprocessing.Pool() as pool:
         made = pool.map(make, places(), 1)
     os.makedirs(OUT, exist_ok=True)
-    json.dump([m[0] for m in made], open(f"{OUT}/towns.json", "w"), separators=(",", ":"), ensure_ascii=False)
-    open(f"{OUT}/towns.bin", "wb").write(b"".join(m[1] for m in made))
+    text = json.dumps([m[0] for m in made], separators=(",", ":"), ensure_ascii=False).encode()
+    for name, data in (("json", text), ("bin", b"".join(m[1] for m in made))):
+        with open(f"{OUT}/towns.{name}.z", "wb") as f:
+            f.write(zlib.compress(data, 9))
     print(len(made), "places, at most", max(len(m[0]["paints"]) for m in made), "paints and", max(sum(len(t["parts"]) for t in m[0]["things"]) // 11 for m in made), "parts")
 
 

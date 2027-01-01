@@ -260,11 +260,16 @@ impl Raw {
     }
 }
 
-static GRIDS: &[u8] = include_bytes!("../data/towns.bin");
+/// Both files are packed, which takes megabytes off the download.
+fn unpack(file: &[u8]) -> Vec<u8> {
+    miniz_oxide::inflate::decompress_to_vec_zlib(file).expect("towns.py packs them")
+}
+
+static GRIDS: LazyLock<Vec<u8>> = LazyLock::new(|| unpack(include_bytes!("../data/towns.bin.z")));
 
 /// Every place, the test level first.
 static LANDS: LazyLock<Vec<Land>> = LazyLock::new(|| {
-    let raw: Vec<Raw> = serde_json::from_str(include_str!("../data/towns.json"))
+    let raw: Vec<Raw> = serde_json::from_slice(&unpack(include_bytes!("../data/towns.json.z")))
         .expect("the places are part of the game");
     let grids = GRIDS.as_chunks::<{ COLS * ROWS * 2 }>().0;
     let places = raw.into_iter().zip(grids).enumerate().map(|(i, (r, g))| r.place(i + 1, g));
