@@ -41,7 +41,8 @@ struct Blob {
     // x: 1 the town's own ground painting, 2 a thing in a town,
     // z: how far the camera is, if this may hide the player
     town: vec4<f32>,
-    // What shade multiplies with, and how sunlight tints people.
+    // What shade multiplies with, and in w how far from the camera the distance begins.
+    // Then how sunlight tints people.
     shade: vec4<f32>,
     sun: vec4<f32>,
     // xyz: where the player stands, w: how much of a strong red is kept (1 is all).
@@ -200,6 +201,41 @@ fn strokes_over(map: vec3<f32>, at: vec2<f32>, uv: vec2<f32>, flat: f32) -> vec3
         open -= here;
     }
     return color + map * open;
+}
+
+// Hatching as in the drawings: every line runs the same way and wavers a little, none
+// cross, and where it is darker more of them lie in between. `bare` says where the slope
+// is, and each line ends there by itself. Returns how much ink lies here.
+fn hatched(at: vec3<f32>, bare: f32, dark: f32, size: f32) -> f32 {
+    let apart = 0.2;
+    // Lines too close for the screen's dots become an even tone.
+    let fine = smoothstep(0.25, 0.6, size / apart);
+    let even = 0.3 * bare * (0.5 + 0.5 * dark);
+    if fine > 0.99 { return even; }
+    let waver = textureSampleLevel(masks, masks_sampler, at.xz * 0.021, 2.0).r - 0.5;
+    let across = (dot(at.xz, vec2(0.72, 0.69)) + 0.25 * at.y + 1.1 * waver) / apart;
+    let along = dot(at.xz, vec2(-0.69, 0.72)) - 0.25 * at.y;
+    var ink = 0.0;
+    // The long lines first, then the short ones between them.
+    for (var i = 0; i < 2; i++) {
+        let place = across + 0.5 * f32(i);
+        let row = floor(place);
+        let luck = fract(sin(vec3(row, row + 31.7, row + 77.1) * 12.9898) * 437.585);
+        let long = select(1.9, 1.0, i == 1) * (0.75 + 0.5 * luck.x);
+        let cell = along / long + luck.y * 7.0;
+        let own = fract(sin(vec2(floor(cell) + row * 17.3, floor(cell) * 3.1 + row * 5.7)) * 437.585);
+        let t = fract(cell);
+        // Pressed down in the middle and lifted at the ends, which are never in a row.
+        let press = smoothstep(0.02, 0.12 + 0.2 * own.x, t) * (1.0 - smoothstep(0.72 + 0.2 * own.y, 0.97, t));
+        let needs = select(0.15 + 0.5 * own.x, 0.5 + 0.35 * own.x, i == 1);
+        let here = select(bare, dark * bare, i == 1);
+        let wide = (0.10 + 0.07 * luck.z + 0.05 * dark) * press * smoothstep(needs - 0.06, needs + 0.14, here);
+        // Off the middle by its own little way, with a slight tilt.
+        let off = abs(fract(place) - 0.5 - 0.10 * (luck.y - 0.5) - 0.12 * (own.y - 0.5) * (t - 0.5));
+        let soft = max(size / apart * 0.7, 0.02);
+        ink = max(ink, (1.0 - smoothstep(wide - soft, wide + soft, off)) * step(0.005, wide) * min(wide / soft, 1.0));
+    }
+    return mix(0.85 * ink, even, fine);
 }
 
 // The wind here and now: long gusts, and a quick flutter in them.
@@ -447,18 +483,16 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
             b = textureSampleLevel(masks, masks_sampler, uv * vec2(2.6, 6.1) - vec2(run * 0.7, 0.3), fine).b;
             gleam = 1.0 - smoothstep(0.0, 0.05, abs(a - b));
         }
-        // Where the ground breaks off one sees bare earth, hatched down the slope.
+        // Where the ground breaks off one sees its slope, hatched by hand.
         let n = normalize(in.world_normal);
         let inside = step(max(abs(in.uv.x - 0.5), abs(in.uv.y - 0.5)), 0.5);
-        let bare = smoothstep(0.10, 0.22, 1.0 - n.y) * smoothstep(-0.3, -0.05, in.world_position.y) * inside * (1.0 - flat);
+        let bare = smoothstep(0.06, 0.24, 1.0 - n.y) * smoothstep(-0.3, -0.05, in.world_position.y) * inside * (1.0 - flat);
         if bare > 0.01 {
-            let level = normalize(vec2(-n.z, n.x) + vec2(0.0001, 0.0));
-            let down = vec2(dot(in.world_position.xz, level) * 0.24, in.world_position.y * 0.21);
-            let size = max(length(px), length(py));
-            let sheet = textureSampleLevel(strokes, masks_sampler, down, log2(max(size * 55.0, 1.0))).g;
-            let hatch = mix(0.5, smoothstep(0.25, 0.75, sheet), 1.0 - smoothstep(0.1, 0.3, size));
-            let earth = mix(vec3(0.17, 0.095, 0.05), vec3(0.45, 0.28, 0.15), hatch) * (0.55 + 1.1 * grey(painted_map));
-            color = mix(color, earth, bare * 0.7);
+            let earth = mix(color, vec3(0.45, 0.28, 0.15) * (0.55 + 1.1 * grey(painted_map)), 0.45);
+            let steep = clamp(bare * 0.55 + 0.6 * (1.0 - light), 0.0, 1.0);
+            let lines = hatched(in.world_position.xyz, bare, steep, length(px) + length(py));
+            color = mix(color, earth, 0.6 * bare);
+            color *= mix(vec3(1.0), vec3(0.34, 0.27, 0.33), lines);
         }
 @if(VERTEX_UVS_B) {
         // Near the bank the bed shows through in pale strokes. Further out it is deep, and dark.
@@ -509,6 +543,14 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     color *= 1.0 - blob.look.w * smoothstep(0.62, 0.72, rim);
 
     out.color = main_pass_post_lighting_processing(pbr, vec4(color, cover));
-    out.color.a = cover;
+    // The distance is left in the last few steps of the alpha, for the filter to blur.
+    // Far strokes have a hard edge, because it will be soft anyway.
+    let away = distance(view.world_position, in.world_position.xyz) - blob.shade.w;
+    let behind = smoothstep(0.0, 22.0, away);
+    out.color.a = select(cover, 1.0, cover > 0.9);
+    if behind > 0.1 {
+        if cover < 0.4 { discard; }
+        out.color.a = 1.0 - 0.05 * behind;
+    }
     return out;
 }

@@ -43,6 +43,8 @@ export function hold() {
   again = setTimeout(() => { if (!freed && is3D && canHold() && !document.pointerLockElement) grab(); }, 1400);
 }
 let held = -1000;
+/// Whether the page has truly had the mouse. A slow browser may tell of a loss without it.
+let had = false;
 let again;
 let canHold = () => false;
 let grab = () => {};
@@ -88,10 +90,13 @@ export function listen(canvas, isPlaying) {
   document.addEventListener("pointerlockchange", () => {
     if (document.pointerLockElement) {
       held = Math.max(held, performance.now() - 200);
+      had = true;
       // Something opened while the browser was still thinking about it.
       if (freed || !isPlaying()) document.exitPointerLock();
       return;
     }
+    if (!had) return;
+    had = false;
     // The Escape that closed a menu may also take the mouse. That must not open it again.
     if (performance.now() - held < 700) return;
     if (!freed && isPlaying()) actions.lost?.();

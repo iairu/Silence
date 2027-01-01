@@ -1,0 +1,371 @@
+{
+ "roads": {
+  "ashmere-marrowby": {
+   "name": "The Lamp Walk",
+   "see": "Drops of wax on the gatepost, all on one side.",
+   "hear": "“Nineteen. And then you can see their windows.”"
+  },
+  "ashmere-noonstead": {
+   "name": "The Quiet Mile",
+   "see": "The grass is worn in two lines. Nobody walks side by side.",
+   "hear": "“Go that way, and do us a favour: don’t sing.”"
+  },
+  "ashmere-quayle": {
+   "name": "Bookbarge Lane",
+   "see": "A page stuck in the reeds, still wet.",
+   "hear": "“The barge leaves when the ink’s dry.”"
+  },
+  "ashmere-tangle": {
+   "name": "The Long Correction",
+   "see": "A signpost with six names, five crossed out.",
+   "hear": "“Chalk. Chalk, chalk, chalk. Did you forget the chalk?”"
+  },
+  "cupfall-marrowby": {
+   "name": "Dry Ford",
+   "see": "Long sticks lean against the last fence.",
+   "hear": "“The bridge is fine. It’s where the bridge stops.”"
+  },
+  "cupfall-mirrim": {
+   "name": "The Silver Track",
+   "see": "Footprints that all go one way.",
+   "hear": "“At noon you don’t look that way. You just don’t.”"
+  },
+  "cupfall-quayle": {
+   "name": "Barrel Road",
+   "see": "Two grooves in the stone, deeper on the way back.",
+   "hear": "“Full ones out, full ones in. I don’t ask.”"
+  },
+  "cupfall-sift": {
+   "name": "Where the Wells Were",
+   "see": "A bucket without a well.",
+   "hear": "“That’s the last one with water. They say.”"
+  },
+  "eavesdeep-larkspire": {
+   "name": "Heir’s Way",
+   "see": "A path that’s swept as far as the first tree.",
+   "hear": "“Don’t stand there, they’ll hear you. Not them. THEM.”"
+  },
+  "eavesdeep-rootover": {
+   "name": "The Humming Mile",
+   "see": "Somebody drops little balls of wax.",
+   "hear": "“I’ve got the tune in my head again. Get it out. Get it OUT.”"
+  },
+  "eavesdeep-tenley": {
+   "name": "Tell-Nothing Path",
+   "see": "A rope across it, tied in a very tidy bow.",
+   "hear": "“I wasn’t going to say anything.” “Good.”"
+  },
+  "goldmere-larkspire": {
+   "name": "The Polished Stair",
+   "see": "Steps too clean to have been walked on.",
+   "hear": "“He’s swept it three times. Since breakfast.”"
+  },
+  "goldmere-merrin": {
+   "name": "Welcome Road",
+   "see": "Fresh flowers in every second post.",
+   "hear": "“They wrote down that I yawned.”"
+  },
+  "highbrook-honeyfold": {
+   "name": "Owing Lane",
+   "see": "Numbers on the kerbstones, very small.",
+   "hear": "“Tell them we’ve got it written down.”"
+  },
+  "highbrook-lowbrook": {
+   "name": "The Unmended Bridge",
+   "see": "Fresh cuts in old wood.",
+   "hear": "“It’s got worse, has it?” “Every spring.”"
+  },
+  "highbrook-mendwell": {
+   "name": "Flour Steps",
+   "see": "White footprints, small ones.",
+   "hear": "“They split always at the same step, the sacks.”"
+  },
+  "highbrook-noonstead": {
+   "name": "Bellmetal Road",
+   "see": "Ruts that are deeper in one direction.",
+   "hear": "“Hats off at the stone. My father did it, too.”"
+  },
+  "honeyfold-mendwell": {
+   "name": "Basket Path",
+   "see": "Bits of willow, and a smell of apples.",
+   "hear": "“They came back heavy again. Explain that.”"
+  },
+  "honeyfold-merrin": {
+   "name": "The Wedding Mile",
+   "see": "A scrap of ribbon in the hedge.",
+   "hear": "“Forty couples this year. Thirty-nine came back.”"
+  },
+  "honeyfold-noonstead": {
+   "name": "Orchard End",
+   "see": "Dead bees on a fence post.",
+   "hear": "“You can still hear the wheels, if the wind’s right.”"
+  },
+  "honeyfold-plumb": {
+   "name": "The Straight",
+   "see": "A string, stretched until you can’t see it.",
+   "hear": "“One bend. We don’t talk about the bend.”"
+  },
+  "honeyfold-twain": {
+   "name": "Two-Toll Road",
+   "see": "Two different coins in the dust.",
+   "hear": "“Pay here. And there. No, it isn’t the same.”"
+  },
+  "kingsrest-plumb": {
+   "name": "Petition Road",
+   "see": "A queue. It goes round the corner.",
+   "hear": "“What number are you?”"
+  },
+  "kingsrest-sevenbridge": {
+   "name": "The King’s Last Ride",
+   "see": "Hoofprints filled with rain.",
+   "hear": "“He’ll be hungry when he comes back.”"
+  },
+  "sevenbridge-tangle": {
+   "name": "The Long Plank",
+   "see": "A plank with the number 14, and then 16.",
+   "hear": "“Don’t look down. Look at the numbers.”"
+  },
+  "larkspire-highcrown": {
+   "name": "Watchpenny Road",
+   "see": "A box with a slot, worn shiny.",
+   "hear": "“For the watch.” “What’s the watch for?” “A penny.”"
+  },
+  "kingsrest-twain": {
+   "name": "Drummer’s Ditch",
+   "see": "Two flags, lying on the same stone.",
+   "hear": "“There’s drumming again.” “There isn’t.”"
+  },
+  "larkspire-mendwell": {
+   "name": "The Hundred Steps",
+   "see": "Chalk marks in fives.",
+   "hear": "“Ninety-seven, ninety-eight… You made me lose count.”"
+  },
+  "lowbrook-mendwell": {
+   "name": "The Ledge Walk",
+   "see": "A rope, tied to a tree, going over the edge.",
+   "hear": "“Somebody mends it at night. We don’t mention it.”"
+  },
+  "lowbrook-tenley": {
+   "name": "Lantern Bank",
+   "see": "Nine hooks on the last post, and a tenth, newer.",
+   "hear": "“If it goes dark, stop. Don’t be a hero.”"
+  },
+  "marrowby-rootover": {
+   "name": "Splinter Road",
+   "see": "A saw, left in a trunk years ago.",
+   "hear": "“The short way? Through THAT?”"
+  },
+  "marrowby-tenley": {
+   "name": "Edda’s Road",
+   "see": "A gate that’s tied open.",
+   "hear": "“Leave it. Somebody might come.”"
+  },
+  "merrin-twain": {
+   "name": "The Smiling Road",
+   "see": "The first milestone. Somebody has painted a smile on it.",
+   "hear": "“They’re so much happier there. They don’t even write.”"
+  },
+  "mirrim-ochrelle": {
+   "name": "Rootsand",
+   "see": "Boots on a branch, filled with sand.",
+   "hear": "“Softly. They wake up when you dance.”"
+  },
+  "mirrim-sift": {
+   "name": "The Moving Road",
+   "see": "Sledge tracks that stop in the middle of a dune.",
+   "hear": "“It was there yesterday.”"
+  },
+  "noonstead-plumb": {
+   "name": "Noon Road",
+   "see": "A long row of people’s shadows, at noon.",
+   "hear": "“If you’re on it at twelve, just stand still. It’s easier.”"
+  },
+  "ochrelle-quayle": {
+   "name": "Drumboat Landing",
+   "see": "A drum hung up to dry on a mooring post.",
+   "hear": "“Two short, one long. The bank’s clear.”"
+  },
+  "ochrelle-tangle": {
+   "name": "The Green Throat",
+   "see": "A lantern on a pole, which somebody fills every evening.",
+   "hear": "“They were singing when they went in.”"
+  },
+  "oldthanks-rootover": {
+   "name": "Ninth Hero’s Road",
+   "see": "A wreath that isn’t quite dead.",
+   "hear": "“Eight came home. Ask them about it. Go on.”"
+  },
+  "oldthanks-sift": {
+   "name": "Goodbye Hill",
+   "see": "Small stones, with a word scratched on each.",
+   "hear": "“I say it here. I don’t go up.”"
+  },
+  "quayle-tangle": {
+   "name": "Whisper Quay",
+   "see": "Chairs, all turned towards the path.",
+   "hear": "“You’ll never guess who’s coming.”"
+  },
+  "rootover-sift": {
+   "name": "The Bone Mile",
+   "see": "A shell, a day’s walk from any water.",
+   "hear": "“They’re bones all right. Nobody asked of what.”"
+  },
+  "rootover-tenley": {
+   "name": "Rescue Road",
+   "see": "Ten sets of footprints in dried mud.",
+   "hear": "“In the storm they went. All night.”"
+  }
+ },
+ "towns": {
+  "noonstead": {
+   "mood": "friendly",
+   "deflects": "Leave? You’ve only just got here! Have some pie.",
+   "banished": "honeyfold-noonstead",
+   "cart": false
+  },
+  "honeyfold": {
+   "mood": "friendly",
+   "deflects": "Out there? Oh, you don’t want to go on an empty stomach.",
+   "banished": "honeyfold-noonstead",
+   "cart": false
+  },
+  "highbrook": {
+   "mood": "wary",
+   "deflects": "And who’d be asking?",
+   "banished": "highbrook-lowbrook",
+   "cart": false
+  },
+  "plumb": {
+   "mood": "wary",
+   "deflects": "There’s a form for that. We’re out of forms.",
+   "banished": "honeyfold-noonstead",
+   "cart": true
+  },
+  "ashmere": {
+   "mood": "sad",
+   "deflects": "I couldn’t possibly say. I did write it down.",
+   "banished": "ashmere-tangle",
+   "cart": false
+  },
+  "marrowby": {
+   "mood": "sad",
+   "deflects": "You’ll stay for supper, won’t you? We’ve laid a place.",
+   "banished": "marrowby-rootover",
+   "cart": false
+  },
+  "lowbrook": {
+   "mood": "sad",
+   "deflects": "We’re going over soon. Any day. Come with us, then.",
+   "banished": "highbrook-lowbrook",
+   "cart": false
+  },
+  "tenley": {
+   "mood": "wary",
+   "deflects": "Nobody goes past the light. I say that to everyone.",
+   "banished": "eavesdeep-tenley",
+   "cart": false
+  },
+  "mendwell": {
+   "mood": "proud",
+   "deflects": "We’ve got everything we need here. Why would anyone leave?",
+   "banished": "lowbrook-mendwell",
+   "cart": false
+  },
+  "twain": {
+   "mood": "wary",
+   "deflects": "The other side would know. Ask them. No, don’t.",
+   "banished": "kingsrest-twain",
+   "cart": false
+  },
+  "merrin": {
+   "mood": "friendly",
+   "deflects": "Nobody leaves! Why would they? Isn’t it lovely?",
+   "banished": "merrin-twain",
+   "cart": false
+  },
+  "kingsrest": {
+   "mood": "friendly",
+   "deflects": "There’s an order about that. There are two.",
+   "banished": "kingsrest-twain",
+   "cart": false
+  },
+  "quayle": {
+   "mood": "selling",
+   "deflects": "Depends. What’s it worth?",
+   "banished": "ochrelle-tangle",
+   "cart": true
+  },
+  "tangle": {
+   "mood": "friendly",
+   "deflects": "I know! I know! Ask me another! …That? I’d have to ask.",
+   "banished": "ochrelle-tangle",
+   "cart": false
+  },
+  "ochrelle": {
+   "mood": "friendly",
+   "deflects": "Later! Dance first!",
+   "banished": "mirrim-ochrelle",
+   "cart": false
+  },
+  "sevenbridge": {
+   "mood": "wary",
+   "deflects": "We’d rather not go into that. Jam?",
+   "banished": "ochrelle-tangle",
+   "cart": true
+  },
+  "mirrim": {
+   "mood": "selling",
+   "deflects": "Not far! It’s never far! Water?",
+   "banished": "cupfall-mirrim",
+   "cart": false
+  },
+  "sift": {
+   "mood": "sad",
+   "deflects": "Hold the rope a moment. We’re moving.",
+   "banished": "mirrim-sift",
+   "cart": false
+  },
+  "cupfall": {
+   "mood": "sad",
+   "deflects": "Have you had your cup? Then you’ve had your answer.",
+   "banished": "cupfall-sift",
+   "cart": false
+  },
+  "rootover": {
+   "mood": "proud",
+   "deflects": "We don’t leave. We were left. Big difference.",
+   "banished": "marrowby-rootover",
+   "cart": false
+  },
+  "eavesdeep": {
+   "mood": "wary",
+   "deflects": "…",
+   "banished": "eavesdeep-tenley",
+   "cart": false
+  },
+  "oldthanks": {
+   "mood": "proud",
+   "deflects": "I’m leaving in the morning myself. Ask me then.",
+   "banished": "oldthanks-sift",
+   "cart": false
+  },
+  "goldmere": {
+   "mood": "friendly",
+   "deflects": "Everything here is open! Except for that.",
+   "banished": "eavesdeep-larkspire",
+   "cart": true
+  },
+  "larkspire": {
+   "mood": "proud",
+   "deflects": "One doesn’t ask that here.",
+   "banished": "eavesdeep-larkspire",
+   "cart": false
+  },
+  "highcrown": {
+   "mood": "wary",
+   "deflects": "“Password?” “There isn’t one.” “Correct. So?”",
+   "banished": "eavesdeep-larkspire",
+   "cart": true
+  }
+ }
+}

@@ -75,6 +75,10 @@ pub struct Land {
     pub boxes: Vec<Block>,
     pub bridges: Vec<Bridge>,
     pub foes: Vec<(Foe, V2)>,
+    /// Which group each of them belongs to, on a dangerous road. 99 is its leader.
+    pub packs: Vec<u8>,
+    /// 1 on an overgrown road, 2 on a forbidden one, and 0 everywhere else.
+    pub danger: u8,
     pub chests: Vec<(V2, Kind, Rarity)>,
     pub exits: Vec<Exit>,
     /// A road between two towns, and not a town.
@@ -202,6 +206,8 @@ struct Raw {
     healers: Vec<V2>,
     people: Vec<Person>,
     foes: Vec<(Foe, f32, f32)>,
+    packs: Vec<u8>,
+    danger: u8,
     chests: Vec<(V2, Kind, Rarity)>,
     props: Vec<(Prop, f32, f32, f32)>,
     exits: Vec<(String, V2, V2)>,
@@ -255,6 +261,8 @@ impl Raw {
                 })
                 .collect(),
             foes: self.foes.iter().map(|f| (f.0, mid + v2(f.1, f.2))).collect(),
+            packs: self.packs,
+            danger: self.danger,
             chests: self.chests.iter().map(|c| (mid + c.0, c.1, c.2)).collect(),
             exits: self
                 .exits
@@ -320,6 +328,8 @@ fn meadow() -> Land {
             (Foe::Boar, v2(10.0, 1.0)),
             (Foe::Warden, v2(15.0, -10.5)),
         ],
+        packs: vec![],
+        danger: 0,
         chests: vec![
             (v2(-16.5, -8.0), Kind::Greatsword, Rarity::Uncommon),
             (v2(18.5, 10.5), Kind::Bow, Rarity::Uncommon),

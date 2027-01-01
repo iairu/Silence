@@ -2,6 +2,7 @@
 //! and an eighth of its strokes, each of them larger, so that it stays covered. Which of them
 //! a thing wears depends on how large one of its strokes is on the screen.
 
+use crate::look::Look;
 use bevy::asset::RenderAssetUsages;
 use bevy::mesh::{Indices, VertexAttributeValues};
 use bevy::platform::collections::HashMap;
@@ -24,6 +25,8 @@ impl Plugin for DetailPlugin {
 const LEVELS: usize = 4;
 /// A stroke that looks shorter than this, as its length by its distance, is replaced.
 const SMALL: [f32; LEVELS - 1] = [0.040, 0.020, 0.010];
+/// Metres from where things begin to blur to where they are as soft as they get.
+const BLURRED: f32 = 22.0;
 /// Shapes with fewer strokes stay as they are.
 const FEW: usize = 24;
 /// Each frame looks at one part of all things.
@@ -149,21 +152,29 @@ fn change(
     mut turn: Local<u32>,
     thinner: Res<Thinner>,
     eye: Single<&GlobalTransform, With<Camera3d>>,
+    look: Res<Look>,
     mut all: Query<(Entity, &GlobalTransform, &mut Mesh3d, &mut Wears)>,
 ) {
     *turn = (*turn + 1) % TURNS;
+    let eye = eye.translation();
+    let begins = look.blurs_from();
     for (e, at, mut mesh, mut wears) in &mut all {
         if e.index_u32() % TURNS != *turn {
             continue;
         }
         let Some((long, shapes)) = thinner.0.get(&wears.shape) else { continue };
         let size = at.affine().matrix3.x_axis.length().max(at.affine().matrix3.y_axis.length());
-        let looks = long * size / eye.translation().distance(at.translation()).max(1.0);
+        let looks = long * size / eye.distance(at.translation()).max(1.0);
+        // What lies in the blur of the distance can do with fewer strokes still.
+        let far = ((eye.distance(at.translation()) - begins) / BLURRED).clamp(0.0, 1.0);
+        let small = 1.0 + far * (0.8 + look.ease);
         // It changes back only well past the border, or it would go to and fro.
         let level = SMALL
             .iter()
             .enumerate()
-            .filter(|(i, small)| looks < **small * if *i < wears.level { 1.25 } else { 1.0 })
+            .filter(|(i, least)| {
+                looks < **least * small * if *i < wears.level { 1.25 } else { 1.0 }
+            })
             .count();
         if level != wears.level {
             wears.level = level;

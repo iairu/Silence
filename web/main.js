@@ -27,8 +27,11 @@ const setText = (e, text) => { if (e.textContent !== text) e.textContent = text;
 
 /// Phones with very fine screens draw fewer pixels, which keeps them fast.
 let scale = 1;
+/// How much a slower device gives up to stay near 60 pictures a second: first detail in
+/// the distance, then a few pixels. 0 is nothing, 4 is the most.
+let eased = 0;
 function fit() {
-  scale = settings.sharp ? 1 : Math.min(1, 1.5 / devicePixelRatio);
+  scale = settings.sharp ? 1 : Math.min(1, 1.5 / devicePixelRatio) * [1, 1, 1, 0.88, 0.77][eased];
   const s = $("#stage").style;
   s.width = s.height = `${100 * scale}%`;
   s.transform = `scale(${1 / scale})`;
@@ -85,12 +88,30 @@ function later(ms, does) {
   waits.add(wait);
   return wait;
 }
+/// Called twice a second. Three slow seconds in a row ease the picture one step, and a
+/// long smooth stretch takes a step back. A step that had to be taken again stays.
+let [slow, smooth, rest] = [0, 0, 60];
+function keepUp(rate) {
+  if (!loaded || !playing || unseen || travelling || mapOpen || document.hidden || busy()) { slow = 0; return; }
+  slow = rate < 53 ? slow + 1 : Math.max(0, slow - 1);
+  smooth = rate < 53 ? 0 : smooth + 1;
+  const to = slow >= 6 && eased < 4 ? eased + 1 : smooth >= rest && eased ? eased - 1 : eased;
+  if (to === eased) return;
+  // Came back too early: wait much longer before the next try.
+  if (to > eased) rest = Math.min(rest * 2, 2000);
+  [eased, slow, smooth] = [to, 0, 0];
+  game.set_ease(Math.min(1, eased / 2));
+  fit();
+}
+
 /// How many pictures a second the game really shows, twice a second.
 let [drawn, since] = [0, performance.now()];
 requestAnimationFrame(function count(now) {
   drawn++;
   if (now - since > 500) {
-    $("#rate").textContent = `${Math.round(drawn * 1000 / (now - since))} fps`;
+    const rate = drawn * 1000 / (now - since);
+    $("#rate").textContent = `${Math.round(rate)} fps`;
+    keepUp(rate);
     [drawn, since] = [0, now];
   }
   requestAnimationFrame(count);
@@ -166,6 +187,7 @@ function happened(n) {
       say("The way could not be loaded. Try again");
     });
     case "arrived": return arrived?.();
+    case "clue": return say(n.n ? "Now you know a way out of here" : "You found something out about a road");
     case "rest": return say("Rested");
     case "stole": return say("A crow took a meal. Hit it to get it back");
     case "lost": return say("A healer has died");
@@ -437,6 +459,18 @@ function fresh() {
 }
 
 /// From one place to the next. The world waits until the next one can be drawn.
+/// How long a part of loading took on this device the last time, so that the bar can move
+/// at the right speed through what cannot be counted.
+function lasted(part, guess, took) {
+  let all = {};
+  try { all = JSON.parse(localStorage.getItem("silence.loading")) ?? {}; } catch {}
+  if (took) {
+    all[part] = Math.round(took);
+    try { localStorage.setItem("silence.loading", JSON.stringify(all)); } catch {}
+  }
+  return Math.min(30000, Math.max(300, all[part] || guess));
+}
+
 let arrived = null;
 let travelling = false;
 async function travel(number) {
@@ -449,7 +483,10 @@ async function travel(number) {
   music(places.tune(to));
   places.show(to.key, ends[1] ? "road" : "arrive", ends.find((e) => e !== from));
   coverSoon();
-  await bring(to, (share) => places.progress(0.85 * share));
+  await bring(to, (share) => places.progress(0.5 * share));
+  places.progress(0.98, lasted("travel", 1500), true);
+  const began = performance.now();
+  await places.moving();
   const there = new Promise((done) => { arrived = done; });
   cover(false);
   game.command('{"do":"arrive"}');
@@ -457,6 +494,7 @@ async function travel(number) {
   arrived = null;
   // A few pictures of the new place are drawn under the painting before it fades.
   for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
+  lasted("travel", 0, performance.now() - began);
   travelling = false;
   await places.done(pace);
   $("#game").focus();
@@ -747,30 +785,69 @@ async function pixels(src) {
   return [picture.width, new Uint8Array(pen.getImageData(0, 0, picture.width, picture.height).data.buffer)];
 }
 
+/// The graphics card translates every shader once, and the page would stand still for it.
+/// So all of them are translated here first, in the background, where the browser can do
+/// that, and the game then finds them ready. `tell` gets the share that is done.
+async function warmUp(tell) {
+  const gl = new OffscreenCanvas(1, 1).getContext("webgl2");
+  const ready = gl?.getExtension("KHR_parallel_shader_compile");
+  if (!ready) return;
+  const { parts, programs } = await (await fetch("shaders.json")).json();
+  const shader = (kind) => (n) => {
+    const s = gl.createShader(kind);
+    gl.shaderSource(s, parts[n]);
+    gl.compileShader(s);
+    return s;
+  };
+  const all = [];
+  for (const [vertex, fragment] of programs) {
+    const p = gl.createProgram();
+    gl.attachShader(p, shader(gl.VERTEX_SHADER)(vertex));
+    gl.attachShader(p, shader(gl.FRAGMENT_SHADER)(fragment));
+    gl.linkProgram(p);
+    all.push(p);
+    await new Promise((r) => setTimeout(r));
+  }
+  for (const end = performance.now() + 12000; performance.now() < end;) {
+    const done = all.filter((p) => gl.getProgramParameter(p, ready.COMPLETION_STATUS_KHR)).length;
+    tell(done / all.length);
+    if (done === all.length) break;
+    await new Promise((r) => setTimeout(r, 40));
+  }
+  gl.getExtension("WEBGL_lose_context")?.loseContext();
+}
+
 async function boot() {
   if (!document.createElement("canvas").getContext("webgl2")) {
     throw new Error("This browser has no WebGL 2, which the game needs to draw.");
   }
   // One bar for everything: the drawings and letters of every screen, so none of
   // them appears late, then the game itself.
-  const share = { drawings: 0, game: 0, world: 0 };
+  // What arrives can be counted. Building the world cannot, so the bar takes as long for
+  // that as it took the last time.
+  const share = { drawings: 0, game: 0, shaders: 0 };
+  const building = lasted("build", 3000);
+  const counted = Math.min(0.75, Math.max(0.35, 1 - building / (building + lasted("fetch", 4000))));
   const tell = (part, done) => {
     share[part] = done;
-    places.progress(0.2 * share.drawings + 0.65 * share.game + 0.15 * share.world);
+    const sum = 0.25 * share.drawings + 0.5 * share.game + 0.25 * share.shaders;
+    if (sum < 1) places.progress(counted * sum);
+    else places.progress(0.98, building, true);
   };
+  const began = performance.now();
   await places.first(place(), DRAWINGS);
   const download = async (cache) => {
     const answer = await fetch(new URL("game_bg.wasm", import.meta.url), { cache });
     if (!answer.ok) throw new Error("The game could not be downloaded.");
     let bytes = 0;
-    const counted = answer.body.pipeThrough(new TransformStream({
+    const passing = answer.body.pipeThrough(new TransformStream({
       transform(part, out) {
         bytes += part.length;
         tell("game", Math.min(1, bytes / GAME_SIZE));
         out.enqueue(part);
       },
     }));
-    await init({ module_or_path: new Response(counted, { headers: { "content-type": "application/wasm" } }) });
+    await init({ module_or_path: new Response(passing, { headers: { "content-type": "application/wasm" } }) });
   };
   let drawn = 0;
   const told = introduction($("#intro"), "ui/intro/").then((i) => { intro = i; });
@@ -780,8 +857,12 @@ async function boot() {
     // A browser whose own store is full breaks off. Then it goes without that store.
     download("default").catch(() => download("no-store")),
     ...["400 1rem Gaegu", "700 1rem Gaegu", "700 1rem 'Gaegu as drawn'"].map((f) => document.fonts.load(f)),
+    warmUp((done) => tell("shaders", done)).catch(() => {}).then(() => tell("shaders", 1)),
     ...pictures.map((d) => places.fetched(d).then(() => tell("drawings", ++drawn / pictures.length))),
   ]);
+  lasted("fetch", 0, performance.now() - began);
+  const built = performance.now();
+  await places.moving();
   await bring(places.PLACES[place()] ?? places.byNumber(1), () => {});
   loaded = true;
   apply();
@@ -800,7 +881,9 @@ async function boot() {
   apply();
   frame();
   await world;
-  tell("world", 1);
+  // The first pictures take the longest, so the painting stays until they are drawn.
+  for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
+  lasted("build", 0, performance.now() - built);
   await places.done(showTitle);
   pace();
   // On a home screen every place has to work offline. In a plain browser window that

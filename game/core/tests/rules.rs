@@ -4,7 +4,7 @@ use rpg_core::enemy::{Enemy, Foe, Gift, Mood};
 use rpg_core::healer::Unseen;
 use rpg_core::items::*;
 use rpg_core::land::{Land, MEADOW, NOONSTEAD, SHALLOW, keep_out};
-use rpg_core::math::{Rng, v2};
+use rpg_core::math::{Rng, V2, v2};
 use rpg_core::player::Act;
 use rpg_core::quest::QUESTS;
 use rpg_core::talk::Topic;
@@ -684,25 +684,36 @@ fn walk_out(w: &mut World, exit: usize) -> Option<usize> {
     w.events.iter().find_map(|e| if let Event::Leave { place } = e { Some(*place) } else { None })
 }
 
+/// Looks at what there is beside this arch.
+fn look_at_sign(w: &mut World, exit: usize) {
+    let to = &w.land().exits[exit].to;
+    w.foes.clear();
+    w.talk = None;
+    let at = w.signs().find(|s| &s.0.to == to).unwrap().1;
+    w.body.at = at;
+    assert_eq!(w.nearby(), Some("Look closer"), "{to}");
+    w.events.clear();
+    w.step(Input { interact: true, ..WALK });
+    assert!(w.talk.is_some());
+}
+
 #[test]
-fn a_way_opens_once_somebody_has_told_it() {
+fn a_way_opens_once_the_player_knows_two_things() {
     let mut w = World::new(1);
     assert_eq!(walk_out(&mut w, 0), None);
     assert!(w.notice.unwrap().contains("try asking around"));
 
     let town = w.land();
     let road = town.exits[0].to.clone();
-    let i = town.people.iter().position(|p| p.road == road).unwrap();
-    w.body.at = town.people[i].at + v2(0.0, 1.2);
-    let who = &town.people[i];
-    approach(&mut w, &who.who);
-    for (talk, said) in who.talk.iter().enumerate() {
-        assert!(!w.knows(&road), "not after {talk} talks");
-        if talk > 0 {
-            assert!(bring_up(&mut w, Topic::Way));
-        }
-        assert_eq!(&w.talk.as_ref().unwrap().now(), said);
-    }
+    let who = &town.people.iter().find(|p| p.road == road).unwrap().who;
+    approach(&mut w, who);
+    assert!(bring_up(&mut w, Topic::Way) && w.heard.clues.is_empty(), "nobody just says it");
+
+    // Something beside the arch is a first clue, and then the same question gets an answer.
+    look_at_sign(&mut w, 0);
+    assert!(!w.knows(&road) && w.events.contains(&Event::Clue { opens: false }));
+    approach(&mut w, who);
+    assert!(bring_up(&mut w, Topic::Way));
     assert!(w.knows(&road) && w.events.contains(&Event::Learned));
 
     w.unseen.wounds = [1.0, 0.5];
@@ -747,10 +758,8 @@ fn one_can_turn_back_on_a_road_unless_a_fight_there_is_unfinished() {
         w.events.iter().any(|e| matches!(e, Event::Leave { .. }))
     };
     // A fight begins far down the road. Until all of them are beaten there is no way back.
-    w.foes.truncate(1);
     w.foes.push(Enemy::new(900, Foe::Boar, far, 1.0));
     w.foes.push(Enemy::new(901, Foe::Boar, far + v2(40.0, 0.0), 1.0));
-    w.foes.remove(0);
     w.body.at = far + v2(-3.0, 0.0);
     w.step(WALK);
     w.step(WALK);
@@ -926,11 +935,83 @@ fn there_is_always_something_to_choose() {
 }
 
 #[test]
-fn a_direction_by_the_compass_opens_a_way() {
+fn a_direction_is_only_told_to_who_has_talked_for_a_while() {
     let mut w = World::new(1);
     approach(&mut w, "Cobbler");
-    assert!(!w.knows("highbrook-noonstead") && bring_up(&mut w, Topic::Points));
-    assert!(w.knows("highbrook-noonstead"));
+    assert!(bring_up(&mut w, Topic::Points) && w.heard.clues.is_empty());
+    assert!(bring_up(&mut w, Topic::Say(0)) && bring_up(&mut w, Topic::Say(1)));
+    assert!(bring_up(&mut w, Topic::Points) && !w.knows("highbrook-noonstead"));
+    assert_eq!(w.heard.clues["highbrook-noonstead"].len(), 1);
+}
+
+/// What one overhears counts, and so does looking: every road out of every town can be found.
+#[test]
+fn every_way_out_can_be_found_by_looking_and_listening() {
+    for land in rpg_core::land::lands().iter().filter(|l| !l.road && !l.exits.is_empty()) {
+        let mut w = World::new(1);
+        go_to(&mut w, &land.id);
+        for (n, e) in land.exits.iter().enumerate() {
+            look_at_sign(&mut w, n);
+            assert!(!w.knows(&e.to));
+            let Some(p) = land.people.iter().find(|p| p.road == e.to) else {
+                panic!("{}: nobody knows {}", land.id, e.to);
+            };
+            // Somewhere around them there is a place to stand.
+            for around in 0..12 {
+                w.talk = None;
+                w.body.at = p.at + V2::from_angle(around as f32) * (2.7 + (around % 2) as f32);
+                (w.body.spirit, w.body.health) = (false, 100.0);
+                for _ in 0..13 * 60 {
+                    w.talk = None;
+                    w.step(WALK);
+                }
+                if w.knows(&e.to) {
+                    break;
+                }
+            }
+            assert!(w.knows(&e.to), "{}: {} never opens", land.id, e.to);
+        }
+    }
+}
+
+#[test]
+fn a_town_hit_three_times_throws_the_player_out() {
+    for land in rpg_core::land::lands().iter().filter(|l| !l.road && !l.exits.is_empty()) {
+        let mut w = World::new(1);
+        go_to(&mut w, &land.id);
+        for p in land.people.iter().take(12) {
+            if w.expelled() {
+                break;
+            }
+            w.talk = None;
+            w.foes.clear();
+            w.body.fight = 0.0;
+            w.body.at = p.at + v2(0.0, 1.0);
+            hold_attack(&mut w, 0.8);
+        }
+        assert!(w.expelled(), "{}: {:?}", land.id, w.heard.anger);
+        while w.talk.is_some() {
+            w.step(Input { interact: true, ..WALK });
+        }
+        w.step(WALK);
+        w.command(Command::Arrive);
+        assert!(w.land().road && w.land().danger > 0, "{} leads to {}", land.id, w.land().id);
+
+        // The gate behind is shut, and nobody answers, until the player comes back from elsewhere.
+        let Some(back) = w.land().exits.iter().position(|e| e.to == land.id) else { continue };
+        assert_eq!(walk_out(&mut w, back), None);
+        w.step(Input { interact: true, ..WALK });
+        assert!(w.talk.take().unwrap().asks.is_empty());
+        let road = w.land().id.clone();
+        assert!(walk_out(&mut w, 1 - back).is_some(), "the way on is open");
+        w.command(Command::Arrive);
+        go_to(&mut w, &road);
+        assert_eq!(walk_out(&mut w, back), None);
+        w.step(Input { interact: true, ..WALK });
+        w.command(Command::Answer { n: 0 });
+        w.talk = None;
+        assert!(w.heard.shut.is_empty() && walk_out(&mut w, back).is_some());
+    }
 }
 
 fn hold_attack(w: &mut World, seconds: f32) {
@@ -1605,7 +1686,7 @@ fn nobody_falls_off_a_bridge() {
 #[test]
 fn whoever_is_beaten_stays_beaten() {
     let mut w = World::new(5);
-    go_to(&mut w, "ashmere-noonstead");
+    go_to(&mut w, "ashmere-tangle");
     let all = w.foes.len();
     assert!(all > 1);
     w.foes[0].health = 0.0;
@@ -1617,12 +1698,12 @@ fn whoever_is_beaten_stays_beaten() {
     let before = homes(&w);
     // Away and back again, and from a saved game.
     go_to(&mut w, "noonstead");
-    go_to(&mut w, "ashmere-noonstead");
+    go_to(&mut w, "ashmere-tangle");
     assert_eq!(homes(&w), before);
     let saved = w.save();
     let mut again = World::from_save(saved);
     go_to(&mut again, "noonstead");
-    go_to(&mut again, "ashmere-noonstead");
+    go_to(&mut again, "ashmere-tangle");
     assert_eq!(homes(&again), before);
 }
 
@@ -1641,4 +1722,72 @@ fn only_the_ploughmans_boars_come_back() {
     let asked = QUESTS.iter().position(|q| q.id == "lines").unwrap();
     // Walking up to somebody has cleared the field in this test, so it is filled again first.
     assert_eq!(beat(&mut World::from_save(take_on(asked).save())), 0);
+}
+
+#[test]
+fn two_who_talk_stand_apart() {
+    let mut w = World::new(3);
+    let who = w.land().people[0].at;
+    w.body.at = who + v2(0.9, 0.0);
+    w.step(Input { interact: true, ..Default::default() });
+    assert!(w.talk.is_some());
+    for _ in 0..90 {
+        w.step(Input::default());
+    }
+    assert!(w.talk.is_some() && w.body.at.dist(who) > 2.0);
+    // Still close enough to go on, and to start again.
+    w.talk = None;
+    w.step(Input { interact: true, ..Default::default() });
+    assert!(w.talk.is_some());
+}
+
+// ---- roads ------------------------------------------------------------------
+
+#[test]
+fn safe_roads_are_empty_and_dangerous_ones_are_full() {
+    let roads = || rpg_core::land::lands().iter().filter(|l| l.road);
+    assert_eq!(roads().filter(|l| l.danger > 0).count(), 18);
+    for land in roads() {
+        let beasts = land.foes.len() + 3 * (land.id == "honeyfold-noonstead") as usize;
+        match land.danger {
+            0 => assert!(land.foes.is_empty(), "{}", land.id),
+            1 => assert!((12..=20).contains(&beasts), "{}: {beasts}", land.id),
+            _ => assert!((24..=30).contains(&beasts), "{}: {beasts}", land.id),
+        }
+        assert_eq!(land.packs.len(), land.foes.len());
+        assert_eq!(land.packs.iter().filter(|p| **p == 99).count(), (land.danger > 0) as usize);
+    }
+    // Nor does a quest bring any.
+    for quest in rpg_core::quest::QUESTS.iter().filter(|q| !q.foes.is_empty()) {
+        let land = Land::named(&quest.place).unwrap();
+        assert!(!land.road || land.danger > 0, "{}", quest.id);
+    }
+}
+
+#[test]
+fn groups_on_a_dangerous_road_come_one_after_another() {
+    let mut w = World::new(1);
+    w.command(Command::KnowAll);
+    go_to(&mut w, "highbrook-lowbrook");
+    assert_eq!(w.foes.len(), 24);
+    let first = w.foes[0].clone();
+    w.body.at = first.at + v2(1.0, 0.0);
+    w.foes[0].mood = Mood::Chase;
+    let (mut met, mut together) = (std::collections::BTreeSet::new(), 0);
+    for _ in 0..60 * 90 {
+        w.body.health = w.hero.max_health();
+        w.step(WALK);
+        let awake: Vec<_> = w.foes.iter().filter(|f| f.in_fight()).collect();
+        assert!(awake.len() <= 9);
+        let busy = |f: &&&Enemy| matches!(f.mood, Mood::Windup { .. } | Mood::Rushing { .. });
+        together = together.max(awake.iter().filter(busy).count());
+        met.extend(awake.iter().map(|f| f.pack));
+        // Somebody who wins: whoever wakes up falls after a while.
+        if let Some(k) = w.foes.iter().position(|f| f.in_fight()).filter(|_| w.hero.xp < 9999) {
+            w.foes[k].health -= 0.4;
+        }
+        w.body.at = first.at;
+    }
+    assert!(met.len() >= 2, "only {met:?}");
+    assert!((2..=3).contains(&together), "{together} at once");
 }

@@ -5,6 +5,7 @@ use crate::enemy::*;
 use crate::healer::*;
 use crate::items::*;
 use crate::land::{Land, MEADOW, NOONSTEAD, SHALLOW, go, hard, keep_out, lands};
+use crate::leaving::Clue;
 use crate::math::*;
 use crate::player::*;
 use crate::quest::{Progress, Step};
@@ -191,6 +192,10 @@ pub enum Event {
         place: usize,
     },
     Arrived,
+    /// The player has found something out about a road, and that may be enough.
+    Clue {
+        opens: bool,
+    },
     /// Somebody told the way to another town, or the name of a part of this one.
     Learned,
     /// Somebody taught an ability.
@@ -238,10 +243,16 @@ pub struct Goals {
 }
 
 pub const SAVE_VERSION: u32 = 1;
+/// How far two who talk stand from each other.
+pub const APART: f32 = 2.3;
 /// How close to the end of a road it leads on, and how far one has to walk
 /// into a place before its ends count.
 const EXIT_NEAR: f32 = 4.0;
 const EXIT_FAR: f32 = 6.0;
+/// On a dangerous road, how long it stays quiet between two groups, and how far the
+/// next one hears a fight.
+const NEXT_PACK: f32 = 5.0;
+const HEARD: f32 = 34.0;
 
 /// What stays behind in a place when the player leaves it.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -295,6 +306,15 @@ pub struct Heard {
     /// Towns in which the player struck somebody.
     #[serde(default)]
     pub anger: BTreeMap<String, Anger>,
+    /// What the player knows about roads that are not open yet.
+    #[serde(default)]
+    pub clues: BTreeMap<String, BTreeSet<Clue>>,
+    /// Towns that have thrown the player out, and for how many quests they stay shut.
+    #[serde(default)]
+    pub shut: BTreeMap<String, u32>,
+    /// The town that has just done so, until the player has come through somewhere else.
+    #[serde(default)]
+    pub thrown: String,
     /// Who was defeated where. Nobody has to be beaten twice.
     #[serde(default)]
     pub beaten: BTreeMap<String, BTreeSet<String>>,
@@ -324,6 +344,12 @@ pub struct World {
     leaving: Option<(usize, V2, usize)>,
     /// Ends of roads count once the player has been away from them.
     armed: bool,
+    /// How long the player has stood still without a word.
+    pub(crate) still: f32,
+    /// Where a town is about to throw the player out to.
+    pub(crate) expelled: Option<(usize, V2, usize)>,
+    /// How long it has been quiet in a fight on a dangerous road.
+    hush: f32,
     /// Why the player cannot go on here.
     pub notice: Option<&'static str>,
     /// The journey, while the player is in the test level.
@@ -386,6 +412,9 @@ impl World {
             held: false,
             leaving: None,
             armed: false,
+            hush: 0.0,
+            still: 0.0,
+            expelled: None,
             notice: None,
             aside: None,
             ground: vec![],
@@ -482,12 +511,14 @@ impl World {
         self.shots.clear();
         self.ground.clear();
         let quests = self.quest_foes();
-        for &(foe, at) in self.land().foes.iter().chain(&quests) {
+        let land = self.land();
+        let packs = land.packs.iter().copied().chain(std::iter::repeat(0));
+        for (&(foe, at), pack) in land.foes.iter().chain(&quests).zip(packs) {
             if self.wandered_off(foe, at) || self.is_beaten(foe, at) {
                 continue;
             }
             let id = self.id();
-            self.foes.push(Enemy::new(id, foe, at, self.tuning.enemy_health));
+            self.foes.push(Enemy::new(id, foe, at, self.tuning.enemy_health).of_pack(pack));
         }
         self.stack();
     }
@@ -537,11 +568,11 @@ impl World {
             return "Follow the road";
         }
         if !self.in_demo() && land.id != NOONSTEAD.id {
-            return "Ask around. People here know the roads";
+            return self.way_out();
         }
         if !self.in_demo() {
             return if self.foes.is_empty() {
-                "All is calm here. Ask around, the roads lead on"
+                self.way_out()
             } else if g.kills == 0 {
                 "Follow the road to the red tower. Something is in the way"
             } else if g.rounds == 0 {
@@ -553,13 +584,13 @@ impl World {
             } else if g.releases == 0 {
                 "Attack {attack} after a parry to let the echo out"
             } else if self.heard.ways.is_empty() {
-                "Ask around. People here know the roads"
+                self.way_out()
             } else if !g.chests[0] {
                 "Find the greatsword in the far north-west"
             } else if !g.chests[1] {
                 "Find the bow, south-east of the houses"
             } else {
-                "Ask around. People here know the roads"
+                self.way_out()
             };
         }
         if g.kills == 0 {
@@ -576,6 +607,16 @@ impl World {
             "Defeat the Warden in the north-east"
         } else {
             "Meadow cleared. Rest at the fire to fight again"
+        }
+    }
+
+    /// What to do in a town where nothing else is waiting.
+    fn way_out(&self) -> &'static str {
+        let closed = self.land().exits.iter().any(|e| !self.knows(&e.to));
+        match (closed, self.guesses()) {
+            (false, _) => "You know every way out of here",
+            (_, true) => "You know one thing about a road. Find out another",
+            _ => "Nobody here says how one leaves. Look around the arches, and listen",
         }
     }
 
@@ -605,8 +646,14 @@ impl World {
         if fallen {
             return None;
         }
+        if self.sign().is_some() {
+            return Some("Look closer");
+        }
         if self.person().is_some() {
             return Some("Talk");
+        }
+        if self.shut_gate().is_some() {
+            return Some("Talk through the gate");
         }
         if let Some((_, spot)) = self.spot() {
             return Some(&spot.does);
@@ -619,7 +666,7 @@ impl World {
     /// The living healer within reach.
     fn healer(&self) -> Option<usize> {
         let healers = &self.land().healers;
-        let near = |who: &usize| healers[*who].dist(self.body.at) < 2.2;
+        let near = |who: &usize| healers[*who].dist(self.body.at) < 2.5;
         (0..healers.len()).filter(near).find(|who| self.unseen.lives(*who))
     }
 
@@ -693,6 +740,8 @@ impl World {
         let Some(there) = Land::named(&exit.to) else { return };
         if self.held && exit.to == land.exits[self.side].to {
             self.notice = Some("You can’t turn back while you’re in a fight");
+        } else if self.shut(exit) {
+            self.notice = Some("The gate is shut");
         } else if !land.road && !self.knows(&exit.to) {
             self.notice = Some("You don’t know this way, try asking around");
         } else if self.body.spirit && !land.road {
@@ -704,7 +753,7 @@ impl World {
         }
     }
 
-    fn leave(&mut self, place: usize, at: V2, side: usize) {
+    pub(crate) fn leave(&mut self, place: usize, at: V2, side: usize) {
         self.leaving = Some((place, at, side));
         (self.talk, self.notice) = (None, None);
         self.events.push(Event::Leave { place });
@@ -724,6 +773,9 @@ impl World {
         let (health, spirit) = (self.body.health, self.body.spirit);
         self.body = Body { facing, spirit, ..Body::new(keep_out(at, BODY), health) };
         (self.side, self.held, self.armed) = (side, false, false);
+        if !lands()[place].road {
+            self.heard.thrown.clear();
+        }
         (self.hand, self.blow) = (0.0, None);
         self.drops.clear();
         self.fill();
@@ -847,6 +899,7 @@ impl World {
         if !self.body.spirit {
             self.pick_up();
         }
+        self.make_room();
         // Walking off or being attacked ends a conversation.
         if let Some((_, at)) = self.speaker()
             && (self.body.fight > 0.0 || at.dist(self.body.at) > 3.0)
@@ -856,11 +909,30 @@ impl World {
         if !self.over() {
             self.watch_the_ways();
         }
+        self.listen();
+        self.expel();
         self.notice = self.notice.or(self.hand_notice());
         self.blow_passes();
         self.guard_was = input.guard;
         self.attack_was = input.attack;
         self.keep_out_of_saves();
+    }
+
+    /// Two who talk stand a step apart. Whoever walked up too close steps back by themselves.
+    fn make_room(&mut self) {
+        if self.talk.as_ref().is_none_or(|t| matches!(t.who, Speaker::Spot(_))) {
+            return;
+        }
+        let Some((_, other)) = self.speaker() else { return };
+        let way = self.body.at - other;
+        let short = APART - way.len();
+        if short > 0.01 && self.body.fight == 0.0 {
+            let way = if way.len() > 0.05 { way.norm() } else { self.body.facing * -1.0 };
+            let was = self.body.at;
+            self.body.at = go(was, was + way * short.min(2.2 * STEP), BODY);
+            self.body.facing = way * -1.0;
+            self.body.moving = 2.2;
+        }
     }
 
     fn aim(&self, input: &Input) -> V2 {
@@ -1023,7 +1095,7 @@ impl World {
                 // Each blow carries the body a little further, never into the enemy.
                 let at = self.body.at;
                 let ahead = at + self.body.facing * 0.9;
-                let blocked = self.foes.iter().any(|f| f.at.dist(ahead) < f.foe.stats().size);
+                let blocked = self.foes.iter().any(|f| f.at.dist(ahead) < f.size());
                 if !landed && !m.ranged && !blocked {
                     self.body.at += self.body.facing * (0.6 * quick / (m.light_time * 0.35));
                 }
@@ -1265,7 +1337,7 @@ impl World {
         for i in 0..self.foes.len() {
             let (id, near) = {
                 let f = &self.foes[i];
-                (f.id, f.at.dist(self.body.at) < f.foe.stats().size + wide)
+                (f.id, f.at.dist(self.body.at) < f.size() + wide)
             };
             if near && !self.body.cut.contains(&id) {
                 self.body.cut.push(id);
@@ -1318,7 +1390,7 @@ impl World {
         }
         for i in 0..self.foes.len() {
             let f = &self.foes[i];
-            if in_arc(from, facing, reach, arc, f.at, f.foe.stats().size) {
+            if in_arc(from, facing, reach, arc, f.at, f.size()) {
                 let (push, by) = match (heavy, round) {
                     (true, _) => (1.0, Shape::Slam),
                     (_, true) => (3.4, Shape::Slam),
@@ -1405,9 +1477,7 @@ impl World {
                 Shape::Slam => {
                     self.events.push(Event::Ring { at, radius: ECHO_SLAM_RADIUS, friendly: true });
                     for i in 0..self.foes.len() {
-                        if self.foes[i].at.dist(at)
-                            < ECHO_SLAM_RADIUS + self.foes[i].foe.stats().size
-                        {
+                        if self.foes[i].at.dist(at) < ECHO_SLAM_RADIUS + self.foes[i].size() {
                             self.hit_foe(i, power * 1.4, true, 2.5, Shape::Slam);
                         }
                     }
@@ -1667,10 +1737,18 @@ impl World {
         if self.body.spirit {
             return;
         }
+        if let Some(exit) = self.sign() {
+            self.look_closer(exit);
+            return;
+        }
         if let Some(i) = self.person() {
             self.body.facing = (self.land().people[i].at - self.body.at).norm();
             self.talk = Some(self.greet(i));
             self.events.push(Event::Saved);
+            return;
+        }
+        if let Some(exit) = self.shut_gate() {
+            self.talk = Some(self.at_the_gate(exit));
             return;
         }
         if let Some((i, spot)) = self.spot() {
@@ -1745,7 +1823,38 @@ impl World {
 
     // ---- enemies --------------------------------------------------------
 
+    /// On a dangerous road a group attacks together, and the next one hears it.
+    fn rouse(&mut self) {
+        let danger = self.land().danger;
+        if danger == 0 || self.body.spirit {
+            return;
+        }
+        let awake = |f: &&Enemy| f.pack > 0 && f.in_fight();
+        let up = self.foes.iter().filter(awake).count();
+        let most = [0, 6, 9][danger as usize];
+        let mut packs: Vec<u8> = self.foes.iter().filter(awake).map(|f| f.pack).collect();
+        // Nearly done with one group, there is a moment to breathe before the next.
+        self.hush = if self.held && up <= 1 { self.hush + STEP } else { 0.0 };
+        if self.hush > NEXT_PACK {
+            let here = self.body.at;
+            let near = self.foes.iter().filter(|f| f.pack > 0 && !f.in_fight());
+            let near = near.map(|f| (f.at.dist(here), f.pack)).filter(|f| f.0 < HEARD);
+            packs.extend(near.min_by(|a, b| a.0.total_cmp(&b.0)).map(|f| f.1));
+            self.hush = 0.0;
+        }
+        let here = self.body.at;
+        let idle = self.foes.iter_mut().filter(|f| !f.in_fight() && f.foe != Foe::Cart);
+        for f in idle.filter(|f| packs.contains(&f.pack)).take(most - up.min(most)) {
+            f.mood = Mood::Chase;
+            f.wait = 0.5 + 0.35 * (f.id % 5) as f32;
+            if f.foe == Foe::Listener {
+                (f.spot, f.wait) = (Some(here), 8.0);
+            }
+        }
+    }
+
     fn move_foes(&mut self) {
+        self.rouse();
         let mut i = 0;
         while i < self.foes.len() {
             let was = self.foes[i].at;
@@ -1764,7 +1873,7 @@ impl World {
         for a in 0..self.foes.len() {
             for b in a + 1..self.foes.len() {
                 let gap = self.foes[a].at - self.foes[b].at;
-                let want = self.foes[a].foe.stats().size + self.foes[b].foe.stats().size;
+                let want = self.foes[a].size() + self.foes[b].size();
                 let light = |k: usize| matches!(self.foes[k].foe, Foe::Bees | Foe::Cart);
                 if gap.len() < want && !light(a) && !light(b) {
                     let shift = gap.norm() * ((want - gap.len()) * 0.5);
@@ -1778,11 +1887,12 @@ impl World {
     fn move_foe(&mut self, i: usize) {
         // Nobody sees a spirit.
         let target = if self.body.spirit { v2(1e4, 1e4) } else { self.body.at };
-        // One attacks at a time. The others circle and wait for their turn.
+        // One attacks at a time, and on dangerous roads two or three. The others circle
+        // and wait for their turn.
+        let busy = |f: &Enemy| matches!(f.mood, Mood::Windup { .. } | Mood::Rushing { .. });
+        let at_once = 1 + self.land().danger as usize;
         let taken =
-            self.foes.iter().enumerate().any(|(k, f)| {
-                k != i && matches!(f.mood, Mood::Windup { .. } | Mood::Rushing { .. })
-            });
+            self.foes.iter().enumerate().filter(|(k, f)| *k != i && busy(f)).count() >= at_once;
         match (self.foes[i].foe, self.foes[i].mood) {
             (Foe::Cart, _) => return self.foes[i].mood = Mood::Idle,
             (Foe::Bees, Mood::Idle | Mood::Chase) => return self.swarm(i, taken),
@@ -1797,10 +1907,10 @@ impl World {
         let wet = self.land().wet(self.foes[i].at);
         let twin = self.twin(i).map(|k| self.foes[k].at);
         let f = &mut self.foes[i];
-        let stats = f.foe.stats();
+        let (stats, size, damage) = (f.foe.stats(), f.size(), f.damage());
         if f.foe == Foe::Listener {
             // It sees nothing. It only ever goes to where a sound came from.
-            if noise.1 > 0.0 && noise.0.dist(f.at) < noise.1 + stats.size {
+            if noise.1 > 0.0 && noise.0.dist(f.at) < noise.1 + size {
                 f.spot = Some(noise.0);
                 f.wait = 6.0;
             }
@@ -1861,7 +1971,7 @@ impl World {
                 let ready = match f.foe {
                     Foe::Warden => true,
                     // It never starts. It gives back what it was shown.
-                    Foe::Nodder => f.learned.is_some() && !taken,
+                    Foe::Nodder if f.pack == 0 => f.learned.is_some() && !taken,
                     // The next from the left, and only out of the line.
                     Foe::Even => !taken && f.wait == 0.0 && !f.loose && row.is_some_and(|r| r.1),
                     _ => !taken && f.wait == 0.0,
@@ -1929,7 +2039,7 @@ impl World {
             Mood::Rushing { t, landed, mut grazed } => {
                 f.at += f.facing * (RUSH_SPEED * STEP);
                 let t = t + STEP;
-                let mut zone = f.foe.zone(Shape::Rush);
+                let mut zone = f.zone(Shape::Rush);
                 // Only what is left of the charge counts.
                 zone.long = (RUSH_SPEED * (RUSH_TIME - t)).max(0.0);
                 let (at, facing) = (f.at, f.facing);
@@ -1941,7 +2051,7 @@ impl World {
                     f.after_rush()
                 };
                 // A boar cannot turn. Whatever stands in its way stops it.
-                let stuck = f.foe == Foe::Boar && hard(at, stats.size + 0.05);
+                let stuck = f.foe == Foe::Boar && hard(at, size + 0.05);
                 if stuck {
                     f.mood = Mood::Staggered { t: 1.5 };
                     self.events.push(Event::Crash { at });
@@ -1953,7 +2063,7 @@ impl World {
                     }
                     let off = zone.off(at, facing, target);
                     let before = self.body.health;
-                    parried = self.hit_player(stats.damage, off, Shape::Rush, Some(i));
+                    parried = self.hit_player(damage, off, Shape::Rush, Some(i));
                     let thief = stats.name == Foe::Crow.stats().name;
                     if thief && self.body.health < before && self.hero.meals > 0 {
                         self.hero.meals -= 1;
@@ -1966,7 +2076,7 @@ impl World {
                     self.bowl_over(i);
                 }
                 for who in (0..2).filter(|who| met[*who] && !parried) {
-                    self.hit_healer(who, stats.damage, zone.off(at, facing, healers[who]));
+                    self.hit_healer(who, damage, zone.off(at, facing, healers[who]));
                 }
             }
             Mood::Recover { t } => {
@@ -1979,17 +2089,17 @@ impl World {
         let f = &mut self.foes[i];
         // Only a charge may run into the player; nobody stands on top of them.
         let gap = f.at - target;
-        let room = stats.size + BODY + 0.1;
+        let room = size + BODY + 0.1;
         let passing = matches!(self.body.act, Act::Dash { .. });
         if gap.len() < room && !passing && !matches!(f.mood, Mood::Rushing { .. }) {
             f.at = target + gap.norm() * room;
         }
         let step = stats.speed * STEP;
         let was = f.at;
-        f.at = keep_out(f.at, stats.size);
+        f.at = keep_out(f.at, size);
         // Pushed straight back by a tree or a rock: go around it instead.
         if f.mood == Mood::Chase && (f.at - was).dot(to.norm()) < -0.7 * step {
-            f.at = keep_out(f.at + v2(-to.y, to.x).norm() * step, stats.size);
+            f.at = keep_out(f.at + v2(-to.y, to.x).norm() * step, size);
         }
     }
 
@@ -2035,10 +2145,10 @@ impl World {
 
     /// A charging boar knocks other enemies out of its way.
     fn bowl_over(&mut self, i: usize) {
-        let (at, size) = (self.foes[i].at, self.foes[i].foe.stats().size);
+        let (at, size) = (self.foes[i].at, self.foes[i].size());
         for k in (0..self.foes.len()).filter(|k| *k != i) {
             let f = &mut self.foes[k];
-            let hit = f.at.dist(at) < size + f.foe.stats().size + 0.1;
+            let hit = f.at.dist(at) < size + f.size() + 0.1;
             let hit = hit && f.foe != Foe::Bees;
             if hit && !matches!(f.mood, Mood::Staggered { .. }) && !f.foe.heavy() {
                 f.health -= 12.0;
@@ -2055,7 +2165,7 @@ impl World {
             (f.at, f.facing, f.foe, f.enraged())
         };
         let more = if self.foes[i].gift == Gift::Taken { 1.5 } else { 1.0 };
-        let damage = foe.stats().damage * more;
+        let damage = self.foes[i].damage() * more;
         self.seen = Some(shape);
         self.foes[i].mood = Mood::Recover { t: if enraged { 0.6 } else { 1.0 } };
         self.foes[i].wait = match foe {
@@ -2094,7 +2204,7 @@ impl World {
                 }
             }
             Shape::Slam => {
-                let zone = foe.zone(shape);
+                let zone = self.foes[i].zone(shape);
                 self.events.push(Event::Ring { at, radius: zone.reach, friendly: false });
                 // Blind rage does not choose: whoever stands there is hit too.
                 if foe == Foe::Listener {
@@ -2249,7 +2359,7 @@ impl World {
                 let f = &self.foes[i];
                 if f.health <= 0.0
                     || s.already_hit.contains(&f.id)
-                    || f.at.dist(s.at) > s.radius + f.foe.stats().size
+                    || f.at.dist(s.at) > s.radius + f.size()
                 {
                     continue;
                 }

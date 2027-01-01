@@ -11,8 +11,8 @@ use crate::math::{V2, v2};
 use crate::world::{Drop, Event, Loot, World};
 
 /// Where it stands: the key of the place, and how far from its middle.
-pub const PLACE: &str = "honeyfold-plumb";
-pub const SPOT: V2 = v2(48.0, 14.0);
+pub const PLACE: &str = "plumb";
+pub const SPOT: V2 = v2(16.0, 52.0);
 /// Seconds side by side until two become one.
 pub const KNIT: f32 = 3.0;
 /// A junk version, a little weaker than a plain one.

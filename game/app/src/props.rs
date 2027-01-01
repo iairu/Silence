@@ -386,6 +386,12 @@ pub fn stand(p: &mut ChildSpawnerCommands, kit: &Kit, id: &str, i: usize, lit: b
     for (n, (mesh, paint, at, size)) in pieces(id, i, lit).into_iter().enumerate() {
         // Nothing made by hand stands quite straight.
         let lean = Quat::from_rotation_y(if mesh == "slab" { 0.02 * (n % 3) as f32 } else { 0.0 });
+        let mesh = match mesh {
+            "slab" => "beam",
+            // A cat, a plant and a heap of earth are not made by hand.
+            "ball" if !["ginger", "green", "boot"].contains(&paint) => "pot",
+            other => other,
+        };
         p.spawn(turned(kit.part(mesh, paint, at, size), lean));
     }
     if id == "pie" {

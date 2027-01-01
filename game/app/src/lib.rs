@@ -86,11 +86,14 @@ fn advance(mut time: ResMut<Time<Virtual>>, mut game: ResMut<Game>, mut look: Re
     }
     let game = &mut *game;
     game.events.clear();
-    let (mut input, commands, new_look, speed, paused) =
-        with(|b| (b.input, std::mem::take(&mut b.commands), b.look.take(), b.speed, b.paused));
+    let (mut input, commands, new_look, ease) =
+        with(|b| (b.input, std::mem::take(&mut b.commands), b.look.take(), b.ease));
+    let (speed, paused) = with(|b| (b.speed, b.paused));
     if let Some(l) = new_look {
         let Look { flat, pale, deep, light, away, .. } = *look;
-        look.set_if_neq(Look { flat, pale, deep, light, away, ..l });
+        look.set_if_neq(Look { flat, pale, deep, light, away, ease, ..l });
+    } else if look.ease != ease {
+        look.ease = ease;
     }
     for c in commands {
         game.rules.command(c);
@@ -175,6 +178,7 @@ fn note(event: &Event, screen: &dyn Fn(V2) -> Value) -> Option<Value> {
         Event::Ate => json!({"k": "eat"}),
         Event::Leave { place } => json!({"k": "leave", "n": place}),
         Event::Arrived => json!({"k": "arrived"}),
+        Event::Clue { opens } => json!({"k": "clue", "n": *opens as u32}),
         Event::Learned => json!({"k": "learned"}),
         Event::Taught { ability } => json!({"k": "taught", "n": ability}),
         Event::Puff { .. } => json!({"k": "puff"}),

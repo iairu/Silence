@@ -33,6 +33,7 @@ pub struct Blob {
     #[uniform(100)]
     pub town: Vec4,
     #[uniform(100)]
+    /// What shade multiplies with, and how far from the camera things begin to blur.
     pub shade: Vec4,
     #[uniform(100)]
     pub sun: Vec4,
@@ -92,6 +93,8 @@ pub struct Look {
     /// The light of the place, and how far away the camera is.
     pub light: Light,
     pub away: f32,
+    /// How much detail distant things give up for speed, from 0 to 1. The page decides.
+    pub ease: f32,
     /// How far the colour has left the world: 1 while the player is a spirit.
     pub pale: f32,
 }
@@ -116,8 +119,17 @@ impl Default for Look {
             deep: 0.0,
             light: MEADOW_LIGHT,
             away: 0.0,
+            ease: 0.0,
             pale: 0.0,
         }
+    }
+}
+
+impl Look {
+    /// Metres from the camera to where the distance begins. The map has none.
+    pub fn blurs_from(&self) -> f32 {
+        let near = if self.deep_goal > 0.5 { 28.0 } else { 40.0 };
+        if self.flat_goal > 0.0 { 1e6 } else { near - 11.0 * self.ease }
     }
 }
 
@@ -459,7 +471,7 @@ fn follow_look(
             blob.look.w = (look.contrast && blob.more.x < 0.5) as u32 as f32 * 0.95;
             blob.tone.z = if *handle == spirit { 0.0 } else { look.pale };
             let light = if look.mapped { look.light } else { MEADOW_LIGHT };
-            blob.shade = light.shade.extend(1.0);
+            blob.shade = light.shade.extend(look.blurs_from());
             blob.sun = light.sun.extend(1.0);
             blob.walker.w = if blob.tone.w > 0.35 { 1.0 } else { look.reds };
             // Only what stands hides the player. In 3D the camera comes closer instead.

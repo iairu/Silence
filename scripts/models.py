@@ -170,7 +170,7 @@ def collapse(m, faces, target):
 
 
 def few(m):
-    flat = m["card"][-1, 3] > 3.5 or m["key"] in FLATS
+    flat = m["card"][-1, 3] > 3.5
     count = (len(m["p"]) - m["body"]) // 4
     body = [tuple(f) for f in m["faces"] if f[0] < m["body"]]
     looks = [(s, e) for s in (LONG if m["key"] in STRETCHED else [(1, 1, 1)]) for e in views(6 if m["key"] in STRETCHED else 12)]
@@ -220,9 +220,8 @@ def few(m):
     return m["key"], dict(body=[int(i) for f in body for i in f], strokes=kept)
 
 
-# Roofs, gables and walls: their strokes lie flat on them.
-FLATS = {"210 50 0.15 0.1 12", "44 10 0.2 0.12 6", "210 50 0.15 0.1 18", "190 46 0.2 0.11 24", "190 46 0.2 0.11 124", "190 46 0.2 0.11 41"}
-STRETCHED = {"50 16 0.38 0.3 24", "70 24 0.45 0.2 102", "70 24 0.45 0.2 82", "70 24 0.45 0.2 65", "46 14 0.62 0.46 150"}
+# Shapes that are stretched in the game: round things of a body, trunks, and beams and posts.
+STRETCHED = {"50 16 0.38 0.3 24", "70 24 0.45 0.2 102", "70 24 0.45 0.2 82", "70 24 0.45 0.2 65", "46 14 0.62 0.46 150", "56 10 0.21 0.13 24", "18 4 0.26 0.24 24"}
 
 if __name__ == "__main__":
     shapes = {}

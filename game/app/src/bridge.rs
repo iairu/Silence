@@ -19,6 +19,8 @@ pub struct Bridge {
     pub filter: Option<Filter>,
     pub speed: f32,
     pub paused: bool,
+    /// How much detail the distance gives up, from 0 to 1.
+    pub ease: f32,
     /// Something covers the whole world, so it need not be drawn.
     pub covered: bool,
     /// A menu is open: nothing at all moves, not even the leaves.
@@ -168,6 +170,12 @@ pub fn set_pace(speed: f32, paused: bool, covered: bool, still: bool) {
         b.covered = covered;
         b.still = still;
     });
+}
+
+/// How much detail distant things give up, so that a slower device keeps up.
+#[wasm_bindgen]
+pub fn set_ease(ease: f32) {
+    with(|b| b.ease = if ease.is_finite() { ease.clamp(0.0, 1.0) } else { 0.0 });
 }
 
 #[wasm_bindgen]

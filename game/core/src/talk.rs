@@ -6,14 +6,13 @@
 
 use crate::healer::{Speaker, Talk};
 use crate::land::Person;
+use crate::leaving::{Clue, PATIENCE};
 use crate::quest::Step;
 use crate::world::{Event, World};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
-/// Whether directions like "leave by the north" are enough to find a way.
-const COMPASS_IS_ENOUGH: bool = true;
 /// Topics on the screen at once, besides the two that are always the last.
 const SHOWN: usize = 3;
 /// Seconds one has to hold the attack before a blow falls on somebody in a town.
@@ -246,9 +245,12 @@ impl World {
                 self.talk = self.quest_talk(i);
                 return;
             }
+            Topic::Way if !p.road.is_empty() => self.ask_the_way(&p.road, &p.talk),
             Topic::Way => {
                 let told = self.told(i);
-                if told == p.talk.len() {
+                if !self.warm(&p.who, c.map_or(0, |c| c.says.len())) {
+                    self.no_answer(false)
+                } else if told == p.talk.len() {
                     p.talk.last().map(String::as_str).into_iter().collect()
                 } else {
                     self.heard.talks.insert(self.key(&p.who), told + 1);
@@ -266,15 +268,14 @@ impl World {
             Topic::Edge => c.and_then(|c| c.edge.as_deref()).into_iter().collect(),
             Topic::Points => {
                 let points = c.and_then(|c| c.points.as_ref());
-                if let Some(to) = points
-                    && COMPASS_IS_ENOUGH
-                    && !to.road.is_empty()
-                    && !self.knows(&to.road)
-                {
-                    self.heard.ways.push(to.road.clone());
-                    self.events.push(Event::Learned);
+                if !self.warm(&p.who, c.map_or(0, |c| c.says.len())) {
+                    self.no_answer(true)
+                } else {
+                    if let Some(to) = points.filter(|to| !to.road.is_empty()) {
+                        self.find_out(&to.road, Clue::Direction);
+                    }
+                    points.map(|to| to.line.as_str()).into_iter().collect()
                 }
-                points.map(|to| to.line.as_str()).into_iter().collect()
             }
         };
         if topic != Topic::Way || self.told(i) == p.talk.len() {
@@ -287,9 +288,6 @@ impl World {
 
     /// Somebody has told what they know.
     fn learn(&mut self, p: &Person) {
-        if !p.road.is_empty() && !self.knows(&p.road) {
-            self.heard.ways.push(p.road.clone());
-        }
         if !p.part.is_empty() {
             self.heard.parts.push(self.key(&p.part));
         }
@@ -349,7 +347,11 @@ impl World {
         a.left = if a.blows == 1 { 2 } else { 5 };
         a.struck.insert(p.who.clone(), 2);
         a.saw.extend(saw);
+        let enough = a.blows >= PATIENCE;
         self.events.push(Event::Saved);
+        if enough {
+            self.throw_out();
+        }
     }
 
     /// How far somebody lies on the ground, from 0 to 1.
@@ -416,7 +418,7 @@ impl World {
 
     /// Whether somebody within reach can be talked to.
     pub(crate) fn person(&self) -> Option<usize> {
-        let near = |p: &Person| p.at.dist(self.body.at) < 2.2;
+        let near = |p: &Person| p.at.dist(self.body.at) < 2.5;
         self.land().people.iter().position(near).filter(|i| self.down(*i) == 0.0)
     }
 }

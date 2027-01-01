@@ -277,13 +277,7 @@
   "here": false,
   "hunt": null,
   "nightly": false,
-  "foes": [
-   [
-    "Nodder",
-    -8,
-    4
-   ]
-  ],
+  "foes": [],
   "choices": [
    {
     "say": "I took it off at the stone.",
@@ -1051,18 +1045,7 @@
   "here": true,
   "hunt": null,
   "nightly": false,
-  "foes": [
-   [
-    "Crow",
-    -20,
-    4
-   ],
-   [
-    "Crow",
-    -19,
-    5
-   ]
-  ],
+  "foes": [],
   "choices": [
    {
     "say": "Wave back.",

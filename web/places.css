@@ -1,10 +1,9 @@
 /* The painting of a place while the game loads or saves, see places.js. */
 
-@property --p { syntax: "<number>"; inherits: true; initial-value: 0; }
 #place { --b: clamp(84px, 8.8vw, 150px); --e: calc(var(--b) * .15); position: fixed; inset: 0; overflow: hidden; background: #0b1716; color: #f6e8c8;
   text-shadow: 0 2px 0 #0a0f12, 0 0 6px #0a0f12; opacity: 0; visibility: hidden; transition: opacity .25s, visibility 0s .25s; container-type: size; }
 #place:not(.drawn) > * { visibility: hidden; } #place:not(.drawn)::before, #place:not(.drawn)::after { content: none; }
-#place.on { opacity: 1; visibility: visible; transition: opacity .25s, --p .3s; }
+#place.on { opacity: 1; visibility: visible; transition: opacity .25s; }
 #place > canvas, #place > .tiny { position: absolute; inset: var(--e); width: calc(100% - 2 * var(--e)); height: calc(100% - 2 * var(--e)); object-fit: cover; object-position: var(--f, 50%) 50%; }
 #place > .tiny { filter: blur(14px); } #place > canvas { opacity: 0; transition: opacity .4s; }
 #place > canvas.painted { opacity: 1; }
@@ -16,8 +15,14 @@
 #place .foot { position: absolute; z-index: 2; left: 50%; bottom: calc(var(--e) + 6.5%); translate: -50%; width: min(636px, 76%); }
 #place .say { margin: 0; display: flex; justify-content: space-between; gap: 1rem; padding: 0 28px 6px 1.5%; font-size: clamp(1.2rem, 2.2vw, 1.7rem); }
 #place .load { position: relative; aspect-ratio: 636 / 56; background: url(ui/place-bar-frame.webp) center / 100% 100%; }
-#place .load i { position: absolute; left: 1.89%; top: 19.6%; width: 96.2%; height: 60.7%; background: url(ui/place-bar-fill.webp) center / 100% 100%; clip-path: inset(0 calc(100% - var(--p) * 100%) 0 0); }
-#place .load img { position: absolute; width: 9.2%; left: calc(3.2% + var(--p) * 93.6%); bottom: 8%; translate: -50%; transform-origin: 50% 90%; animation: sway 1.1s ease-in-out infinite alternate; }
+/* A window slides in from the left, and the painted bar in it slides the other way, so it
+   stands still. Only movement like this goes on while the page itself is busy. */
+#place .load i { position: absolute; left: 1.89%; top: 19.6%; width: 96.2%; height: 60.7%; overflow: hidden; }
+#place .load i b { position: absolute; inset: 0; background: url(ui/place-bar-fill.webp) center / 100% 100%; }
+#place .load :is(i, i b, u), #place .say b i { will-change: transform; }
+#place .load u { position: absolute; left: 3.2%; width: 93.6%; top: 0; bottom: 0; }
+#place .say b { height: 1lh; overflow: hidden; line-height: 1.2; } #place .say b i { display: block; font-style: normal; text-align: right; white-space: pre; }
+#place .load img { position: absolute; width: 9.8%; left: 0; bottom: 8%; translate: -50%; transform-origin: 50% 90%; animation: sway 1.1s ease-in-out infinite alternate; }
 @keyframes sway { from { transform: rotate(-4deg) scaleY(.97); } to { transform: rotate(4deg) scaleY(1.04); } }
 @media (max-aspect-ratio: 1/1) { #place { --b: clamp(64px, 18.6vw, 150px); --e: calc(var(--b) * .18); } #place::after { border-image: url(ui/place-border-tall.webp) 160 stretch; } #place .load img { width: 12%; } }
 

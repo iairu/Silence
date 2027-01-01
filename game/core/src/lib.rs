@@ -7,6 +7,7 @@ pub mod enemy;
 pub mod healer;
 pub mod items;
 pub mod land;
+pub mod leaving;
 pub mod math;
 pub mod player;
 pub mod quest;

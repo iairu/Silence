@@ -544,7 +544,10 @@ fn aim_camera(
     if let Some(other) = other
         && beside.is_none_or(|b| b.0 != other)
     {
-        let (place, lens) = next_to(game.rules.body.at, other, transform.translation);
+        // The player is about to step back to where two people stand when they talk.
+        let off = game.rules.body.at - other;
+        let one = other + off.norm() * off.len().max(rpg_core::world::APART);
+        let (place, lens) = next_to(one, other, transform.translation);
         *beside = Some((other, place, lens));
     }
     let step = if look.calm { 1.0 } else { dt * 1.7 };
@@ -619,7 +622,9 @@ const TALK_LENS: f32 = 0.66;
 fn next_to(one: V2, other: V2, eye: Vec3) -> (Transform, f32) {
     let middle = (ground(one) + ground(other)) * 0.5;
     let between = Vec3::new(other.x - one.x, 0.0, other.y - one.y).normalize_or(Vec3::X);
-    let near = 4.9 + 0.5 * (one.dist(other) - 1.5).max(0.0);
+    // On a slope one stands higher than the other, and both heads have to fit.
+    let uneven = (ground(one).y - ground(other).y).abs();
+    let near = 4.9 + 0.5 * (one.dist(other) - 1.5).max(0.0) + 1.6 * uneven;
     let to_eye = (eye - middle).with_y(0.0).normalize_or(Vec3::Z);
     let places = (0..24).map(|i| {
         let way = Quat::from_rotation_y(i as f32 * TAU / 24.0) * between;

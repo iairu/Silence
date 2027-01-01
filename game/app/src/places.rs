@@ -55,7 +55,7 @@ impl Shapes {
         let [hull, rim] = brushwork::boat();
         let round = Cylinder::new(1.0, 1.0).mesh().resolution(20).segments(3).build();
         let stone = meshes.add(brushwork::stone());
-        let slab = meshes.add(brushwork::slab());
+        let slab = meshes.add(brushwork::beam());
         let capsule = Capsule3d::new(0.25, 1.4).mesh().longitudes(12).latitudes(6).build();
         let mut add = |mesh: Mesh| meshes.add(mesh);
         Shapes {
@@ -67,10 +67,10 @@ impl Shapes {
                 add(ends),
                 add(brushwork::walls(round)),
                 add(brushwork::walls(Cone::new(1.0, 1.0).mesh().resolution(20).build())),
-                add(brushwork::pole(Cylinder::new(1.0, 0.12).mesh().resolution(20).build())),
+                add(brushwork::post(Cylinder::new(1.0, 0.12).mesh().resolution(20).build())),
                 // A smooth ring. Strokes would stick out of something this thin.
                 add(Cylinder::new(1.0, 0.34).mesh().resolution(24).build()),
-                add(brushwork::limb()),
+                add(brushwork::ball()),
                 stone.clone(),
                 add(hull),
                 add(rim),

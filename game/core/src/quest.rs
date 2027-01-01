@@ -8,6 +8,7 @@ use crate::enemy::{Foe, Mood};
 use crate::healer::{Speaker, Talk};
 use crate::items::{Kind, Rarity};
 use crate::land::{Land, keep_out};
+use crate::leaving::Clue;
 use crate::math::{V2, v2};
 use crate::world::{Event, World};
 use serde::{Deserialize, Serialize};
@@ -100,6 +101,8 @@ pub enum Step {
     /// Talking with somebody, and facing somebody one has struck.
     Chat(usize),
     Sorry(usize),
+    /// In front of a gate that is shut.
+    Gate(usize),
 }
 
 const OFFER: [&str; 2] = ["I’ll do that.", "No."];
@@ -328,6 +331,10 @@ impl World {
         match step {
             Step::Offer(i) if n == 0 => {
                 self.heard.quests.entry(QUESTS[i].id.clone()).or_default();
+                // Whoever is sent along a road has heard what it asks.
+                if Land::named(&QUESTS[i].place).is_some_and(|l| l.road) {
+                    self.find_out(&QUESTS[i].place, Clue::Need);
+                }
             }
             Step::Offer(i) => {
                 let Speaker::Person(p) = who else { return };
@@ -341,6 +348,7 @@ impl World {
                 }
             }
             Step::Sorry(i) => self.make_up(i, n),
+            Step::Gate(exit) => self.settle_it(exit, n),
             Step::End(i) => {
                 let q = &QUESTS[i];
                 let Some(said) = q.choices.iter().position(|c| c.say == say) else { return };
@@ -375,6 +383,7 @@ impl World {
             Some(Gets::Nothing) => {}
         }
         self.time_heals();
+        self.gates_open();
         self.gain(q.xp);
         if let Some(ability) = q.teaches.filter(|i| !self.can(*i)) {
             self.hero.taught.push(ability);

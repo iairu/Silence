@@ -15,7 +15,7 @@ use bevy::prelude::*;
 use rpg_core::Event;
 use rpg_core::abilities::{CAST_TIME, LEAP_TIME, MEND, SPIN, SPIN_REACH, SPIN_TIME, WARD};
 use rpg_core::combat::{Shape, Zone, moves, strength};
-use rpg_core::enemy::{Enemy, Foe, Gift, Mood};
+use rpg_core::enemy::{Enemy, Foe, Gift, LEADER_SIZE, Mood};
 use rpg_core::items::{FIRST, Kind, Rarity};
 use rpg_core::land::Prop;
 use rpg_core::math::V2;
@@ -60,6 +60,9 @@ pub struct Kit {
     pill: Handle<Mesh>,
     cone: Handle<Mesh>,
     slab: Handle<Mesh>,
+    /// The same two for what was made by hand, with clean edges.
+    beam: Handle<Mesh>,
+    pot: Handle<Mesh>,
     /// A smooth thin thing, such as the handle of a broom.
     stick: Handle<Mesh>,
     head: Handle<Mesh>,
@@ -77,7 +80,7 @@ pub struct Kit {
     fade: Handle<StandardMaterial>,
     /// A round attack one metre wide, for blasts and bolts.
     blast: Handle<Mesh>,
-    zones: HashMap<(Foe, Shape), [Handle<Mesh>; 2]>,
+    zones: HashMap<(Foe, Shape, bool), [Handle<Mesh>; 2]>,
     glow: Handle<StandardMaterial>,
     bar_back: Handle<StandardMaterial>,
     bar_fill: Handle<StandardMaterial>,
@@ -203,7 +206,7 @@ fn prepare(
     mut meshes: ResMut<Assets<Mesh>>,
     mut plain: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
-    paint: Res<Paint>,
+    (paint, shapes): (Res<Paint>, Res<crate::places::Shapes>),
 ) {
     let faces = dress::heroes().map(|(who, d)| (who, plain.add(face(&mut images, d)))).collect();
     let mut see_through = |c: Color| {
@@ -224,6 +227,8 @@ fn prepare(
         )),
         cone: meshes.add(brushwork::pole(Cone { radius: 0.5, height: 1.0 }.into())),
         slab: meshes.add(brushwork::slab()),
+        beam: shapes.slab.clone(),
+        pot: shapes.parts[9].clone(),
         stick: meshes.add(Cylinder::new(0.5, 2.0).mesh().resolution(10).build()),
         head: meshes.add(face::head()),
         front: meshes.add(face::front()),
@@ -238,12 +243,17 @@ fn prepare(
         blast: meshes.add(gradient(Zone { long: 0.0, reach: 1.0 }, &[0.0], 0.0, heat)),
         zones: FOES
             .into_iter()
-            .flat_map(|foe| foe.stats().pattern.iter().map(move |&shape| (foe, shape)))
-            .map(|(foe, shape)| {
+            .flat_map(|foe| foe.stats().pattern.iter().map(move |&shape| (foe, shape, false)))
+            // Any of them may lead a road, and then it knows more.
+            .chain(FOES.into_iter().flat_map(|foe| {
+                [Shape::Rush, Shape::Bolt, Shape::Slam].map(move |shape| (foe, shape, true))
+            }))
+            .map(|(foe, shape, leads)| {
                 let spread = if shape == Shape::Bolt { foe.spread() } else { &[0.0] };
-                let paint = |from, colour| gradient(foe.zone(shape), spread, from, colour);
+                let paint =
+                    |from, colour| gradient(foe.zone_as(shape, leads), spread, from, colour);
                 let line = paint(0.95, |_| Color::srgb(0.2, 0.0, 0.05));
-                ((foe, shape), [meshes.add(paint(0.0, heat)), meshes.add(line)])
+                ((foe, shape, leads), [meshes.add(paint(0.0, heat)), meshes.add(line)])
             })
             .collect(),
         glow: see_through(Color::srgba(0.92, 0.98, 1.0, 0.6)),
@@ -298,9 +308,9 @@ fn settle(
         let root = commands
             .spawn((Stands(at), Secret))
             .with_children(|p| {
-                p.spawn(kit.part("slab", "wood", [0.0, 0.3, 0.0], [1.0, 0.6, 0.7]));
-                p.spawn(kit.part("slab", "steel", [0.0, 0.45, 0.36], [0.2, 0.25, 0.08]));
-                lid = p.spawn(kit.part("slab", "wood", [0.0, 0.68, 0.0], [1.08, 0.18, 0.78])).id();
+                p.spawn(kit.part("beam", "wood", [0.0, 0.3, 0.0], [1.0, 0.6, 0.7]));
+                p.spawn(kit.part("beam", "steel", [0.0, 0.45, 0.36], [0.2, 0.25, 0.08]));
+                lid = p.spawn(kit.part("beam", "wood", [0.0, 0.68, 0.0], [1.08, 0.18, 0.78])).id();
             })
             .id();
         cast.chests.push((root, lid));
@@ -447,6 +457,8 @@ impl Kit {
     pub fn mesh(&self, name: &str) -> Handle<Mesh> {
         let mesh = match name {
             "ball" => &self.ball,
+            "beam" => &self.beam,
+            "pot" => &self.pot,
             "dot" => &self.dot,
             "mark" => &self.mark,
             "pill" => &self.pill,
@@ -896,48 +908,53 @@ fn spawn_foe(commands: &mut Commands, kit: &Kit, f: &Enemy) -> Rig {
     let mut body = Entity::PLACEHOLDER;
     let mut arm = Entity::PLACEHOLDER;
     let mut bar = Entity::PLACEHOLDER;
-    let size = f.foe.stats().size;
-    let tall = match f.foe {
-        Foe::Boar => 1.5,
-        Foe::Spitter => 1.9,
-        Foe::Mauler => 2.5,
-        Foe::Warden => 4.2,
-        Foe::Crow => 2.1,
-        Foe::Listener => 2.9,
-        Foe::Nodder => 2.2,
-        Foe::Even => 2.1,
-        Foe::Flourling => 1.8,
-        Foe::Cart => 1.7,
-        Foe::Bees | Foe::Giftbearer => 2.2,
-        Foe::Notekeeper => 2.6,
-        Foe::Stook | Foe::Shock | Foe::Sheaf => 3.0,
-    };
+    let size = f.size();
+    let scale = if f.leads() { LEADER_SIZE } else { 1.0 };
+    let tall = scale
+        * match f.foe {
+            Foe::Boar => 1.5,
+            Foe::Spitter => 1.9,
+            Foe::Mauler => 2.5,
+            Foe::Warden => 4.2,
+            Foe::Crow => 2.1,
+            Foe::Listener => 2.9,
+            Foe::Nodder => 2.2,
+            Foe::Even => 2.1,
+            Foe::Flourling => 1.8,
+            Foe::Cart => 1.7,
+            Foe::Bees | Foe::Giftbearer => 2.2,
+            Foe::Notekeeper => 2.6,
+            Foe::Stook | Foe::Shock | Foe::Sheaf => 3.0,
+        };
     let root = commands
         .spawn((Stands(f.at), Secret))
         .with_children(|p| {
-            body = p
-                .spawn((Transform::default(), Visibility::default()))
-                .with_children(|p| {
-                    arm = match f.foe {
-                        Foe::Boar => boar(p, kit, "boar", 1.0),
-                        Foe::Spitter => spitter(p, kit),
-                        Foe::Mauler => mauler(p, kit),
-                        Foe::Warden => warden(p, kit),
-                        Foe::Crow => crow(p, kit),
-                        Foe::Listener => listener(p, kit),
-                        Foe::Nodder => nodder(p, kit),
-                        Foe::Even => even(p, kit),
-                        Foe::Flourling => flourling(p, kit),
-                        Foe::Cart => cart(p, kit),
-                        Foe::Bees => bees(p, kit),
-                        Foe::Giftbearer => giftbearer(p, kit),
-                        Foe::Notekeeper => notekeeper(p, kit),
-                        Foe::Stook => stook(p, kit, 1.0),
-                        Foe::Shock => stook(p, kit, 0.64),
-                        Foe::Sheaf => stook(p, kit, 0.36),
-                    };
-                })
-                .id();
+            let whole = (Transform::from_scale(Vec3::splat(scale)), Visibility::default());
+            p.spawn(whole).with_children(|p| {
+                body = p
+                    .spawn((Transform::default(), Visibility::default()))
+                    .with_children(|p| {
+                        arm = match f.foe {
+                            Foe::Boar => boar(p, kit, "boar", 1.0),
+                            Foe::Spitter => spitter(p, kit),
+                            Foe::Mauler => mauler(p, kit),
+                            Foe::Warden => warden(p, kit),
+                            Foe::Crow => crow(p, kit),
+                            Foe::Listener => listener(p, kit),
+                            Foe::Nodder => nodder(p, kit),
+                            Foe::Even => even(p, kit),
+                            Foe::Flourling => flourling(p, kit),
+                            Foe::Cart => cart(p, kit),
+                            Foe::Bees => bees(p, kit),
+                            Foe::Giftbearer => giftbearer(p, kit),
+                            Foe::Notekeeper => notekeeper(p, kit),
+                            Foe::Stook => stook(p, kit, 1.0),
+                            Foe::Shock => stook(p, kit, 0.64),
+                            Foe::Sheaf => stook(p, kit, 0.36),
+                        };
+                    })
+                    .id();
+            });
             // The health of the big ones is shown by the page.
             if f.foe != Foe::Warden && !f.foe.straw() {
                 p.spawn((
@@ -961,7 +978,7 @@ fn spawn_foe(commands: &mut Commands, kit: &Kit, f: &Enemy) -> Rig {
     let warn = [Shape::Rush, Shape::Bolt, Shape::Slam]
         .into_iter()
         .filter_map(|shape| {
-            let [heat, line] = kit.zones.get(&(f.foe, shape))?;
+            let [heat, line] = kit.zones.get(&(f.foe, shape, f.leads()))?;
             Some((shape, [heat, heat, line].map(|mesh| hidden(mesh, &kit.fade))))
         })
         .collect();

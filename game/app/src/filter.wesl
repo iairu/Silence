@@ -158,9 +158,31 @@ fn background(uv: vec2<f32>, sharp: vec3<f32>) -> vec3<f32> {
     return mix(sharp, sum / 13.0, min(much * 2.0, 1.0));
 }
 
+// The distance, a little softer the further away it is. The ground and everything on it
+// leave how far they are in the alpha, just below 1; the softened edges of near things lie
+// below that.
+fn distant(uv: vec2<f32>, sharp: vec4<f32>) -> vec3<f32> {
+    let much = (1.0 - sharp.a) / 0.05;
+    if much < 0.08 || much > 1.1 { return sharp.rgb; }
+    let size = vec2<f32>(textureDimensions(picture));
+    let far = vec2(0.0026 * size.y / size.x, 0.0026) * much;
+    var sum = sharp.rgb;
+    var whole = 1.0;
+    for (var i = 0; i < 8; i++) {
+        let a = f32(i) * 0.7854 + 0.4;
+        let look = textureSampleLevel(picture, picture_sampler, uv + vec2(cos(a), sin(a)) * far * select(1.0, 0.55, i % 2 == 1), 0.0);
+        // Whatever stands in front stays out of it, or it would get a halo.
+        let share = select(0.15, 1.0, look.a < 0.997 && look.a > 0.94);
+        sum += look.rgb * share;
+        whole += share;
+    }
+    return sum / whole;
+}
+
 @fragment
 fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     var light = textureSample(picture, picture_sampler, in.uv);
+    light = vec4(distant(in.uv, light), 1.0);
     let at_pixel = vec2<i32>(in.position.xy);
     if filter_with.soft.x > 0.0 { light = vec4(background(in.uv, light.rgb), light.a); }
     // Each channel as the blurs alone leave it.

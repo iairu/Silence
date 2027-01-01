@@ -21,7 +21,7 @@ GAME = {
     "lines": dict(task="Find out what digs in the furrows", does=["Look at the digging", "Listen to the ground", "Lay the stone on it"],
                   at=[(31, -46), (35, -56), (36.5, -56)], hunt=["Boar", 33, -44, 20], nightly=True, gift="Charm", needs=[2, 0]),
     "hat": dict(place="highbrook-noonstead", task="Take the hat to the halfway stone on Bellmetal Road", does=["Lift a hand", "Look at the ruts", "Take the hat off"],
-                at=[(8, 3), (3, 7), (3, -3)], foes=[("Nodder", -8, 4)], gift="Armor"),
+                at=[(8, 3), (3, 7), (3, -3)], gift="Armor"),
     "door": dict(task="Look for the right door", does=["Look at the step", "Touch the handle", "Look at the sill"],
                  at=[(-8, 8), (16, 8), (16, -6)], gift="Charm", who=[None, None, "Junia"]),
     "row": dict(task="Follow the crooked row", does=["Look along the row", "Look closer"], at=[(31, 47), (39, 50)], foes=[("Even", 36, 42)], gift="Armor", teaches=4),
@@ -39,7 +39,7 @@ GAME = {
     "lamps": dict(place="ashmere-noonstead", task="Light the lamps along the road, the last one last",
                   does=["Light the first lamp", "Light the next lamp", "Light the next lamp", "Light the last lamp"],
                   at=[(-57, -3), (-32, -4), (-7, 0), (18, -5)], says=["The wick takes the flame at once.", 0, "It flares up, then it holds.", 1],
-                  foes=[("Crow", -20, 4), ("Crow", -19, 5)], here=True, gift="Charm", teaches=1),
+                  here=True, gift="Charm", teaches=1),
     "word": dict(task="Ask around on the barges", does=["Look through the slips", "Look at the last barge", "Turn the slip over"],
                  at=[(-28.5, 6), (-38, 36), (-36, 38)], foes=[("Giftbearer", -46, 32)], gift="Charm"),
     "tenth": dict(task="Look at the tracks on the road", does=["Count the tracks", "Look at the smallest track", "Look beside the broom"],
@@ -128,3 +128,14 @@ for town, e in EDGES["towns"].items():
         talks[town][line["role"]]["edge"] = line["says"]
 json.dump(talks, open(f"{sys.argv[2]}/talks.json", "w"), ensure_ascii=False, separators=(",", ":"))
 print(len(out), "quests,", len(rumours), "rumours,", sum(map(len, talks.values())), "people to talk with")
+
+# How one gets out of a town, and where one lands when thrown out.
+LEAVING = json.load(open(f"{sys.argv[1]}/game-design/leaving/leaving.json"))
+LOOKS = {r["name"]: f"{r['a']}-{r['b']}" for r in json.load(open(f"{sys.argv[1]}/game-design/roads/roads.json"))["roads"]}
+# Several voices keep their quotes.
+quoted = lambda s: s if s.count("“") > 1 else s.strip().removeprefix("“").removesuffix("”")
+stop = lambda s: s if s[-1] in ".!?…" else s + "."
+json.dump(dict(
+    roads={LOOKS[s["road"]]: dict(name=s["road"], see=stop(s["see"]), hear=s["hear"]) for s in LEAVING["signs"]},
+    towns={t["id"]: dict(mood=t["attitude"], deflects=quoted(t["deflects"]), banished=LOOKS[t["banishedTo"]], cart=t["byCart"]) for t in LEAVING["towns"]},
+), open(f"{sys.argv[2]}/leaving.json", "w"), ensure_ascii=False, indent=1)

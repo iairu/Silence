@@ -25,6 +25,16 @@ TOLD = json.load(open(f"{GIVEN}/town-maps.json"))["towns"]
 TOLD = TOLD if isinstance(TOLD, dict) else {t["id"]: t for t in TOLD}
 FOLK = json.load(open(f"{SHARED}/game-design/people/people.json"))["towns"]
 ROADS = {f"{r['a']}-{r['b']}": r for r in json.load(open(f"{SHARED}/game-design/roads/roads.json"))["roads"]}
+# What waits on the dangerous roads. On every other road there is nobody to fight.
+LEAVING = json.load(open(f"{SHARED}/game-design/leaving/leaving.json"))
+DANGER = {k: d for k, r in ROADS.items() for d in LEAVING["dangerousRoads"] if d["road"] == r["name"]}
+# Monsters the game does not have yet are stood in for by the nearest ones it has.
+FOES = {"boar": "Boar", "listener": "Listener", "nodder": "Nodder", "notekeeper": "Notekeeper", "flourling": "Flourling", "giftbearer": "Giftbearer",
+        "cartbees": "Cart", "gleaners": "Crow", "evens": "Even", "pretenders": "Even", "later": "Spitter", "shimmer": "Flourling",
+        "say-again": "Crow", "long-shadow": "Mauler", "there-there": "Nodder"}
+LEADERS = {"Old Tusk": "Boar", "The Proof": "Notekeeper", "The Deep Ear": "Listener", "The Bucket": "Listener", "The Choir": "Nodder", "Long Drop": "Crow",
+           "The Rolling One": "Boar", "Seven at Noon": "Flourling", "The Wrong Way": "Nodder", "The Waver": "Spitter", "High Noon": "Mauler", "The Footman": "Mauler",
+           "Who Said That": "Listener", "The Crack": "Boar", "The Drum Major": "Mauler", "The Last Milestone": "Mauler", "The Swallow": "Listener", "The Keel": "Mauler"}
 LANDS = {t: o["land"] for t, o in OBJECTS.items()}
 # Dark forests take Ondrej's curves more softly, as their maps do.
 SOFT = dict.fromkeys("tenley lowbrook tangle ochrelle highcrown eavesdeep".split(), 0.6)
@@ -833,16 +843,12 @@ class Place(Houses):
             healers.append(near(goal, 1.0, lambda p: dist(p, goal), reach, [(camp, 6), (healers[0], 12)]))
         self.reach = reach
         lost = [e["to"] for e in exits if not reach[int(np.clip(e["in"][1], 0, 899) / 2), int(np.clip(e["in"][0], 0, 1439) / 2)]]
-        foes = own.get("foes")
+        foes = [] if self.road else own.get("foes")
+        if self.name in DANGER:
+            foes = self.packs(roads, spot, reach)
         if foes is None:
             easy = ["Boar", "Listener", "Crow", "Nodder", "Boar"]
-            if self.road:
-                # The better a road is kept, the fewer wait beside it.
-                n = {"passable": 3, "devotable": 2, "forbidden": 6}[self.road["look"]] + 2 * self.road["overgrown"]
-                easy = (easy + easy)[:n]
             kinds = easy if self.hops < 2 else rng.sample(["Boar", "Listener", "Nodder", "Spitter", "Crow", "Mauler"], 5) if self.hops < 4 else ["Mauler", "Spitter", "Nodder", "Listener", "Crow", "Boar"]
-            if self.road:
-                kinds = kinds[:n]
             foes, used = [], []
             for kind in kinds:
                 for room in (13, 10, 7, 5):
@@ -851,7 +857,7 @@ class Place(Houses):
                         p = rng.uniform(40, 1400), rng.uniform(40, 860)
                         if not spot(*p, 1.3) or not reach[int(p[1] / 2), int(p[0] / 2)]:
                             continue
-                        if min(dist(p, h) for h in homes) < room or dist(p, centre) < room + 8 or dist(p, camp) < 16 or any(dist(p, r) < (18 if self.road else 9) for r in roads) or any(dist(p, h) < 12 for h in healers) or any(dist(p, u) < 13 for u in used):
+                        if min(dist(p, h) for h in homes) < room or dist(p, centre) < room + 8 or dist(p, camp) < 16 or any(dist(p, r) < 9 for r in roads) or any(dist(p, h) < 12 for h in healers) or any(dist(p, u) < 13 for u in used):
                             continue
                         found = p
                         break
@@ -862,12 +868,55 @@ class Place(Houses):
                             foes.append((kind, found[0] + 12, found[1] + 8))
                         break
         chests = own.get("chests")
+        if self.name in DANGER:
+            # What the leader guards.
+            chests = [near(foes[-1][1:3], 1.2, lambda p: abs(dist(p, foes[-1][1:3]) - 4), reach)]
         if chests is None:
             chests = []
             for _ in range(1 if self.road else 2):
                 far = lambda p: -min([dist(p, h) for h in homes] + [3 * dist(p, c) for c in chests])
                 chests.append(near((rng.uniform(150, 1290), rng.uniform(120, 780)), 1.2, far, reach, [(camp, 18)]))
         return camp, healers, foes, chests, own.get("props", []), lost
+
+    def packs(self, ends, spot, reach):
+        """Groups that come one after another along a dangerous road, and a leader in its last third."""
+        road, rng = DANGER[self.name], self.rng
+        q = roads.Way(self.road, LANDS).q
+        kinds = [FOES[k] for k, n in road["monsters"].items() if k != "cartbees" or self.name not in {x["place"] for x in QUESTS if x["id"] == "bees"} for _ in range(n)]
+        count = 4 if road["kind"] == "overgrown" else 6
+        threes = [k for k in kinds if k == "Even"]
+        rest = [k for k in kinds if k != "Even"]
+        rng.shuffle(rest)
+        groups = [[] for _ in range(count)]
+        for i in range(0, len(threes), 3):
+            groups[(i // 3 * 2 + 1) % count] += threes[i : i + 3]
+        for k in rest:
+            min(groups, key=len).append(k)
+        # The end nearer to the start comes first.
+        east = HOPS[self.road["a"]] > HOPS[self.road["b"]]
+        out, taken = [], []
+        for g, pack in enumerate([*groups, [LEADERS[road["leader"]]]]):
+            last = g == count
+            part = 0.76 if last else 0.16 + 0.8 * g / count
+            cx = 92 + (1 - part if east else part) * 1256
+            cy = np.clip(roads.road_y(q, cx) + rng.choice([-1, 1]) * (10 if last else 34), 60, 840)
+            for kind in pack:
+                best, at = 1e9, None
+                for _ in range(1500):
+                    x, y = cx + rng.gauss(0, 42), cy + rng.gauss(0, 32)
+                    if not spot(x, y, 1.0) or not reach[int(y / 2), int(x / 2)]:
+                        continue
+                    far = math.hypot((x - cx) / 10, (y - cy) / 7)
+                    if any(math.hypot((x - u[0]) / 10, (y - u[1]) / 7) < 2.2 for u in taken) or any(math.hypot((x - e[0]) / 10, (y - e[1]) / 7) < 15 for e in ends):
+                        continue
+                    if far < best:
+                        best, at = far, (x, y)
+                if at is None:
+                    print(f"  {self.name}: no room for a {kind}")
+                    continue
+                taken.append(at)
+                out.append((kind, *at, 99 if last else g + 1))
+        return out
 
     def folk(self, camp, healers):
         """Those who tell the names of the town's parts and the way to other towns,
@@ -931,7 +980,8 @@ class Place(Houses):
         busy = [camp, *healers, *(sheet(p["at"]) for p in folk), *(f[1:3] for f in foes), *chests, *(p[1:3] for p in props), *(e["in"] for e in exits)]
         self.yards([*busy, *(sheet(p) for p in SPOTS.get(self.name, []))])
         kinds = ["Greatsword", "Bow"] if self.name == START else [self.rng.choice(["Blade", "Greatsword", "Bow", "Armor", "Charm"]) for _ in chests]
-        rarity = "Uncommon" if self.hops < 2 else "Rare" if self.hops < 4 else "Epic"
+        danger = {"overgrown": 1, "forbidden": 2}[DANGER[self.name]["kind"]] if self.name in DANGER else 0
+        rarity = ["", "Rare", "Epic"][danger] if danger else "Uncommon" if self.hops < 2 else "Rare" if self.hops < 4 else "Epic"
         r, g, b = self.look["shadowTimesLight"]
         light = mapkit.hexc(self.look["ground"][4])
         light = 0.82 + 0.24 * light / light.max()
@@ -939,6 +989,7 @@ class Place(Houses):
             id=self.name, hops=self.hops, road=bool(self.road), fire=not self.road,
             shade=[round(0.35 + 0.65 * v, 2) for v in (r, g, b)], sun=[round(float(v), 2) for v in light],
             camp=at(camp), healers=[at(h) for h in healers], people=folk, foes=[[f[0], *at(f[1:3]).values()] for f in foes],
+            packs=[f[3] for f in foes] if danger else [], danger=danger,
             chests=[[at(c), k, rarity] for c, k in zip(chests, kinds)], props=[[p[0], *at(p[1:3]).values(), p[3]] for p in props],
             exits=[[e["to"] if self.road else road_id(self.name, e["to"]), at(e["at"]), at(e["in"])] for e in exits],
             paints=self.paints, things=self.things, trees=self.trees, border=self.edge_trees(exits), rounds=self.rounds,
@@ -996,6 +1047,9 @@ def places():
         edge = sorted(after)
     towns = [START] + sorted(t for t in OBJECTS if t != START)
     return [(t, hops[t]) for t in towns] + [(r, min(hops[ROADS[r]["a"]], hops[ROADS[r]["b"]])) for r in ROADS]
+
+
+HOPS = dict(places())
 
 
 def main():

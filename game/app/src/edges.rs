@@ -151,6 +151,8 @@ impl Mason<'_> {
             "hull" => self.shapes.parts[11].clone(),
             "flag" => self.shapes.parts[13].clone(),
             "wheel" => self.shapes.parts[8].clone(),
+            // A hedge keeps its leaves.
+            "slab" if paint != "leaf" => self.shapes.slab.clone(),
             other => self.kit.mesh(other),
         };
         let place = Transform { translation: at.into(), rotation: q, scale: size.into() };

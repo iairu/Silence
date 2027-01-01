@@ -57,6 +57,36 @@ fn floats3(mesh: &Mesh, name: bevy::mesh::MeshVertexAttribute) -> Vec<Vec3> {
 
 /// Covers a mesh with strokes.
 pub fn paint_over(mesh: Mesh, b: Bristles) -> Mesh {
+    let body = mesh.count_vertices();
+    thinned(brushed(mesh, &b), &b, body)
+}
+
+/// Takes away the strokes that nobody would miss.
+fn thinned(mesh: Mesh, b: &Bristles, body: usize) -> Mesh {
+    #[cfg(feature = "measure")]
+    {
+        let four = |name| match mesh.attribute(name) {
+            Some(VertexAttributeValues::Float32x4(v)) => v.iter().map(|&v| Vec4::from(v)).collect(),
+            _ => vec![],
+        };
+        let dabs: Vec<Vec2> = match mesh.attribute(Mesh::ATTRIBUTE_UV_1) {
+            Some(VertexAttributeValues::Float32x2(v)) => v.iter().map(|&v| v.into()).collect(),
+            _ => vec![],
+        };
+        let faces: Vec<usize> = mesh.indices().map_or(vec![], |i| i.iter().collect());
+        let points = floats3(&mesh, Mesh::ATTRIBUTE_POSITION);
+        let normals = floats3(&mesh, Mesh::ATTRIBUTE_NORMAL);
+        let (runs, cards) = (four(Mesh::ATTRIBUTE_TANGENT), four(Mesh::ATTRIBUTE_COLOR));
+        info!(
+            "MODEL {:?}",
+            (b.cover, b.edge, b.length, b.width, body, points, normals, runs, cards, dabs, faces)
+        );
+    }
+    let name = format!("{} {} {} {} {body}", b.cover, b.edge, b.length, b.width);
+    if cfg!(feature = "measure") { mesh } else { decimate(mesh, &name, body as u32) }
+}
+
+fn brushed(mesh: Mesh, b: &Bristles) -> Mesh {
     let mut points = floats3(&mesh, Mesh::ATTRIBUTE_POSITION);
     let mut normals = floats3(&mesh, Mesh::ATTRIBUTE_NORMAL);
     let mut uvs: Vec<Vec2> = match mesh.attribute(Mesh::ATTRIBUTE_UV_0) {
@@ -142,21 +172,14 @@ pub fn paint_over(mesh: Mesh, b: Bristles) -> Mesh {
         Some(d) => (0..body).for_each(|i| points[i] -= normals[i] * d),
         None => drop(faces.drain(..solid.len())),
     }
-    #[cfg(feature = "measure")]
-    info!(
-        "MODEL {:?}",
-        (b.cover, b.edge, b.length, b.width, body, &points, &normals, &runs, &cards, &dabs, &faces)
-    );
-    let full = Mesh::new(mesh.primitive_topology(), mesh.asset_usage)
+    Mesh::new(mesh.primitive_topology(), mesh.asset_usage)
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, points)
         .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
         .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
         .with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, dabs)
         .with_inserted_attribute(Mesh::ATTRIBUTE_TANGENT, runs)
         .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, cards)
-        .with_inserted_indices(Indices::U32(faces));
-    let name = format!("{} {} {} {} {body}", b.cover, b.edge, b.length, b.width);
-    if cfg!(feature = "measure") { full } else { decimate(full, &name, body as u32) }
+        .with_inserted_indices(Indices::U32(faces))
 }
 
 /// A crown of leaves: many slim strokes.
@@ -353,50 +376,120 @@ pub fn mark() -> Mesh {
     grows(paint_over(sheet, b), FLAT)
 }
 
-/// A sawn board, one unit in size. Its strokes end where the wood ends, so that what is
-/// built of boards, such as a bridge, has a straight edge.
-pub fn board(cover: usize) -> Mesh {
-    let b = Bristles {
-        flow: Flow::Forward,
-        cover,
-        edge: 0,
-        length: 0.2,
-        width: 0.12,
-        inset: Some(0.0),
-    };
-    let mut mesh = grows(paint_over(Cuboid::new(1.0, 1.0, 1.0).into(), b), FLAT);
-    let of = |mesh: &Mesh, name| match mesh.attribute(name) {
+/// The flat sides that close a thing in: which way each faces, and how far out it is.
+type Sides = Vec<(Vec3, f32)>;
+
+fn sides(solid: &Mesh) -> Sides {
+    let points = floats3(solid, Mesh::ATTRIBUTE_POSITION);
+    let faces: Vec<usize> = solid.indices().map_or(vec![], |i| i.iter().collect());
+    let mut all: Sides = vec![];
+    for f in faces.chunks(3) {
+        let [a, b, c] = [0, 1, 2].map(|i| points[f[i]]);
+        let Some(n) = (b - a).cross(c - a).try_normalize() else { continue };
+        if !all.iter().any(|(m, d)| m.dot(n) > 0.999 && (d - n.dot(a)).abs() < 0.001) {
+            all.push((n, n.dot(a)));
+        }
+    }
+    all
+}
+
+/// How far the few loose bristles of something built reach past its edge.
+const LOOSE: f32 = 0.02;
+
+/// Something built by hand, in a town: its strokes lie flat on it and end where it ends, so
+/// its edges are straight. Only the small strokes that `edge` counts stick out a little.
+fn built(mesh: Mesh, sides: &Sides, b: Bristles) -> Mesh {
+    let body = mesh.count_vertices();
+    let mut mesh = grows(brushed(mesh, &b), FLAT);
+    let of = |name| match mesh.attribute(name) {
         Some(VertexAttributeValues::Float32x4(v)) => v.clone(),
         _ => vec![],
     };
+    let (runs, mut cards) = (of(Mesh::ATTRIBUTE_TANGENT), of(Mesh::ATTRIBUTE_COLOR));
     let normals = floats3(&mesh, Mesh::ATTRIBUTE_NORMAL);
-    let (runs, cards) = (of(&mesh, Mesh::ATTRIBUTE_TANGENT), of(&mesh, Mesh::ATTRIBUTE_COLOR));
-    if let Some(VertexAttributeValues::Float32x3(points)) =
-        mesh.attribute_mut(Mesh::ATTRIBUTE_POSITION)
-    {
-        for (i, p) in points.iter_mut().enumerate().filter(|(i, _)| cards[*i][2] > 0.5) {
-            let run = Vec3::new(runs[i][0], runs[i][1], runs[i][2]);
-            let side = normals[i].cross(run);
-            let reach = (run * cards[i][0]).abs() + (side * cards[i][1]).abs();
-            let room = (Vec3::splat(0.5) - reach).max(Vec3::ZERO);
-            let at = Vec3::from(*p);
-            *p = at.clamp(-room, room).to_array();
+    let mut points = floats3(&mesh, Mesh::ATTRIBUTE_POSITION);
+    let strokes: Vec<usize> = (0..points.len()).filter(|&i| cards[i][2] > 0.5).collect();
+    for four in strokes.chunks(4) {
+        let i = four[0];
+        let (mut at, normal) = (points[i], normals[i]);
+        let run = Vec3::new(runs[i][0], runs[i][1], runs[i][2]);
+        let across = normal.cross(run);
+        let edge = cards[i][2] > 2.5;
+        let (mut long, mut wide) = (cards[i][0].abs(), cards[i][1].abs());
+        if edge {
+            (long, wide) = (long * 0.4, wide * 0.5);
+        }
+        let past = if edge { LOOSE } else { 0.0 };
+        let reach =
+            |n: Vec3, long: f32, wide: f32| n.dot(run).abs() * long + n.dot(across).abs() * wide;
+        // Those this side does not run on into smoothly.
+        let ends: Vec<_> = sides.iter().filter(|(n, _)| n.dot(normal).abs() < 0.85).collect();
+        let over = |n: Vec3, d: f32, at: Vec3, long, wide| n.dot(at) + reach(n, long, wide) - d;
+        let slide = |n: Vec3| (n - normal * n.dot(normal)) / (1.0 - n.dot(normal).powi(2));
+        if edge {
+            // The loose ones are where they can be seen.
+            let near = |s: &&&(Vec3, f32)| -over(s.0, s.1, at, long, wide);
+            if let Some((n, d)) = ends.iter().min_by(|a, b| near(a).total_cmp(&near(b))) {
+                at -= slide(*n) * (over(*n, *d, at, long, wide) - past);
+            }
+        }
+        for _ in 0..3 {
+            for (n, d) in &ends {
+                at -= slide(*n) * (over(*n, *d, at, long, wide) - past).max(0.0);
+            }
+        }
+        // What still does not fit, in a narrow corner, is made smaller.
+        let mut fits = 1.0f32;
+        for (n, d) in &ends {
+            let (room, need) = (d + past - n.dot(at), reach(*n, long, wide));
+            if need > room {
+                fits = fits.min((room / need).max(0.0));
+            }
+        }
+        (long, wide) = (long * fits, wide * fits);
+        for &k in four {
+            points[k] = at;
+            cards[k][0] = long.copysign(cards[k][0]);
+            cards[k][1] = wide.copysign(cards[k][1]);
         }
     }
-    mesh
+    mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, points);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, cards);
+    thinned(mesh, &b, body)
+}
+
+/// The same for anything without hollows, which is closed in by its own sides.
+fn built_solid(mesh: Mesh, b: Bristles) -> Mesh {
+    let sides = sides(&mesh);
+    built(mesh, &sides, b)
+}
+
+/// A sawn board, one unit in size.
+pub fn board(cover: usize) -> Mesh {
+    let b = planks(Flow::Forward, cover, 0, 0.2, 0.12);
+    built_solid(Cuboid::new(1.0, 1.0, 1.0).into(), b)
+}
+
+/// A beam, a chest, a shelf: a board with a few loose bristles.
+pub fn beam() -> Mesh {
+    let b = planks(Flow::Forward, 56, 10, 0.21, 0.13);
+    built_solid(Cuboid::new(1.0, 1.0, 1.0).into(), b)
+}
+
+/// A post, and anything else that is round and stands up.
+pub fn post(mesh: Mesh) -> Mesh {
+    built_solid(mesh, planks(Flow::Up, 64, 8, 0.24, 0.1))
+}
+
+/// Something round that was made by hand, such as a barrel or a pot.
+pub fn ball() -> Mesh {
+    let mesh = Sphere::new(1.0).mesh().uv(16, 10);
+    built(mesh, &vec![], planks(Flow::Down, 120, 12, 0.22, 0.12))
 }
 
 /// The walls of a house or a tower, one unit in size: planks and plaster.
 pub fn walls(mesh: Mesh) -> Mesh {
-    let b = Bristles {
-        flow: Flow::Up,
-        cover: 190,
-        edge: 46,
-        length: 0.2,
-        width: 0.11,
-        inset: Some(0.015),
-    };
-    paint_over(mesh, b)
+    built_solid(mesh, planks(Flow::Up, 190, 30, 0.18, 0.1))
 }
 
 /// Flat faces with an edge between each two.
@@ -425,7 +518,7 @@ fn sheet(corners: &[[Vec3; 3]]) -> Mesh {
 
 /// Strokes that lie on something flat, such as tiles or planks.
 fn planks(flow: Flow, cover: usize, edge: usize, length: f32, width: f32) -> Bristles {
-    Bristles { flow, cover, edge, length, width, inset: Some(0.015) }
+    Bristles { flow, cover, edge, length, width, inset: Some(0.0) }
 }
 
 /// A pitched roof over the unit square, its ridge along x. Returns the two
@@ -437,9 +530,11 @@ pub fn roof() -> [Mesh; 2] {
     let [f, g] = [Vec3::new(-w, 0.0, -d), Vec3::new(w, 0.0, -d)];
     let slopes = sheet(&[[a, c, e], [a, e, b], [b, g, f], [b, f, a]]);
     let ends = sheet(&[[b, e, g], [a, f, c]]);
+    let floor = [[c, g, e], [c, f, g]];
+    let closed = [sides(&slopes), sides(&ends), sides(&sheet(&floor))].concat();
     [
-        paint_over(slopes, planks(Flow::Down, 210, 50, 0.15, 0.1)),
-        paint_over(ends, planks(Flow::Up, 44, 10, 0.2, 0.12)),
+        built(slopes, &closed, planks(Flow::Down, 210, 34, 0.14, 0.09)),
+        built(ends, &closed, planks(Flow::Up, 44, 6, 0.2, 0.12)),
     ]
 }
 
@@ -450,20 +545,13 @@ pub fn hip() -> Mesh {
     let [c, e] = [Vec3::new(-w, 0.0, d), Vec3::new(w, 0.0, d)];
     let [f, g] = [Vec3::new(-w, 0.0, -d), Vec3::new(w, 0.0, -d)];
     let slopes = sheet(&[[a, c, e], [a, e, b], [b, g, f], [b, f, a], [b, e, g], [a, f, c]]);
-    paint_over(slopes, planks(Flow::Down, 210, 50, 0.15, 0.1))
+    let closed = [sides(&slopes), sides(&sheet(&[[c, g, e], [c, f, g]]))].concat();
+    built(slopes, &closed, planks(Flow::Down, 210, 34, 0.14, 0.09))
 }
 
 /// Something long and thin: a few strokes are enough.
 pub fn stick() -> Mesh {
-    let b = Bristles {
-        flow: Flow::Slant,
-        cover: 14,
-        edge: 4,
-        length: 0.3,
-        width: 0.3,
-        inset: Some(0.03),
-    };
-    paint_over(Cuboid::new(1.0, 1.0, 1.0).into(), b)
+    built_solid(Cuboid::new(1.0, 1.0, 1.0).into(), planks(Flow::Slant, 18, 4, 0.26, 0.24))
 }
 
 /// A flat triangle that points up, `half` to each side, painted on both faces.
@@ -471,7 +559,10 @@ pub fn pennant(half: f32) -> Mesh {
     let [a, b, c] = [(-half, -0.5), (half, -0.5), (0.0, 0.5)];
     let at = |(x, y): (f32, f32), z: f32| Vec3::new(x, y, z);
     let faces = [[at(a, 0.5), at(b, 0.5), at(c, 0.5)], [at(b, -0.5), at(a, -0.5), at(c, -0.5)]];
-    paint_over(sheet(&faces), planks(Flow::Up, 26, 6, 0.22, 0.16))
+    let rim = [[at(a, -0.5), at(b, -0.5), at(b, 0.5)], [at(b, -0.5), at(c, -0.5), at(c, 0.5)]];
+    let last = [[at(c, -0.5), at(a, -0.5), at(a, 0.5)]];
+    let closed = [sides(&sheet(&rim)), sides(&sheet(&last))].concat();
+    built(sheet(&faces), &closed, planks(Flow::Up, 26, 5, 0.2, 0.12))
 }
 
 /// A boat along x, open at the top: the planks, and the rail on top of them.
@@ -510,8 +601,8 @@ pub fn boat() -> [Mesh; 2] {
         }
     }
     [
-        paint_over(sheet(&planks_), planks(Flow::Slant, 90, 20, 0.2, 0.12)),
-        paint_over(sheet(&rail), planks(Flow::Slant, 50, 10, 0.12, 0.05)),
+        built(sheet(&planks_), &vec![], planks(Flow::Side, 130, 10, 0.1, 0.05)),
+        built(sheet(&rail), &vec![], planks(Flow::Side, 60, 6, 0.07, 0.02)),
     ]
 }
 
