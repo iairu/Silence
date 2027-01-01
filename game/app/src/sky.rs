@@ -21,8 +21,9 @@ impl Plugin for SkyPlugin {
     }
 }
 
+/// The picture of the sun, and the one of the moon.
 #[derive(Component)]
-struct Sun;
+struct Sun([Handle<Plain>; 2]);
 
 /// A bird, numbered. The first ones circle far away and show in 3D; the others
 /// cross high over the player's head in 2.5D.
@@ -40,17 +41,19 @@ fn hang(
     mut images: ResMut<Assets<Image>>,
     mut plain: ResMut<Assets<Plain>>,
 ) {
-    let sheet = images.add(painted_sun());
-    commands.spawn((
-        Sun,
-        Mesh3d(meshes.add(Rectangle::new(1.0, 1.0))),
-        MeshMaterial3d(plain.put(StandardMaterial {
-            base_color_texture: Some(sheet),
+    let [sun, moon] = [false, true].map(|night| {
+        plain.put(StandardMaterial {
+            base_color_texture: Some(images.add(painted_sun(night))),
             unlit: true,
             alpha_mode: AlphaMode::Blend,
             cull_mode: None,
             ..default()
-        })),
+        })
+    });
+    commands.spawn((
+        Sun([sun.clone(), moon]),
+        Mesh3d(meshes.add(Rectangle::new(1.0, 1.0))),
+        MeshMaterial3d(sun),
         NotShadowCaster,
         NotShadowReceiver,
         Visibility::Hidden,
@@ -68,8 +71,9 @@ fn hang(
     }
 }
 
-/// A disc of paint with a ragged edge, short strokes around it, and a soft glow.
-fn painted_sun() -> Image {
+/// A disc of paint with a ragged edge, short strokes around it, and a soft glow. The moon is
+/// smaller, pale and without strokes around it.
+fn painted_sun(night: bool) -> Image {
     const WIDE: usize = 256;
     let mut rng = Rng::new(0x50_1A);
     let wobble: Vec<f32> = (0..7).map(|_| rng.unit() * TAU).collect();
@@ -88,7 +92,10 @@ fn painted_sun() -> Image {
                 wobble.iter().enumerate().map(|(k, w)| (a * (3 + 2 * k) as f32 + w).sin()).sum();
             // Strokes across the disc, all leaning one way.
             let grain = ((p.x * 0.5 + p.y) * 38.0 + (p.x * 9.0).sin() * 1.4).sin() * 0.5 + 0.5;
-            let disc = 1.0 - smooth(((r - 0.42 - 0.006 * rough) / 0.02).clamp(0.0, 1.0));
+            let disc = 1.0
+                - smooth(
+                    ((r - if night { 0.27 } else { 0.42 } - 0.006 * rough) / 0.02).clamp(0.0, 1.0),
+                );
             let ray = rays.iter().fold(0.0f32, |all, (at, from, to)| {
                 let off = (a - at + TAU * 1.5).rem_euclid(TAU) - TAU / 2.0;
                 let along = ((r - from) / (to - from)).clamp(0.0, 1.0);
@@ -97,9 +104,12 @@ fn painted_sun() -> Image {
                 all.max(inside * (1.0 - smooth(((off.abs() * r - half) / 0.012).clamp(0.0, 1.0))))
             });
             let glow = (1.0 - r).clamp(0.0, 1.0).powi(2) * 0.55;
-            let solid = disc.max(ray * 0.85);
-            let pale = Vec3::new(1.0, 0.93, 0.62);
-            let gold = Vec3::new(1.0, 0.80, 0.34);
+            let solid = disc.max(if night { 0.0 } else { ray * 0.85 });
+            let (pale, gold) = if night {
+                (Vec3::new(0.93, 0.96, 1.0), Vec3::new(0.66, 0.76, 0.94))
+            } else {
+                (Vec3::new(1.0, 0.93, 0.62), Vec3::new(1.0, 0.80, 0.34))
+            };
             let colour = gold.lerp(pale, (0.35 + 0.5 * grain) * disc + 0.3 * (1.0 - solid));
             data.extend(colour.to_array().map(|c| (c * 255.0) as u8));
             data.push((solid.max(glow) * 255.0) as u8);
@@ -136,13 +146,19 @@ fn show(seen: &mut Mut<Visibility>, yes: bool) {
 
 /// As far away as the sun is, it goes wherever the player goes.
 fn shine(
+    game: Res<Game>,
     look: Res<Look>,
     eye: Single<(&Transform, &Camera, &Projection), (With<Camera3d>, Without<Sun>)>,
-    sun: Single<(&mut Transform, &mut Visibility), With<Sun>>,
+    sun: Single<(&Sun, &mut MeshMaterial3d<Plain>, &mut Transform, &mut Visibility)>,
     mut glare: ResMut<Glare>,
 ) {
     let (eye, camera, lens) = *eye;
-    let (mut at, mut seen) = sun.into_inner();
+    let (Sun(pictures), mut picture, mut at, mut seen) = sun.into_inner();
+    let night = game.rules.is_night();
+    let wanted = &pictures[night as usize];
+    if picture.0 != *wanted {
+        picture.0 = wanted.clone();
+    }
     show(&mut seen, look.deep > 0.01 && look.flat < 0.5);
     let to = WEST.normalize();
     *at = Transform::from_translation(eye.translation + to * 140.0)
@@ -156,7 +172,8 @@ fn shine(
         Projection::Perspective(p) if on && own.z < -0.2 => {
             let half = (p.fov * 0.5).tan();
             let at = Vec2::new(own.x / (half * shape), own.y / half) / -own.z;
-            let strength = 0.6 * smooth(((1.9 - at.abs().max_element()) / 0.9).clamp(0.0, 1.0));
+            let strength = if night { 0.15 } else { 0.6 }
+                * smooth(((1.9 - at.abs().max_element()) / 0.9).clamp(0.0, 1.0));
             Vec4::new(at.x * 0.5 + 0.5, 0.5 - at.y * 0.5, strength, shape)
         }
         _ => Vec4::ZERO,

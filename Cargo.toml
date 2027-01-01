@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["game/core", "game/app"]
+exclude = ["game/desktop"]
 
 [workspace.package]
 version = "0.1.0"

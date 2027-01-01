@@ -1,0 +1,31 @@
+<!-- Installs for the one who opens it, without asking for an administrator. A newer version
+     replaces an older one. Progress stays in %LOCALAPPDATA%\Silence. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Silence" Manufacturer="Silence" Version="$(Version)" Scope="perUser"
+           UpgradeCode="6f1c8a3e-54c7-4b0e-9a55-0c7d1b2e93fa" Compressed="yes">
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of Silence is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+    <Icon Id="Silence.ico" SourceFile="icon.ico" />
+    <Property Id="ARPPRODUCTICON" Value="Silence.ico" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="Programs" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="Silence" />
+      </Directory>
+    </StandardDirectory>
+
+    <Feature Id="Game" Title="Silence">
+      <Component Id="Program" Directory="INSTALLFOLDER" Guid="0b6b1f6a-8a2e-4c39-b0c2-5d8c1f5b7a10">
+        <File Id="Exe" Source="$(Exe)" Name="Silence.exe" />
+        <RemoveFolder Id="NoFolder" Directory="INSTALLFOLDER" On="uninstall" />
+        <RegistryValue Root="HKCU" Key="Software\Silence" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+      <Component Id="Shortcuts" Directory="INSTALLFOLDER" Guid="c3a7c0e4-2f6d-4d0c-8e5b-7a9f20d3b641">
+        <Shortcut Id="InMenu" Directory="ProgramMenuFolder" Name="Silence" Target="[INSTALLFOLDER]Silence.exe" WorkingDirectory="INSTALLFOLDER" Icon="Silence.ico" />
+        <Shortcut Id="OnDesk" Directory="DesktopFolder" Name="Silence" Target="[INSTALLFOLDER]Silence.exe" WorkingDirectory="INSTALLFOLDER" Icon="Silence.ico" />
+        <RegistryValue Root="HKCU" Key="Software\Silence" Name="Shortcuts" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </Feature>
+  </Package>
+</Wix>

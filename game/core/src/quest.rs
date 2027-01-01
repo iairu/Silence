@@ -338,7 +338,13 @@ impl World {
         };
         let all = || self.quests_here().filter(|(_, q)| can(q));
         let open = |(_, q): &(usize, &Quest)| self.progress(q).is_none_or(|p| p.said.is_none());
-        all().find(open).or_else(|| all().last())
+        let begun = |(_, q): &(usize, &Quest)| self.progress(q).is_some_and(|p| p.said.is_none());
+        // Whoever comes back with an answer is heard before anything new is asked.
+        all()
+            .find(|(_, q)| self.ready(q) && !q.here)
+            .or_else(|| all().find(begun))
+            .or_else(|| all().find(open))
+            .or_else(|| all().last())
     }
 
     /// What this person says about their quest, if they have one.
@@ -360,6 +366,12 @@ impl World {
             }
             Some(_) => go_on(vec![q.begin.last()?]),
         }
+    }
+
+    /// Whether the player has done what this person asked for, and only has to say so.
+    pub(crate) fn awaited_by(&self, person: usize) -> bool {
+        let who = &self.land().people[person].who;
+        self.asks_for(who).is_some_and(|(_, q)| self.ready(q) && !q.here)
     }
 
     /// How one would bring up somebody's quest, and whether it is over.

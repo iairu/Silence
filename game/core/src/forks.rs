@@ -69,7 +69,7 @@ impl World {
         self.events.push(Event::Saved);
     }
 
-    fn coins(&mut self, n: u32) {
+    pub(crate) fn coins(&mut self, n: u32) {
         self.hero.scrap[Rarity::Uncommon as usize] += n;
         self.events.push(Event::Got { text: format!("{n} Uncommon scrap") });
     }

@@ -244,7 +244,7 @@ impl Raw {
         self.drawn.things.iter_mut().for_each(|t| t.at += mid);
         let (high, rest) = grids.split_at(COLS * ROWS);
         let (water, cliff) = rest.split_at(COLS * ROWS);
-        Land {
+        let mut land = Land {
             id: self.id,
             mid,
             half: HALF,
@@ -292,7 +292,9 @@ impl Raw {
             hops: self.hops,
             drawn: self.drawn,
             grids: Some([high, water, cliff]),
-        }
+        };
+        crate::tower::build(&mut land);
+        land
     }
 }
 

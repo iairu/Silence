@@ -32,7 +32,7 @@ const WATCHED: usize = 60;
 pub const SEEN: f32 = 10.0;
 /// How long a net flies, and how long it holds.
 const FLIGHT: f32 = 0.7;
-const HELD: f32 = 1.5;
+pub(crate) const HELD: f32 = 1.5;
 /// How far from the player the outline of a cloak is the real one.
 const NEAR: f32 = 3.0;
 /// The second blow of two blades falls this long after the first.
@@ -374,7 +374,11 @@ impl World {
         if input.guard && !self.guard_was && !caught {
             self.body.netted = 0.0;
         } else if self.tip.is_none() {
-            self.tip = Some(("A net. {guard} throws it off", 1.2));
+            let net = self.hunter.is_some();
+            self.tip = Some(match net {
+                true => ("A net. {guard} throws it off", 1.2),
+                false => ("“There, there.” {guard} gets you out of it", 1.2),
+            });
         }
         Input { guard: input.guard && !caught, interact: input.interact, ..Input::default() }
     }

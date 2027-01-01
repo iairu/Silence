@@ -180,6 +180,15 @@ impl Light {
         }
         Light { shade: land.drawn.shade.into(), sun: land.drawn.sun.into() }
     }
+
+    /// The same place by the light of the moon.
+    pub fn by_night(self) -> Light {
+        let blue = Vec3::new(0.16, 0.2, 0.42);
+        Light {
+            shade: (self.shade * 0.45).lerp(blue * 0.5, 0.5),
+            sun: (self.sun * 0.5).lerp(blue, 0.55),
+        }
+    }
 }
 
 pub const MEADOW_LIGHT: Light =

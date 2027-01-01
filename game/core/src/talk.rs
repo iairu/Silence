@@ -8,6 +8,7 @@ use crate::forks::Way;
 use crate::healer::{Speaker, Talk};
 use crate::land::Person;
 use crate::leaving::{Clue, PATIENCE};
+use crate::night::TELLS;
 use crate::quest::Step;
 use crate::world::{Event, World};
 use serde::{Deserialize, Serialize};
@@ -72,6 +73,9 @@ pub enum Topic {
     Points,
     Rumour,
     Fish,
+    /// What came last night, and the three things one can say about it.
+    Night,
+    Told(usize),
     Arch,
     Edge,
     /// The next few topics, or back to them from a fork.
@@ -148,9 +152,12 @@ impl World {
         let told = self.told(i) == p.talk.len();
         let (way, again) = match p.road.is_empty() {
             true => ("What’s that over there?", "Tell me about that place again."),
-            false => ("Where does that road go?", "Tell me about that road again."),
+            false => ("", "Tell me about that road again."),
         };
-        let knows = !(p.road.is_empty() && p.part.is_empty());
+        // Nobody has to ask about a road: whoever knows one cannot quite keep it to themselves.
+        let road = !p.road.is_empty();
+        let told = told || road;
+        let knows = if road { self.knows(&p.road) } else { !p.part.is_empty() };
         if self.wary(&p.who) {
             add(Topic::Way, if told { again } else { way }, knows);
             return all;
@@ -164,6 +171,7 @@ impl World {
             }
         };
         add(Topic::Way, way, knows && !told);
+        add(Topic::Night, "Something came last night.", self.news_of_the_night(&p.who));
         let Some(c) = c else {
             add(Topic::Way, again, knows && told);
             return all;
@@ -188,6 +196,7 @@ impl World {
 
     /// Somebody says this, and then one can go on asking.
     pub(crate) fn chat(&self, i: usize, words: Vec<&'static str>, page: usize) -> Talk {
+        let words = self.swallow(words);
         let all = self.topics(i);
         let pages = all.len().div_ceil(SHOWN).max(1);
         // One topic alone on a further page is better shown at once.
@@ -270,14 +279,23 @@ impl World {
             let step = Some(Step::Sorry(i));
             return Talk { asks, old, step, ..Talk::new(Speaker::Person(i), vec![words]) };
         }
+        // They have been waiting for an answer, and ask by themselves.
+        if self.awaited_by(i)
+            && let Some(talk) = self.quest_talk(i)
+        {
+            return talk;
+        }
         if self.wary(&p.who) {
             return self.chat(i, vec!["(They take a step back.)"], 0);
         }
-        let greet = self.chatter(i).and_then(|c| c.greet.as_deref());
+        let news = self.after_the_night(&p.who);
+        let slip = if self.told(i) > 0 { self.let_slip(&p.road) } else { None };
+        let greet = news.or(slip).or(self.chatter(i).and_then(|c| c.greet.as_deref()));
         // The first thing they ever say leads up to what they know.
         if self.told(i) == 0 && p.talk.len() > 1 {
             self.heard.talks.insert(self.key(&p.who), 1);
-            return self.chat(i, vec![&p.talk[0]], 0);
+            let words = std::iter::once(p.talk[0].as_str()).chain(self.let_slip(&p.road)).collect();
+            return self.chat(i, words, 0);
         }
         let usual = if p.talk.len() > 1 || p.road.is_empty() && p.part.is_empty() {
             p.talk[0].as_str()
@@ -309,7 +327,7 @@ impl World {
                 self.talk = self.quest_talk(i);
                 return;
             }
-            Topic::Way if !p.road.is_empty() => self.ask_the_way(&p.road, &p.talk),
+            Topic::Way if !p.road.is_empty() => self.again(&p.road, &p.talk),
             Topic::Way => {
                 let told = self.told(i);
                 if !self.warm(&p.who, c.map_or(0, |c| c.says.len())) {
@@ -344,6 +362,18 @@ impl World {
             Topic::Others => c.map_or(vec![], |c| lines(&c.others)),
             Topic::Rumour => self.rumour(&p.who).into_iter().collect(),
             Topic::Fish => self.lend(i),
+            Topic::Night => {
+                let words = vec!["Nothing came. Nothing ever comes. I’d have…", "…I was asleep."];
+                let mut asks = TELLS.to_vec();
+                asks.extend(["Something else.", "I’m off."]);
+                let mut topics: Vec<_> = (0..TELLS.len()).map(Topic::Told).collect();
+                topics.extend([Topic::Back, Topic::Off]);
+                let (old, step) = (vec![false; asks.len()], Some(Step::Chat(i)));
+                let talk = Talk::new(Speaker::Person(i), words);
+                self.talk = Some(Talk { asks, old, topics, page, step, ..talk });
+                return;
+            }
+            Topic::Told(k) => self.tell_of_it(k),
             Topic::Arch => c.and_then(|c| c.arch.as_deref()).into_iter().collect(),
             Topic::Edge => c.and_then(|c| c.edge.as_deref()).into_iter().collect(),
             Topic::Points => {
@@ -501,7 +531,8 @@ impl World {
     /// Whether somebody within reach can be talked to.
     /// Whether somebody is here now. Some only come along once the road is quiet.
     pub fn there(&self, i: usize) -> bool {
-        self.quiet || !self.land().people[i].after
+        let p = &self.land().people[i];
+        (self.quiet || !p.after) && self.stays_up(&p.who)
     }
 
     /// Nobody appears out of thin air: they come while the player is somewhere else.

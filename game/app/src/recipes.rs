@@ -146,7 +146,7 @@ const CLOTH: Recipe = Recipe {
 const HAIR: Recipe = Recipe { base: 0.58, scale: 0.16, brush: brush(Grain, 0.5, 0.6), ..CLOTH };
 
 #[rustfmt::skip]
-const FIRST: [Recipe; 38] = [
+const FIRST: [Recipe; 39] = [
     // Cold hollows, moss, lichen, then dry straw where the sun lies.
     Recipe {
         name: "ground", base: 0.64, scale: 0.022, accent: 0.04,
@@ -340,6 +340,8 @@ const FIRST: [Recipe; 38] = [
     // Only three things in the towns bring their own colours, measured on Noonstead's map.
     Recipe { name: "trunk", map: &[(0.0, 0x3e2820), (0.25, 0x64402c), (0.5, 0x805034), (0.7, 0x965d3c), (1.0, 0xbc7847)], ..TOWN },
     Recipe { name: "stone", map: &[(0.0, 0x3c3455), (0.25, 0x5f5b66), (0.5, 0x7d767a), (0.7, 0x958c8c), (1.0, 0xb9a892)], ..TOWN },
+    // The tower on the hill, which one sees from far away.
+    Recipe { name: "white", map: &[(0.0, 0x6a6a96), (0.25, 0xa9a6bc), (0.5, 0xd6cfcf), (0.7, 0xefe6d6), (1.0, 0xfffdf2)], ..TOWN },
     Recipe { name: "rut", map: &[(0.0, 0x2e2a26), (0.5, 0x544b40), (1.0, 0x746857)], ..TOWN },
 ];
 

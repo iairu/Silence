@@ -1,0 +1,84 @@
+name: Windows installer
+
+# The same game in a window of its own, as an MSI made with WiX. The zip with it is at the
+# bottom of the run's page, under "Artifacts".
+on:
+  pull_request:
+    paths: [game/desktop/**, .github/workflows/installer.yml]
+  workflow_dispatch:
+
+concurrency:
+  group: installer-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  game:
+    name: Game
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - name: Install wasm-bindgen
+        run: |
+          version=$(sed -n 's/^wasm-bindgen = "=\(.*\)"/\1/p' game/app/Cargo.toml)
+          name="wasm-bindgen-$version-x86_64-unknown-linux-musl"
+          curl -fsSL "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$version/$name.tar.gz" | tar xz
+          mkdir -p "$HOME/.local/bin" && mv "$name/wasm-bindgen" "$HOME/.local/bin/" && rm -r "$name"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: ./scripts/build.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installer-game
+          path: dist
+          retention-days: 1
+
+  installer:
+    name: Installer
+    needs: game
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: game/desktop
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: installer-game
+          path: dist
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: game/desktop
+      - run: cargo clippy --release --locked -- -D warnings
+      - run: cargo build --release --locked
+      - name: Make the MSI
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          $version = "0.1.${{ github.run_number }}"
+          wix build installer.wxs -arch x64 -d Version=$version -d Exe=target/release/silence.exe -o out/Silence.msi
+          "Silence $version, $([math]::Round((Get-Item out/Silence.msi).Length / 1MB)) MB" >> $env:GITHUB_STEP_SUMMARY
+      - name: Install it, open the game, and remove it again
+        run: |
+          function Run($file, $with) {
+            $p = Start-Process $file -ArgumentList $with -PassThru -Wait
+            if ($p.ExitCode -ne 0) { Get-Content install.txt, silence-check.txt -ErrorAction Ignore | Select-Object -Last 60; throw "$file $with ended with $($p.ExitCode)" }
+          }
+          $exe = "$env:LOCALAPPDATA\Programs\Silence\Silence.exe"
+          Run msiexec "/i out\Silence.msi /qn /l*v install.txt"
+          if (!(Test-Path $exe)) { throw "the program is not where it should be" }
+          Run $exe "--check"
+          Run msiexec "/x out\Silence.msi /qn /l*v install.txt"
+          if (Test-Path $exe) { throw "it is still there after it was removed" }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Silence-Windows
+          path: game/desktop/out/Silence.msi
+          if-no-files-found: error

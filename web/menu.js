@@ -212,6 +212,9 @@ function nadir() {
   ];
 }
 
+/// What was built last, and where one stands to see it.
+const NEW = [["The night watch", 7, -49, -4], ["The white tower", 65, 52, 27]];
+
 // What is chosen in the yard, as long as the page is open.
 const pick = { foe: null, other: null, bet: null, stake: 5 };
 
@@ -300,6 +303,9 @@ function options() {
     game.playing() && !game.view().yard ? el("div", { className: "setting" },
       el("span", {}, game.view().demo ? "You are in the Warden's meadow. Nothing here counts." : "The Warden's meadow, with every ability. Nothing in it counts."),
       button(game.view().demo ? "Back to my journey" : "Play the test level", () => { send({ do: game.view().demo ? "return" : "demo" }); close(); })) : null,
+    game.playing() && !game.view().yard && !game.view().demo ? el("div", { className: "setting" },
+      el("span", {}, "Go straight to a new place. Your journey goes on from there."),
+      el("div", { className: "row" }, ...NEW.map(([name, place, x, y]) => button(name, () => { send({ do: "go", place, at: { x, y } }); close(); })))) : null,
     ...(game.playing() && !game.view().yard ? nadir() : []),
     el("h2", {}, "Progress"),
     el("div", { className: "setting" }, el("span", {}, "Progress is saved on this device."),

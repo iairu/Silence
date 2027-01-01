@@ -17,6 +17,7 @@ mod garden;
 mod hunter;
 mod look;
 mod loot;
+mod night;
 mod papers;
 mod places;
 mod props;
@@ -24,6 +25,7 @@ mod recipes;
 mod ripples;
 mod sky;
 mod stage;
+mod tower;
 
 use bevy::prelude::*;
 use bevy::window::WindowResolution;
@@ -80,7 +82,13 @@ fn run() {
             air::AirPlugin,
             far::FarPlugin,
             ripples::RipplesPlugin,
-            (actors::ActorsPlugin, fishing::FishingPlugin, hunter::HunterPlugin),
+            (
+                actors::ActorsPlugin,
+                fishing::FishingPlugin,
+                hunter::HunterPlugin,
+                night::NightPlugin,
+                tower::TowerPlugin,
+            ),
             (garden::GardenPlugin, papers::PapersPlugin),
         ))
         .add_systems(PreUpdate, advance)

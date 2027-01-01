@@ -32,8 +32,14 @@ pub enum Foe {
     Stook,
     Shock,
     Sheaf,
+    /// The farther away, the taller. See `night.rs`.
+    LongShadow,
     /// Knows how you fight. See `hunter.rs`.
     Nadir,
+    /// An empty coat. It only does anything once nobody looks. See `tower.rs`.
+    Later,
+    /// Folded cloth with open arms. It comes faster to whoever is worse off, and holds them.
+    ThereThere,
 }
 
 /// What became of a Giftbearer's coin.
@@ -221,6 +227,36 @@ impl Foe {
                 xp: 0,
                 pattern: &[Rush],
             },
+            Foe::LongShadow => FoeStats {
+                name: "Long shadow",
+                health: 75.0,
+                damage: 11.0,
+                speed: 2.9,
+                size: 0.5,
+                sight: 90.0,
+                xp: 30,
+                pattern: &[Slam, Rush],
+            },
+            Foe::Later => FoeStats {
+                name: "Later",
+                health: 34.0,
+                damage: 11.0,
+                speed: 5.2,
+                size: 0.42,
+                sight: 0.0,
+                xp: 9,
+                pattern: &[Slam],
+            },
+            Foe::ThereThere => FoeStats {
+                name: "There-there",
+                health: 70.0,
+                damage: 6.0,
+                speed: 1.7,
+                size: 0.55,
+                sight: 11.0,
+                xp: 24,
+                pattern: &[Slam],
+            },
             Foe::Nadir => FoeStats {
                 name: "Nadir",
                 health: 300.0,
@@ -243,6 +279,7 @@ impl Foe {
         match self {
             Foe::Warden => SLAM_RADIUS + 1.0,
             Foe::Stook => SLAM_RADIUS + 0.7,
+            Foe::Later | Foe::ThereThere => SLAM_RADIUS - 0.5,
             _ => SLAM_RADIUS,
         }
     }
@@ -349,6 +386,8 @@ pub struct Enemy {
     pub pack: u8,
     /// How often a Notekeeper was hit with each move.
     pub notes: Vec<(Move, u8)>,
+    /// How many times its own height a shadow is now.
+    pub long: f32,
     /// What a law has done to it.
     pub bound: crate::laws::Bound,
 }
@@ -382,6 +421,7 @@ impl Enemy {
             gift: Gift::Kept,
             pack: 0,
             notes: vec![],
+            long: 1.0,
             bound: Default::default(),
         }
     }
@@ -411,7 +451,8 @@ impl Enemy {
     }
 
     pub fn damage(&self) -> f32 {
-        self.foe.stats().damage.max(if self.leads() { 16.0 } else { 0.0 })
+        (0.6 + 0.4 * self.long)
+            * self.foe.stats().damage.max(if self.leads() { 16.0 } else { 0.0 })
             * if self.leads() { 1.25 } else { 1.0 }
     }
 
@@ -493,7 +534,9 @@ impl Enemy {
             Foe::Cart | Foe::Nadir => false,
             _ if self.pack > 0 => true,
             // Bees calm down when one stands still.
-            Foe::Bees | Foe::Giftbearer | Foe::Notekeeper | Foe::Stook => self.in_fight(),
+            Foe::Bees | Foe::Giftbearer | Foe::Notekeeper | Foe::Stook | Foe::Later => {
+                self.in_fight()
+            }
             _ => true,
         }
     }

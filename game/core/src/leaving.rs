@@ -1,8 +1,8 @@
 //! Getting out of a town, and being thrown out of one.
 //!
 //! Nobody tells an outsider how to leave. A way opens once the player knows two different
-//! things about it: some are seen beside the arch, some overheard, and some are only told
-//! to who has talked for a while or already knows something. A town that has been hit three
+//! things about it: some are seen beside the arch, some overheard, and whoever knows a road
+//! almost says its name. A town that has been hit three
 //! times pushes the player onto a dangerous road and shuts its gate for a while.
 //! `scripts/quests.py` writes `data/leaving.json`.
 
@@ -12,8 +12,8 @@ use crate::math::{V2, v2};
 use crate::quest::Step;
 use crate::world::{Event, World};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
-use std::sync::LazyLock;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{LazyLock, Mutex};
 
 /// What one can know about a road. Two different ones open it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -86,6 +86,28 @@ fn sign_at(land: &Land, e: &Exit) -> V2 {
         keep_out(at, 0.6).dist(at) < 0.1 && land.people.iter().all(|p| p.at.dist(at) > 3.2)
     };
     spots.into_iter().map(|s| s.1).find(|at| clear(*at)).unwrap_or(mid)
+}
+
+/// The name of a town as people say it, without what some add to it.
+fn capital(id: &str) -> String {
+    id[..1].to_uppercase() + &id[1..]
+}
+
+/// A name that somebody stops halfway through.
+fn bitten(name: &str) -> String {
+    format!("{}…", &name[..name.len().div_ceil(2).max(3)])
+}
+
+/// A line put together while playing. Each is kept once, for as long as the game runs.
+fn kept(line: String) -> &'static str {
+    static LINES: Mutex<BTreeSet<&'static str>> = Mutex::new(BTreeSet::new());
+    let mut all = LINES.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(known) = all.get(line.as_str()) {
+        return known;
+    }
+    let line: &'static str = line.leak();
+    all.insert(line);
+    line
 }
 
 impl World {
@@ -203,15 +225,52 @@ impl World {
         }]
     }
 
-    /// Who already knows something gets the rest. Nobody else gets anything.
-    pub(crate) fn ask_the_way(&mut self, id: &str, talk: &'static [String]) -> Vec<&'static str> {
-        let (Some(road), Some(town)) = (road(id), self.town()) else { return vec![] };
-        if self.clues(id) == 0 && !self.knows(id) {
-            return self.no_answer(true);
+    /// Whoever knows a road almost says where it goes, and bites their tongue.
+    pub(crate) fn let_slip(&mut self, id: &str) -> Option<&'static str> {
+        let named = self.heard.clues.get(id).is_some_and(|c| c.contains(&Clue::Name));
+        if named || self.knows(id) {
+            return None;
         }
-        self.find_out(id, self.told_of(id));
-        let mut words: Vec<&'static str> =
-            talk.split_last().map_or(&[][..], |t| t.1).iter().map(String::as_str).collect();
+        let (land, town) = (Land::named(id)?, self.town()?);
+        let to = &land.exits.iter().find(|e| e.to != self.land().id)?.to;
+        self.find_out(id, Clue::Name);
+        let to = bitten(&capital(to));
+        let line = match town.mood {
+            Manner::Friendly => format!("That road? That’s the one to {to} Oh! Have you eaten?"),
+            Manner::Wary => format!("It’s not as if it went to {to} I didn’t say anything."),
+            Manner::Proud => format!("Everybody here knows that it goes to {to} Everybody HERE."),
+            Manner::Sad => format!("They all went to {to} No. It doesn’t matter."),
+            Manner::Selling => format!("That’s the quickest way to {to} Ha! No. That costs extra."),
+        };
+        Some(kept(line))
+    }
+
+    /// The names of towns the player knows no way to are bitten off halfway.
+    pub(crate) fn swallow(&self, words: Vec<&'static str>) -> Vec<&'static str> {
+        let here = self.land();
+        let strange = |e: &&Exit| !here.road && !self.knows(&e.to);
+        let names: Vec<String> = here
+            .exits
+            .iter()
+            .filter(strange)
+            .filter_map(|e| Land::named(&e.to)?.exits.iter().find(|e| e.to != here.id))
+            .map(|e| capital(&e.to))
+            .collect();
+        let cut = |line: &'static str| match names.iter().find(|n| line.contains(n.as_str())) {
+            Some(name) => {
+                let half = bitten(name);
+                kept(line.replace(&format!("{name}?"), &half).replace(name.as_str(), &half))
+            }
+            None => line,
+        };
+        words.into_iter().map(cut).collect()
+    }
+
+    /// Who told the player about a road tells them again.
+    pub(crate) fn again(&mut self, id: &str, talk: &'static [String]) -> Vec<&'static str> {
+        let (Some(road), Some(town)) = (road(id), self.town()) else { return vec![] };
+        let before = talk.split_last().map_or(&[][..], |t| t.1).iter().map(String::as_str);
+        let mut words: Vec<&'static str> = before.collect();
         words.push(&road.name);
         words.push(match town.mood {
             Manner::Friendly => "…Who told you? Well. At least eat something before you go.",

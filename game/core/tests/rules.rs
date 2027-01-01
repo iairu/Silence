@@ -6,7 +6,7 @@ use rpg_core::items::*;
 use rpg_core::land::{Land, MEADOW, NOONSTEAD, SHALLOW, keep_out};
 use rpg_core::math::{Rng, V2, v2};
 use rpg_core::player::Act;
-use rpg_core::quest::{QUESTS, Quest};
+use rpg_core::quest::{Progress, QUESTS, Quest, Step};
 use rpg_core::talk::Topic;
 use rpg_core::who::Who;
 use rpg_core::{Command, Event, Input, World};
@@ -701,6 +701,23 @@ fn look_at_sign(w: &mut World, exit: usize) {
 }
 
 #[test]
+fn whoever_asked_for_something_asks_about_it_by_themselves() {
+    for q in QUESTS.iter().filter(|q| !q.here && !q.giver.is_empty()) {
+        let mut w = World::new(1);
+        let town = Land::named(&q.town).unwrap();
+        w.command(Command::Go { place: town.index(), at: None });
+        w.command(Command::Arrive);
+        w.command(Command::KnowAll);
+        let done = Progress { seen: q.spots.len(), beaten: true, ..Progress::default() };
+        w.heard.quests.insert(q.id.clone(), done);
+        approach(&mut w, &q.giver);
+        let t = w.talk.as_ref().unwrap();
+        assert_eq!(t.words[0], q.back, "{}", q.id);
+        assert!(!t.asks.is_empty(), "{}", q.id);
+    }
+}
+
+#[test]
 fn a_way_opens_once_the_player_knows_two_things() {
     let mut w = World::new(1);
     assert_eq!(walk_out(&mut w, 0), None);
@@ -710,14 +727,18 @@ fn a_way_opens_once_the_player_knows_two_things() {
     let road = town.exits[0].to.clone();
     let who = &town.people.iter().find(|p| p.road == road).unwrap().who;
     approach(&mut w, who);
-    assert!(bring_up(&mut w, Topic::Way) && w.heard.clues.is_empty(), "nobody just says it");
+    // They bite their tongue halfway through the name, and nobody has to ask.
+    let said = w.talk.as_ref().unwrap().words.join(" ");
+    assert!(said.contains('…') && !said.contains(road.split('-').next().unwrap()), "{said}");
+    assert!(w.heard.clues[&road].len() == 1 && !w.knows(&road));
+    assert!(!bring_up(&mut w, Topic::Way), "there is nothing left to ask");
 
-    // Something beside the arch is a first clue, and then the same question gets an answer.
+    // Something beside the arch is the second clue.
+    w.events.clear();
     look_at_sign(&mut w, 0);
-    assert!(!w.knows(&road) && w.events.contains(&Event::Clue { opens: false }));
-    approach(&mut w, who);
-    assert!(bring_up(&mut w, Topic::Way));
     assert!(w.knows(&road) && w.events.contains(&Event::Learned));
+    approach(&mut w, who);
+    assert!(bring_up(&mut w, Topic::Way), "now they can tell it again");
 
     w.unseen.wounds = [1.0, 0.5];
     w.goals.chests[0] = true;
@@ -845,7 +866,9 @@ fn bring_up(w: &mut World, topic: Topic) -> bool {
 /// Walks up to somebody and brings up their quest, until they ask for an answer.
 fn hear(w: &mut World, who: &str) {
     approach(w, who);
-    assert!(bring_up(w, Topic::Quest), "{who} asks for nothing");
+    // Whoever waits for an answer asks by themselves.
+    let waits = matches!(w.talk.as_ref().unwrap().step, Some(Step::End(_)));
+    assert!(waits || bring_up(w, Topic::Quest), "{who} asks for nothing");
     hear_out(w);
 }
 
@@ -972,7 +995,8 @@ fn there_is_always_something_to_choose() {
 fn a_direction_is_only_told_to_who_has_talked_for_a_while() {
     let mut w = World::new(1);
     approach(&mut w, "Cobbler");
-    assert!(bring_up(&mut w, Topic::Points) && w.heard.clues.is_empty());
+    let clue = |w: &World| w.heard.clues.contains_key("highbrook-noonstead");
+    assert!(bring_up(&mut w, Topic::Points) && !clue(&w));
     assert!(bring_up(&mut w, Topic::Say(0)) && bring_up(&mut w, Topic::Say(1)));
     assert!(bring_up(&mut w, Topic::Points) && !w.knows("highbrook-noonstead"));
     assert_eq!(w.heard.clues["highbrook-noonstead"].len(), 1);

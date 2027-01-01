@@ -588,7 +588,8 @@ fn aim_camera(
         let show = deep > 0.01 && !std::ptr::eq(land, *MEADOW);
         seen.set_if_neq(if show { Visibility::Inherited } else { Visibility::Hidden });
     }
-    let light_now = Light::of(land);
+    let day = Light::of(land);
+    let light_now = if game.rules.is_night() { day.by_night() } else { day };
     // Changing this repaints every material, so small steps are left out.
     if look.light != light_now || (look.away - away).abs() > 0.05 {
         let now = Look { light: light_now, away, ..*look };

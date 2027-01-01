@@ -11,6 +11,7 @@ use crate::look::{Plain, Put};
 use crate::props;
 use crate::ripples::Wake;
 use crate::stage::{Stands, ground};
+use crate::tower;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::platform::collections::{HashMap, HashSet};
@@ -94,7 +95,7 @@ pub struct Kit {
     paint: HashMap<&'static str, Handle<BlobMaterial>>,
 }
 
-const FOES: [Foe; 16] = [
+const FOES: [Foe; 19] = [
     Foe::Boar,
     Foe::Spitter,
     Foe::Mauler,
@@ -111,6 +112,9 @@ const FOES: [Foe; 16] = [
     Foe::Shock,
     Foe::Sheaf,
     Foe::Nadir,
+    Foe::LongShadow,
+    Foe::Later,
+    Foe::ThereThere,
 ];
 
 #[derive(Clone)]
@@ -1063,6 +1067,8 @@ fn spawn_foe(commands: &mut Commands, kit: &Kit, f: &Enemy, brings: &[Habit]) ->
             Foe::Notekeeper => 2.6,
             Foe::Stook | Foe::Shock | Foe::Sheaf => 3.0,
             Foe::Nadir => 2.2,
+            Foe::LongShadow => 2.4,
+            Foe::Later | Foe::ThereThere => 2.2,
         };
     let root = commands
         .spawn((Stands(f.at), Secret))
@@ -1089,6 +1095,9 @@ fn spawn_foe(commands: &mut Commands, kit: &Kit, f: &Enemy, brings: &[Habit]) ->
                             Foe::Stook => stook(p, kit, 1.0),
                             Foe::Shock => stook(p, kit, 0.64),
                             Foe::Sheaf => stook(p, kit, 0.36),
+                            Foe::LongShadow => long_shadow(p, kit),
+                            Foe::Later => tower::later(p, kit),
+                            Foe::ThereThere => tower::there_there(p, kit),
                             Foe::Nadir => hunter::nadir(p, kit, brings),
                         };
                     })
@@ -1420,6 +1429,30 @@ fn stook(p: &mut ChildSpawnerCommands, kit: &Kit, k: f32) -> Entity {
 }
 
 /// A heron folded out of written pages. The arm is its neck.
+/// Somebody's shadow, and nobody it belongs to. Close by it is the size of a cat.
+fn long_shadow(p: &mut ChildSpawnerCommands, kit: &Kit) -> Entity {
+    p.spawn((kit.part("cone", "dark", [0.0, 0.62, 0.0], [0.72, 1.24, 0.4]), NotShadowCaster));
+    p.spawn((kit.part("pill", "dark", [0.0, 1.05, 0.0], [0.36, 0.3, 0.3]), NotShadowCaster));
+    p.spawn((kit.part("ball", "dark", [0.0, 1.55, 0.0], [0.2, 0.21, 0.2]), NotShadowCaster));
+    for s in [-1.0, 1.0] {
+        p.spawn(kit.part("dot", "bone", [0.085 * s, 1.58, 0.17], [0.055, 0.03, 0.035]));
+        let foot = kit.part("ball", "dark", [0.16 * s, 0.05, 0.14], [0.13, 0.05, 0.3]);
+        p.spawn((foot, NotShadowCaster));
+    }
+    p.spawn((Transform::from_xyz(0.0, 1.15, 0.0), Visibility::default()))
+        .with_children(|p| {
+            for s in [-1.0, 1.0] {
+                let arm = kit.part("pill", "dark", [0.34 * s, -0.3, 0.1], [0.07, 0.48, 0.07]);
+                p.spawn(turned(arm, Quat::from_rotation_z(0.22 * s)));
+                for k in [-1.0, 0.0, 1.0] {
+                    let at = [0.45 * s + 0.05 * k, -0.84, 0.12];
+                    p.spawn(kit.part("cone", "dark", at, [0.05, 0.26, 0.05]));
+                }
+            }
+        })
+        .id()
+}
+
 fn notekeeper(p: &mut ChildSpawnerCommands, kit: &Kit) -> Entity {
     p.spawn(turned(
         kit.part("slab", "cream", [0.0, 1.15, -0.1], [0.44, 0.42, 1.0]),
@@ -1588,6 +1621,18 @@ fn draw_foes(
             // In step with the others.
             Foe::Even if f.mood == Mood::Chase && !f.loose => {
                 lift = (now * 7.0).sin().abs() * 0.12;
+            }
+            // It does not walk. It only stands somewhere else, and is another length.
+            Foe::LongShadow => {
+                lift = 0.0;
+                squash.y *= 0.55 + 0.85 * (f.long - 0.3);
+                squash.x *= 0.85 + 0.12 * f.long;
+            }
+            // Only ever closer, and never on its way. Its arm comes down with the blow.
+            Foe::Later => lift = 0.0,
+            Foe::ThereThere => {
+                lift = 0.0;
+                arm *= 0.3;
             }
             Foe::Nadir => {
                 // Flat on their back and laughing, or with the hat in their hand.
