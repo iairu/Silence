@@ -61,6 +61,7 @@ button[aria-pressed=true], button[aria-selected=true] { background: var(--ink); 
 #echoes .full { border-style: solid; background: #1d5f86; border-color: var(--accent); }
 #echoes.primed .full { background: var(--ink); color: var(--night); text-shadow: none; }
 #goal { position: absolute; left: 50%; top: max(.8rem, env(safe-area-inset-top)); transform: translateX(-50%); margin: 0; max-width: 34vw; text-align: center; font-size: .95rem; padding: .3rem .9rem; border-radius: 1rem; background: #0d0c1499; opacity: 0; transition: opacity .6s; }
+#rate { position: absolute; left: max(.6rem, env(safe-area-inset-left)); top: max(.35rem, env(safe-area-inset-top)); margin: 0; font-size: .85rem; opacity: .75; text-shadow: 0 1px 3px #000; z-index: 3; }
 #goal.shown, .map #goal { opacity: 1; }
 #boss { position: absolute; left: 50%; bottom: 1.4rem; transform: translateX(-50%); width: min(30rem, 70vw); text-align: center; }
 #boss .bar { height: .9rem; }
@@ -100,7 +101,7 @@ button[aria-pressed=true], button[aria-selected=true] { background: var(--ink); 
 .bars #spells { display: flex; } .spirit #spells, .map #spells { display: none; }
 #spells button { width: 4.3rem; height: 4.3rem; padding: .2rem; border-radius: 1rem; background: #1e1c2acc; font-size: .75rem; line-height: 1.15; }
 #spells b { display: block; font-size: .85rem; } #spells .resting { opacity: .4; } #spells img { display: none; }
-#hud:has(#talk:not([hidden])) #spells { display: none !important; }
+#hud:has(#talk:not([hidden])) :is(#spells, #goal) { display: none !important; }
 #spellsButton { grid-column: span 2; } .pads #spellsButton { width: 100%; height: 2.75rem; border-radius: 1.4rem; }
 #hud:has(#touch[hidden]) #boss { bottom: 6.5rem; }
 #hud:has(#touch:not([hidden])) #spells { display: none; }

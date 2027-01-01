@@ -11,6 +11,7 @@
 //! Each stroke is a card that `blob.wesl` turns to the camera. A slightly
 //! smaller solid body stays inside, fills the gaps and casts the shadow.
 
+use crate::detail::decimate;
 use bevy::mesh::{Indices, VertexAttributeValues};
 use bevy::prelude::*;
 use rpg_core::math::Rng;
@@ -141,14 +142,21 @@ pub fn paint_over(mesh: Mesh, b: Bristles) -> Mesh {
         Some(d) => (0..body).for_each(|i| points[i] -= normals[i] * d),
         None => drop(faces.drain(..solid.len())),
     }
-    Mesh::new(mesh.primitive_topology(), mesh.asset_usage)
+    #[cfg(feature = "measure")]
+    info!(
+        "MODEL {:?}",
+        (b.cover, b.edge, b.length, b.width, body, &points, &normals, &runs, &cards, &dabs, &faces)
+    );
+    let full = Mesh::new(mesh.primitive_topology(), mesh.asset_usage)
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, points)
         .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
         .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
         .with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, dabs)
         .with_inserted_attribute(Mesh::ATTRIBUTE_TANGENT, runs)
         .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, cards)
-        .with_inserted_indices(Indices::U32(faces))
+        .with_inserted_indices(Indices::U32(faces));
+    let name = format!("{} {} {} {} {body}", b.cover, b.edge, b.length, b.width);
+    if cfg!(feature = "measure") { full } else { decimate(full, &name, body as u32) }
 }
 
 /// A crown of leaves: many slim strokes.
@@ -338,12 +346,19 @@ fn grows(mut mesh: Mesh, how: f32) -> Mesh {
     mesh
 }
 
+/// A mark on the ground, one unit long: a few dry strokes and nothing under them.
+pub fn mark() -> Mesh {
+    let b = Bristles { flow: Flow::Side, cover: 7, edge: 0, length: 0.42, width: 0.3, inset: None };
+    let sheet = Plane3d::new(Vec3::Y, Vec2::new(0.25, 0.25)).mesh().build();
+    grows(paint_over(sheet, b), FLAT)
+}
+
 /// A sawn board, one unit in size. Its strokes end where the wood ends, so that what is
 /// built of boards, such as a bridge, has a straight edge.
-pub fn board() -> Mesh {
+pub fn board(cover: usize) -> Mesh {
     let b = Bristles {
         flow: Flow::Forward,
-        cover: 60,
+        cover,
         edge: 0,
         length: 0.2,
         width: 0.12,

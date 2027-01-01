@@ -17,7 +17,7 @@ pub struct FarPlugin;
 
 impl Plugin for FarPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, (place, keep_away, stir).chain());
+        app.add_systems(Update, (place, keep_away, stir).chain().after(crate::places::raise));
     }
 }
 

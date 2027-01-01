@@ -31,6 +31,18 @@ pub struct Filter {
     /// The gradient map of each layer: its dark, middle and light colour. The
     /// first of each three also holds how strong the map is.
     map: [Vec4; 3 * LAYERS],
+    /// Two who talk with each other: from the feet to the head, as shares of the picture.
+    people: [Vec4; 2],
+    /// How soft everything around them is, and how wide they are.
+    soft: Vec4,
+}
+
+/// A conversation the camera has moved up to.
+#[derive(Resource, Default, PartialEq, Clone, Copy)]
+pub struct Scene {
+    pub people: [Vec4; 2],
+    pub wide: f32,
+    pub amount: f32,
 }
 
 impl Default for Filter {
@@ -39,6 +51,8 @@ impl Default for Filter {
             table: std::array::from_fn(|i| Vec4::splat(i as f32 / (STEPS - 1) as f32)),
             layers: [Vec4::W; LAYERS],
             map: [Vec4::ZERO; 3 * LAYERS],
+            people: [Vec4::ZERO; 2],
+            soft: Vec4::ZERO,
         }
     }
 }
@@ -62,6 +76,7 @@ impl Filter {
                 let one = &layers[i / 3 * LAYER..];
                 Vec3::from_slice(&one[5 + i % 3 * 3..]).extend(one[4]).clamp(Vec4::ZERO, Vec4::ONE)
             }),
+            ..default()
         })
     }
 
@@ -93,12 +108,33 @@ fn follow_page(mut commands: Commands, camera: Query<Entity, With<Camera3d>>) {
     }
 }
 
+/// Shows the conversation sharp and all the rest soft.
+fn follow_scene(
+    mut commands: Commands,
+    scene: Res<Scene>,
+    camera: Single<(Entity, Option<&mut Filter>), With<Camera3d>>,
+) {
+    let (camera, filter) = camera.into_inner();
+    let soft = Vec4::new(scene.amount, scene.wide, 0.0, 0.0);
+    match filter {
+        Some(mut f) if f.soft != soft || f.people != scene.people => {
+            (f.soft, f.people) = (soft, scene.people);
+        }
+        None if scene.amount > 0.0 => {
+            commands.entity(camera).insert(Filter::default());
+        }
+        _ => {}
+    }
+}
+
 pub struct FilterPlugin;
 
 impl Plugin for FilterPlugin {
     fn build(&self, app: &mut App) {
         embedded_asset!(app, "filter.wesl");
         app.add_plugins(FullscreenMaterialPlugin::<Filter>::default())
-            .add_systems(Update, follow_page);
+            .init_resource::<Scene>()
+            .add_systems(Update, follow_page)
+            .add_systems(PostUpdate, follow_scene);
     }
 }

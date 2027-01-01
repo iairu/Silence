@@ -85,6 +85,22 @@ function tone(type, from, to, time, loud, wait = 0) {
   o.stop(t + time);
 }
 
+/// Water: noise that closes like a hand.
+function splash(time, loud) {
+  const t = ctx.currentTime;
+  const noise = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * time), ctx.sampleRate);
+  noise.getChannelData(0).forEach((_, i, all) => { all[i] = Math.random() * 2 - 1; });
+  const [s, f, g] = [ctx.createBufferSource(), ctx.createBiquadFilter(), ctx.createGain()];
+  s.buffer = noise;
+  f.type = "lowpass";
+  f.frequency.setValueAtTime(1600, t);
+  f.frequency.exponentialRampToValueAtTime(260, t + time);
+  g.gain.setValueAtTime(loud * settings.volume, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + time);
+  s.connect(f).connect(g).connect(ctx.destination);
+  s.start(t);
+}
+
 const sounds = {
   swing: () => tone("sine", 420, 180, 0.09, 0.12),
   heavy: () => tone("sine", 300, 80, 0.2, 0.3),
@@ -117,6 +133,8 @@ const sounds = {
   over: () => [220, 165, 110].forEach((f, i) => tone("sine", f, f * 0.94, 1.4, 0.3, i * 0.4)),
   learned: () => [523, 784].forEach((f, i) => tone("sine", f, f, 0.4, 0.16, i * 0.14)),
   began: () => [330, 440].forEach((f, i) => tone("sine", f, f, 0.6, 0.18, i * 0.15)),
+  wade: () => splash(0.25, 0.12),
+  deep: () => splash(0.6, 0.3),
   fell: () => tone("sine", 300, 50, 0.8, 0.4),
 };
 

@@ -35,8 +35,16 @@ let freed = false;
 /// The mouse turns the view again, if the browser lets it.
 export function hold() {
   freed = false;
-  if (is3D && device === "keys" && !document.pointerLockElement) grab();
+  held = performance.now();
+  if (!is3D || device !== "keys" || document.pointerLockElement) return;
+  grab();
+  // Right after Escape a browser refuses, so the page asks once more.
+  clearTimeout(again);
+  again = setTimeout(() => { if (!freed && is3D && canHold() && !document.pointerLockElement) grab(); }, 1400);
 }
+let held = -1000;
+let again;
+let canHold = () => false;
 let grab = () => {};
 
 /// Where blows go in 2.5D, as far from the middle as the mouse is, or null without a mouse.
@@ -74,14 +82,18 @@ export const named = (code) => FIXED[code] ?? ARROWS[code] ?? Object.keys(settin
 export const WINDOWS = new Set(["inventory", "skills", "settings", "controls", "menu", "map", "chat", "pause"]);
 
 export function listen(canvas, isPlaying) {
+  canHold = isPlaying;
   grab = () => canvas.requestPointerLock?.()?.catch?.(() => {});
   // Escape takes the mouse back without ever reaching the page, so this is how it is told.
   document.addEventListener("pointerlockchange", () => {
     if (document.pointerLockElement) {
+      held = Math.max(held, performance.now() - 200);
       // Something opened while the browser was still thinking about it.
       if (freed || !isPlaying()) document.exitPointerLock();
       return;
     }
+    // The Escape that closed a menu may also take the mouse. That must not open it again.
+    if (performance.now() - held < 700) return;
     if (!freed && isPlaying()) actions.lost?.();
   });
   addEventListener("pointerdown", (e) => { device = e.pointerType === "touch" ? "touch" : "keys"; }, true);

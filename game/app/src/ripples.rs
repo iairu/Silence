@@ -12,7 +12,7 @@ pub struct RipplesPlugin;
 
 impl Plugin for RipplesPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(PreStartup, paint).add_systems(Update, spread);
+        app.add_systems(PreStartup, (paint, wake).chain()).add_systems(Update, spread);
     }
 }
 
@@ -25,6 +25,10 @@ pub struct Ripples {
     sheet: Handle<Mesh>,
     paints: [Handle<StandardMaterial>; RINGS],
 }
+
+/// The rings around whoever wades.
+#[derive(Component)]
+pub struct Wake;
 
 /// Which age, how wide the thing is, and how far around the strokes are turned.
 #[derive(Component)]
@@ -66,6 +70,12 @@ fn paint(
         paints: [paint(), paint(), paint()],
         sheet: meshes.add(Plane3d::new(Vec3::Y, Vec2::ONE)),
     });
+}
+
+fn wake(mut commands: Commands, ripples: Res<Ripples>) {
+    commands
+        .spawn((Wake, Transform::default(), Visibility::Hidden))
+        .with_children(|p| ripples.around(p, Vec3::ZERO, 0.42));
 }
 
 /// One ring of a few long strokes that do not quite meet.

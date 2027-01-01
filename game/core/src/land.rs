@@ -82,8 +82,8 @@ pub struct Land {
     /// How many roads away from the start it lies.
     pub hops: u32,
     pub drawn: Drawn,
-    /// Height of the ground, and distance to the nearest water or cliff.
-    grids: Option<[&'static [u8]; 2]>,
+    /// Height of the ground, and distances to the nearest water and the nearest cliff.
+    grids: Option<[&'static [u8]; 3]>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -104,11 +104,19 @@ pub struct Block {
 
 #[derive(Clone, Debug)]
 pub struct Bridge {
-    from: V2,
-    to: V2,
+    pub from: V2,
+    pub to: V2,
     half: f32,
     /// Heights of the deck from one end to the other.
     deck: [f32; 9],
+}
+
+impl Bridge {
+    /// How far along the bridge, from 0 to 1, and how far beside its middle.
+    fn across(&self, p: V2) -> (f32, f32) {
+        let (long, off) = (self.to - self.from, p - self.from);
+        (off.dot(long) / long.dot(long), off.dot(v2(-long.y, long.x).norm()))
+    }
 }
 
 /// Where a road leaves.
@@ -209,7 +217,8 @@ impl Raw {
         let mid = middle(i);
         self.people.iter_mut().for_each(|p| p.at += mid);
         self.drawn.things.iter_mut().for_each(|t| t.at += mid);
-        let (high, free) = grids.split_at(COLS * ROWS);
+        let (high, rest) = grids.split_at(COLS * ROWS);
+        let (water, cliff) = rest.split_at(COLS * ROWS);
         Land {
             id: self.id,
             mid,
@@ -255,7 +264,7 @@ impl Raw {
             road: self.road,
             hops: self.hops,
             drawn: self.drawn,
-            grids: Some([high, free]),
+            grids: Some([high, water, cliff]),
         }
     }
 }
@@ -271,7 +280,7 @@ static GRIDS: LazyLock<Vec<u8>> = LazyLock::new(|| unpack(include_bytes!("../dat
 static LANDS: LazyLock<Vec<Land>> = LazyLock::new(|| {
     let raw: Vec<Raw> = serde_json::from_slice(&unpack(include_bytes!("../data/towns.json.z")))
         .expect("the places are part of the game");
-    let grids = GRIDS.as_chunks::<{ COLS * ROWS * 2 }>().0;
+    let grids = GRIDS.as_chunks::<{ COLS * ROWS * 3 }>().0;
     let places = raw.into_iter().zip(grids).enumerate().map(|(i, (r, g))| r.place(i + 1, g));
     std::iter::once(meadow()).chain(places).collect()
 });
@@ -418,7 +427,30 @@ impl Land {
 
     /// How far it is to water or a cliff. Negative inside them.
     fn free(&self, p: V2) -> f32 {
+        self.water(p).min(self.cliff(p))
+    }
+
+    fn water(&self, p: V2) -> f32 {
         if self.grids.is_some() { (self.read(1, p) - 128.0) / 20.0 } else { 6.0 }
+    }
+
+    fn cliff(&self, p: V2) -> f32 {
+        if self.grids.is_some() { (self.read(2, p) - 128.0) / 20.0 } else { 6.0 }
+    }
+
+    /// How far into the water this is, in metres from the bank. Nothing on land and on bridges.
+    pub fn wade(&self, p: V2) -> f32 {
+        let on = |b: &Bridge| {
+            let (along, side) = b.across(p);
+            (0.0..=1.0).contains(&along) && side.abs() < b.half + 0.1
+        };
+        if self.bridges.iter().any(on) { 0.0 } else { (-self.water(p)).max(0.0) }
+    }
+
+    /// How deep the water looks: metres from the bank, under bridges too.
+    pub fn depth(&self, p: V2) -> f32 {
+        let out = -self.water(p);
+        if out < 0.1 && self.grids.is_some() && self.high(p) < -0.6 { 2.0 } else { out.max(0.0) }
     }
 
     /// Right beside water.
@@ -470,9 +502,40 @@ fn foot(prop: Prop) -> f32 {
     if prop == Prop::Tree { 0.75 } else { 1.0 }
 }
 
+/// Water is ankle-deep this far from the bank. Further out it drowns whoever goes there.
+pub const SHALLOW: f32 = 1.2;
+
+/// Like `keep_out` for somebody who came from `was` and may walk into the water. The rails
+/// of a bridge hold from both sides.
+pub fn go(was: V2, p: V2, size: f32) -> V2 {
+    let land = Land::at(p);
+    let mut p = clear(p, size, |p| land.cliff(p));
+    for b in &land.bridges {
+        let ((along, side), (_, old)) = (b.across(p), b.across(was));
+        if !(0.02..=0.98).contains(&along) || land.water(p) > b.half + 0.5 {
+            continue;
+        }
+        let edge = if old.abs() < b.half {
+            side.clamp(size * 0.5 - b.half, b.half - size * 0.5)
+        } else if side.abs() < b.half + size || side * old < 0.0 {
+            (b.half + size).copysign(old)
+        } else {
+            side
+        };
+        let long = b.to - b.from;
+        p += v2(-long.y, long.x).norm() * (edge - side);
+    }
+    p
+}
+
 /// Moves a point out of everything that stands, out of water and back from the
 /// edge of the place.
-pub fn keep_out(mut p: V2, size: f32) -> V2 {
+pub fn keep_out(p: V2, size: f32) -> V2 {
+    let land = Land::at(p);
+    clear(p, size, |p| land.free(p))
+}
+
+fn clear(mut p: V2, size: f32, free: impl Fn(V2) -> f32) -> V2 {
     let land = Land::at(p);
     let folk = land.healers.iter().copied().chain(land.people.iter().map(|p| p.at));
     for (c, r) in land.around().chain(land.pond).chain(folk.map(|h| (h, HEALER_SIZE))) {
@@ -486,13 +549,13 @@ pub fn keep_out(mut p: V2, size: f32) -> V2 {
         p = out_of(block, p, size).unwrap_or(p);
     }
     for _ in 0..3 {
-        let short = size - land.free(p);
+        let short = size - free(p);
         if short <= 0.0 {
             break;
         }
         let slope = v2(
-            land.free(p + v2(0.5, 0.0)) - land.free(p - v2(0.5, 0.0)),
-            land.free(p + v2(0.0, 0.5)) - land.free(p - v2(0.0, 0.5)),
+            free(p + v2(0.5, 0.0)) - free(p - v2(0.5, 0.0)),
+            free(p + v2(0.0, 0.5)) - free(p - v2(0.0, 0.5)),
         );
         p += slope.norm() * short;
     }

@@ -172,6 +172,7 @@ function options() {
     choice("Game speed", "speed", [["Full", 1], ["85%", 0.85], ["70%", 0.7], ["50%", 0.5]]),
     choice("Text size", "size", [["Normal", 1], ["Large", 1.25], ["Largest", 1.5]]),
     toggle("High contrast", "contrast"),
+    toggle("Frames per second", "rate"),
     toggle("Calm motion", "calm"),
     toggle("Sharpest picture (slower)", "sharp"),
     toggle("Swap touch sides", "mirror"),

@@ -3,7 +3,7 @@ use rpg_core::combat::{Shape, moves};
 use rpg_core::enemy::{Enemy, Foe, Gift, Mood};
 use rpg_core::healer::Unseen;
 use rpg_core::items::*;
-use rpg_core::land::{Land, MEADOW, NOONSTEAD, keep_out};
+use rpg_core::land::{Land, MEADOW, NOONSTEAD, SHALLOW, keep_out};
 use rpg_core::math::{Rng, v2};
 use rpg_core::player::Act;
 use rpg_core::quest::QUESTS;
@@ -1515,4 +1515,130 @@ fn rumours_end_with_what_they_are_about() {
             }
         }
     }
+}
+
+/// From the last dry step towards deep water: where, and which way.
+fn shore(land: &Land) -> (rpg_core::math::V2, rpg_core::math::V2) {
+    let ways = [v2(1.0, 0.0), v2(-1.0, 0.0), v2(0.0, 1.0), v2(0.0, -1.0)];
+    (-50..50)
+        .flat_map(|x| (-45..45).map(move |y| v2(x as f32, y as f32)))
+        .flat_map(|off| ways.map(|way| (land.mid + off, way)))
+        .find(|&(at, way)| {
+            let out = |far: f32| land.wade(at + way * far);
+            keep_out(at, 0.5).dist(at) < 0.01
+                && out(0.0) == 0.0
+                && out(2.0) > 0.0
+                && (4..9).all(|i| out(i as f32) > SHALLOW + 0.4)
+        })
+        .expect("a bank")
+}
+
+#[test]
+fn shallow_water_slows_and_deep_water_drowns() {
+    let mut w = World::new(5);
+    go_to(&mut w, "lowbrook");
+    w.foes.clear();
+    let (at, way) = shore(w.land());
+    w.body.at = at;
+    let (mut splashes, mut wet) = (vec![], false);
+    for _ in 0..900 {
+        w.step(Input { mv: way, ..Default::default() });
+        let wade = w.land().wade(w.body.at);
+        if wade > 0.2 && wade < SHALLOW - 0.2 && !w.body.spirit {
+            wet = true;
+            assert!(w.body.moving < 4.0 && w.body.sunk == 0.0);
+        }
+        splashes.extend(
+            w.events
+                .drain(..)
+                .filter(|e| matches!(e, Event::Splash { .. } | Event::Drowned | Event::Fell)),
+        );
+    }
+    assert!(wet, "nobody was in the shallows");
+    assert_eq!(
+        splashes[..4],
+        [Event::Splash { deep: false }, Event::Splash { deep: true }, Event::Drowned, Event::Fell]
+    );
+    assert!(w.body.spirit);
+    assert_eq!(w.land().wade(w.body.at), 0.0, "a spirit stands on land again");
+}
+
+#[test]
+fn whoever_turns_round_at_once_gets_out_of_the_deep() {
+    let mut w = World::new(5);
+    go_to(&mut w, "lowbrook");
+    w.foes.clear();
+    let (at, way) = shore(w.land());
+    w.body.at = at;
+    while w.body.sunk < 0.1 {
+        w.step(Input { mv: way, ..Default::default() });
+    }
+    for _ in 0..240 {
+        w.step(Input { mv: way * -1.0, ..Default::default() });
+    }
+    assert!(!w.body.spirit && w.land().wade(w.body.at) == 0.0);
+}
+
+#[test]
+fn nobody_falls_off_a_bridge() {
+    let mut w = World::new(5);
+    go_to(&mut w, "lowbrook");
+    w.foes.clear();
+    let bridges: Vec<_> = w.land().bridges.iter().map(|b| (b.from, b.to)).collect();
+    assert!(!bridges.is_empty());
+    for (from, to) in bridges {
+        let long = (to - from).norm();
+        for side in [v2(-long.y, long.x), v2(long.y, -long.x)] {
+            w.body.at = (from + to) * 0.5;
+            for i in 0..180 {
+                w.step(Input { mv: side, dodge: i % 60 == 30, ..Default::default() });
+                // A bridge over a dry ditch has no rails: one may step off it.
+                if w.body.at.dist((from + to) * 0.5) > 4.0 {
+                    break;
+                }
+                assert_eq!(w.land().wade(w.body.at), 0.0);
+            }
+        }
+    }
+}
+
+#[test]
+fn whoever_is_beaten_stays_beaten() {
+    let mut w = World::new(5);
+    go_to(&mut w, "ashmere-noonstead");
+    let all = w.foes.len();
+    assert!(all > 1);
+    w.foes[0].health = 0.0;
+    w.step(Input::default());
+    w.step(Input::default());
+    let left = w.foes.len();
+    assert!(left < all);
+    let homes = |w: &World| w.foes.iter().map(|f| (f.home.x, f.home.y)).collect::<Vec<_>>();
+    let before = homes(&w);
+    // Away and back again, and from a saved game.
+    go_to(&mut w, "noonstead");
+    go_to(&mut w, "ashmere-noonstead");
+    assert_eq!(homes(&w), before);
+    let saved = w.save();
+    let mut again = World::from_save(saved);
+    go_to(&mut again, "noonstead");
+    go_to(&mut again, "ashmere-noonstead");
+    assert_eq!(homes(&again), before);
+}
+
+#[test]
+fn only_the_ploughmans_boars_come_back() {
+    let beat = |w: &mut World| {
+        w.foes.iter_mut().filter(|f| f.foe == Foe::Boar).for_each(|f| f.health = 0.0);
+        w.step(Input::default());
+        w.step(Input::default());
+        go_to(w, "ashmere-noonstead");
+        go_to(w, "noonstead");
+        w.foes.iter().filter(|f| f.foe == Foe::Boar).count()
+    };
+    // Nobody has asked yet, so the two in the field are back. The third, elsewhere, is not.
+    assert_eq!(beat(&mut World::new(5)), 2);
+    let asked = QUESTS.iter().position(|q| q.id == "lines").unwrap();
+    // Walking up to somebody has cleared the field in this test, so it is filled again first.
+    assert_eq!(beat(&mut World::from_save(take_on(asked).save())), 0);
 }

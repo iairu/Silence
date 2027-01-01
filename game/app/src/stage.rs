@@ -8,6 +8,7 @@
 use crate::Game;
 use crate::bridge::with;
 use crate::brushwork;
+use crate::filter::Scene;
 use crate::flame::Burns;
 use crate::look::{BlobMaterial, Grows, Light, Look, Paint, smooth};
 use crate::places::Shapes;
@@ -21,6 +22,7 @@ use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy_water::material::{StandardWaterMaterial, WaterMaterial, WaterMaterialPlugin};
+use rpg_core::healer::Speaker;
 use rpg_core::land::{Land, MEADOW, Prop, top};
 use rpg_core::math::{Rng, V2, v2};
 use std::f32::consts::{FRAC_PI_2, TAU};
@@ -448,6 +450,8 @@ fn aim_camera(
     camera: Single<(&mut Transform, &mut Projection, &Camera), With<Camera3d>>,
     mut shafts: Query<(&Shaft, &mut Visibility), Without<Border>>,
     mut border: Query<&mut Visibility, With<Border>>,
+    mut scene: ResMut<Scene>,
+    mut beside: Local<Option<(V2, Transform, f32)>>,
 ) {
     let (mut transform, mut projection, camera) = camera.into_inner();
     let flat = crate::flatness(&look);
@@ -534,9 +538,48 @@ fn aim_camera(
     };
     let away = *closer;
     *transform = Transform::from_translation(centre + back(pitch) * away).looking_at(centre, up);
+    // While somebody talks the camera goes to the two of them, and then back again.
+    let who = game.rules.talk.as_ref().filter(|t| !matches!(t.who, Speaker::Spot(_)));
+    let other = who.and_then(|_| game.rules.speaker()).map(|s| s.1).filter(|_| flat < 0.1);
+    if let Some(other) = other
+        && beside.is_none_or(|b| b.0 != other)
+    {
+        let (place, lens) = next_to(game.rules.body.at, other, transform.translation);
+        *beside = Some((other, place, lens));
+    }
+    let step = if look.calm { 1.0 } else { dt * 1.7 };
+    let amount = scene.amount + if other.is_some() { step } else { -step };
+    let mut now = Scene { amount: amount.clamp(0.0, 1.0), ..*scene };
+    let mut fov = fov;
+    if let Some((other, place, lens)) = beside.filter(|_| now.amount > 0.0) {
+        let t = smooth(now.amount);
+        fov += (lens - fov) * t;
+        transform.translation = transform.translation.lerp(place.translation, t);
+        transform.rotation = transform.rotation.slerp(place.rotation, t);
+        let view = transform.to_matrix().inverse();
+        let tall = (fov * 0.5).tan();
+        let seen = |p: Vec3| {
+            let p = view.transform_point3(p);
+            let far = (-p.z).max(0.1);
+            Vec2::new(0.5 + p.x / far / tall / aspect * 0.5, 0.5 - p.y / far / tall * 0.5)
+        };
+        now.people = [*spot, ground(other)].map(|feet| {
+            let (low, high) = (seen(feet + Vec3::Y * 0.3), seen(feet + Vec3::Y * 1.5));
+            Vec4::new(low.x, low.y, high.x, high.y)
+        });
+        let far = transform.translation.distance((*spot + ground(other)) * 0.5);
+        now.wide = 0.62 / far / tall * 0.5;
+    } else {
+        *beside = None;
+    }
+    scene.set_if_neq(now);
     if let Projection::Perspective(p) = &mut *projection {
         p.fov = fov;
-        p.near = (away - 45.0).max(if deep > 0.5 { 0.12 } else { 0.5 });
+        p.near = if now.amount > 0.0 {
+            0.12f32.max((away - 45.0) * (1.0 - now.amount))
+        } else {
+            (away - 45.0).max(if deep > 0.5 { 0.12 } else { 0.5 })
+        };
         p.far = away + mix(110.0, 420.0);
     }
     for (mut at, mut seen) in &mut sky {
@@ -566,6 +609,39 @@ fn aim_camera(
             Visibility::Hidden
         });
     }
+}
+
+/// The lens for a conversation.
+const TALK_LENS: f32 = 0.66;
+
+/// Where to look at two people from: from the side, the way that is free, and rather from
+/// where the camera is already. They stand in the upper half, over what is said.
+fn next_to(one: V2, other: V2, eye: Vec3) -> (Transform, f32) {
+    let middle = (ground(one) + ground(other)) * 0.5;
+    let between = Vec3::new(other.x - one.x, 0.0, other.y - one.y).normalize_or(Vec3::X);
+    let near = 4.9 + 0.5 * (one.dist(other) - 1.5).max(0.0);
+    let to_eye = (eye - middle).with_y(0.0).normalize_or(Vec3::Z);
+    let places = (0..24).map(|i| {
+        let way = Quat::from_rotation_y(i as f32 * TAU / 24.0) * between;
+        // One sees both only from the side.
+        let behind = way.dot(between).abs();
+        let side = 1.0 - behind - 5.0 * (behind - 0.4).max(0.0);
+        // Between houses it goes as far back as there is room.
+        let free = (4..=20).take_while(|i| {
+            let at = middle + way * (near * (*i as f32 + 0.6) / 20.0);
+            top(v2(at.x, at.z)) < middle.y + 0.9
+        });
+        let far = near * (3 + free.count()) as f32 / 20.0;
+        let cramped = (1.0 - far / near) * if far < 1.9 { 9.0 } else { 2.0 };
+        (1.2 * side + 0.5 * way.dot(to_eye) - cramped, way, far)
+    });
+    let best = places.max_by(|a, b| a.0.total_cmp(&b.0));
+    let (way, far) = best.map_or((Vec3::Z, near), |p| (p.1, p.2));
+    let mut at = middle + way * far + Vec3::Y * (1.0 + 0.75 * far / near);
+    at.y = at.y.max(ground(v2(at.x, at.z)).y + 0.5);
+    // From close by it takes a wider lens to show the same.
+    let lens = 2.0 * ((TALK_LENS * 0.5).tan() * near / far).atan().min(0.55);
+    (Transform::from_translation(at).looking_at(middle + Vec3::Y * 0.45, Vec3::Y), lens)
 }
 
 fn flicker(time: Res<Time>, look: Res<Look>, mut shafts: Query<(&Shaft, &mut Transform)>) {

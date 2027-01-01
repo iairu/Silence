@@ -11,7 +11,12 @@
 import bevy_pbr::render::{
     forward_io::{Vertex, VertexOutput, FragmentOutput, decompress_vertex},
     mesh_functions,
-    mesh_view_bindings::{globals, view},
+    pbr_bindings,
+    mesh_view_bindings::{globals, lights, view},
+    clustered_forward::{unpack_clusterable_object_index_ranges, view_fragment_cluster_index},
+    shadows::fetch_directional_shadow,
+    pbr_lighting::{EnvBRDFApprox, F_AB},
+    pbr_types::PbrInput,
     view_transformations::{direction_view_to_world, position_world_to_clip},
     pbr_fragment::pbr_input_from_standard_material,
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
@@ -95,11 +100,14 @@ fn lay(under: f32, layer: vec4<f32>, p: Patterns) -> f32 {
 }
 
 // How much ink a brush stroke leaves here, from 0 to 1.
-fn ink(uv: vec2<f32>, turn: f32) -> f32 {
+fn ink(uv: vec2<f32>, turn: f32, size: f32) -> f32 {
     // Two sizes, one lying across, take turns so the strokes never repeat in rows.
-    let one = textureSample(strokes, masks_sampler, uv);
-    let two = textureSample(strokes, masks_sampler, vec2(uv.x * 0.8 + uv.y * 0.3, uv.y * 0.8 - uv.x * 0.3) + 0.37);
-    let four = mix(one, two, turn);
+    let far = log2(max(size * 256.0, 1.0));
+    var four = vec4(0.0);
+    if turn < 1.0 { four = textureSampleLevel(strokes, masks_sampler, uv, far) * (1.0 - turn); }
+    if turn > 0.0 {
+        four += textureSampleLevel(strokes, masks_sampler, vec2(uv.x * 0.8 + uv.y * 0.3, uv.y * 0.8 - uv.x * 0.3) + 0.37, far) * turn;
+    }
     return 1.0 - smoothstep(0.10, 0.68, four[i32(blob.brush.x + 0.5)]);
 }
 
@@ -122,6 +130,76 @@ fn calm_reds(c: vec3<f32>) -> vec3<f32> {
     // What is taken away comes back as a little grey, so nothing turns dark.
     let calm = vec3(seen.r - cut, seen.gb) + 0.22 * cut;
     return calm * calm;
+}
+
+// How bright something of this tone is here. Most things are dull and only the sun shines on
+// them: for those this leaves out all that would not show. What is polished, or close to a
+// lamp, gets the full calculation.
+fn light_on(pbr: PbrInput, tone: f32) -> f32 {
+    let z = dot(vec4(view.view_from_world[0].z, view.view_from_world[1].z, view.view_from_world[2].z, view.view_from_world[3].z), pbr.world_position);
+    let here = unpack_clusterable_object_index_ranges(view_fragment_cluster_index(pbr.frag_coord.xy, z, pbr.is_orthographic));
+    let lamps = here.first_rect_light_index_offset > here.first_point_light_index_offset;
+    let rough = pbr.material.perceptual_roughness;
+    if lamps || pbr.material.metallic > 0.01 || rough < 0.45 || lights.n_directional_lights != 1u {
+        return grey(apply_pbr_lighting(pbr).rgb);
+    }
+    let to_sun = lights.directional_lights[0].direction_to_light.xyz;
+    let high = clamp(dot(pbr.N, to_sun), 0.0, 1.0);
+    let front = max(dot(pbr.N, pbr.V), 0.0001);
+    var sun = 0.0;
+    if high > 0.0 {
+        let half_way = clamp(dot(to_sun, normalize(to_sun + pbr.V)), 0.0, 1.0);
+        let edge = 2.0 * rough * rough * half_way * half_way - 0.5;
+        let a = 1.0 - high;
+        let b = 1.0 - front;
+        let dull = (1.0 + edge * a * a * a * a * a) * (1.0 + edge * b * b * b * b * b) * 0.3183;
+        sun = high * dull * fetch_directional_shadow(0u, pbr.world_position, pbr.world_normal, z, pbr.frag_coord.xy);
+    }
+    let around = EnvBRDFApprox(vec3(tone), F_AB(1.0, front)).x;
+    return view.exposure * (tone * sun * grey(lights.directional_lights[0].color.rgb) + around * grey(lights.ambient_color.rgb));
+}
+
+// The ground is laid down in three coats of strokes as long as a person. Each has the one
+// colour the map has under its middle, so paths and meadows end in bristles, not in a blur.
+fn strokes_over(map: vec3<f32>, at: vec2<f32>, uv: vec2<f32>, flat: f32) -> vec3<f32> {
+    let ux = dpdx(uv);
+    let uy = dpdy(uv);
+    // Strokes that are only a few dots wide would flicker.
+    let size = max(length(dpdx(at)), length(dpdy(at)));
+    let seen = (1.0 - smoothstep(0.08, 0.3, size)) * (1.0 - flat);
+    if seen < 0.02 { return map; }
+    var turns = vec3(0.45, -0.35, 1.25);
+    var longs = vec3(3.4, 2.7, 2.1);
+    var wides = vec3(1.25, 0.95, 0.75);
+    // From the top coat down, for as long as something below still shows.
+    var color = vec3(0.0);
+    var open = 1.0;
+    for (var i = 2; i >= 0 && open > 0.03; i--) {
+        let turn = turns[i];
+        let along = vec2(cos(turn), sin(turn));
+        let across = vec2(-along.y, along.x);
+        let long = longs[i];
+        let wide = wides[i];
+        var cell = vec2(dot(at, along) / long, dot(at, across) / wide + f32(i) * 0.37);
+        let row = floor(cell.y);
+        cell.x += fract(sin(row * 12.9898 + f32(i) * 4.1) * 437.585);
+        let name = vec2(floor(cell.x), row);
+        let luck = fract(sin(vec2(dot(name, vec2(127.1, 311.7)), dot(name, vec2(269.5, 183.3)))) * 437.585);
+        let inside = cell - name;
+        let dab = floor(luck.x * 16.0);
+        let corner = vec2(dab % 2.0, floor(dab * 0.5));
+        let paint = textureSampleLevel(dabs, masks_sampler,
+            (corner + vec2(0.01, 0.02) + vec2(0.98, 0.96) * inside) * vec2(0.5, 0.125), log2(max(size * 0.5 * 256.0 / long, 1.0)));
+        if paint.r < 0.2 { continue; }
+        let to = along * (0.5 - inside.x) * long + across * (0.5 - inside.y) * wide;
+        let own = textureSampleGrad(pbr_bindings::base_color_texture, pbr_bindings::base_color_sampler,
+            uv + to / vec2(144.0, 128.57), ux, uy).rgb;
+        let tone = 1.0 + 0.26 * (luck.y - 0.5) + 0.34 * (paint.g - 0.5);
+        let here = smoothstep(0.2, 0.45, paint.r) * seen * open;
+        color += own * tone * here;
+        open -= here;
+    }
+    return color + map * open;
 }
 
 // The wind here and now: long gusts, and a quick flutter in them.
@@ -149,6 +227,10 @@ fn vertex(given: Vertex) -> VertexOutput {
     out.world_position = mesh_functions::mesh_position_local_to_world(shape, vec4(v.position, 1.0));
     out.uv = v.uv;
     var corner = out.world_position.xyz;
+    // How far the wind carries it.
+    var blown = vec3(0.0);
+@if(VERTEX_UVS_B)
+    out.uv_b = v.uv_b;
 @if(VERTEX_COLORS) {
     out.uv_b = v.uv_b;
     out.color = v.color;
@@ -174,12 +256,16 @@ fn vertex(given: Vertex) -> VertexOutput {
         let wide = max(max(length(seen_side), 0.5 * length(side)), 0.24 * long);
         let along = normalize(seen_run + 0.001 * direction_view_to_world(vec3(0.7, 0.7, 0.0)));
         let across = cross(to_eye, along);
-        corner += along * long * v.color.x + across * wide * v.color.y;
 
         // Strokes on the far side would only cost time. Edge strokes lie on
         // top, and only where the form turns away.
         let facing = dot(out.world_normal, to_eye);
         let is_edge = v.color.z > 2.5;
+        // It shrinks away on its way round, and never vanishes at once.
+        let turned = select(smoothstep(-0.3, -0.05, facing), 1.0 - smoothstep(0.3, 0.5, abs(facing)), is_edge);
+        corner += (along * long * v.color.x + across * wide * v.color.y) * turned;
+        // Which stroke lies on top is settled once, or two at the same depth would take turns.
+        corner += to_eye * (fract(v.color.z) - 0.5) * long * select(0.15, 0.6, blob.more.x > 0.5 && blob.more.x < 1.5);
         // Lie a little deeper than the form, so eyes and the like stay clear.
         // Grass and shore do the opposite: they cut back into what they touch.
         corner += to_eye * select(-0.2 * wide, 0.5, blob.more.x > 1.5);
@@ -189,7 +275,7 @@ fn vertex(given: Vertex) -> VertexOutput {
             let blade = v.color.w > 2.5;
             let tip = step(0.0, v.color.x);
             let near = 1.0 - smoothstep(18.0, 45.0, distance(corner.xz, blob.walker.xz));
-            corner += wind(out.world_position.xyz) * near * select(0.045 + 0.02 * tip, 0.05 * tip, blade);
+            blown = wind(out.world_position.xyz) * near * select(0.045 + 0.02 * tip, 0.05 * tip, blade);
             if blade {
                 // Grass underfoot lies down, its tips pointing away from the feet.
                 let off = out.world_position.xz - blob.walker.xz;
@@ -213,7 +299,10 @@ fn vertex(given: Vertex) -> VertexOutput {
         }
     }
 }
-    out.position = position_world_to_clip(corner);
+    out.position = position_world_to_clip(corner + blown);
+    // Strokes in the wind keep the order they have without it.
+    let calm = position_world_to_clip(corner);
+    out.position.z = calm.z / calm.w * out.position.w;
 @if(VERTEX_OUTPUT_INSTANCE_INDEX)
     out.instance_index = given.instance_index;
     return out;
@@ -244,10 +333,11 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         streak = dab.g;
     }
 }
-    var pbr = pbr_input_from_standard_material(in, is_front);
     let flat = blob.look.z;
-    let painted_map = pbr.material.base_color.rgb;
     let is_picture = blob.town.x > 0.5 && blob.town.x < 1.5;
+    var pbr = pbr_input_from_standard_material(in, is_front);
+    var painted_map = pbr.material.base_color.rgb;
+    if is_picture { painted_map = strokes_over(painted_map, in.world_position.xz, in.uv, flat); }
 
     var uv = in.uv;
     var up = 1.0 - in.uv.y;
@@ -288,7 +378,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let quiet_ink = 1.0 - 0.75 * blob.more.z * step(0.5, blob.more.x);
     let masks_only = blob.map.y > 0.5 && blob.map.y < 1.5;
     var tone = select(blob.tone.x, 0.0, masks_only);
-    for (var i = 0; i < 4; i++) {
+    // The ground has its own painting, and only the light is taken from here.
+    for (var i = 0; i < select(4, 0, is_picture); i++) {
         var layer = blob.layers[i];
         layer.y *= quiet;
         tone = lay(tone, layer, p);
@@ -309,7 +400,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         pbr.material.perceptual_roughness - 0.25 * shape, 0.15, 1.0);
 
     let sun = shafts(in.world_position.xyz);
-    let lit = grey(apply_pbr_lighting(pbr).rgb);
+    let lit = light_on(pbr, tone);
     // How much light arrives, apart from how pale the surface is.
     // In 2D the shadows are gone, so a soft light from the top left shapes things.
     let side = dot(normalize(in.world_normal), vec3(-0.45, 0.77, -0.45));
@@ -333,7 +424,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     shown = clamp(shown + (streak - 0.5) * 0.35 * step(0.5, kind), 0.0, 1.0);
     var color = gradient(shown);
     // The other end of the same gradient, laid over the first shape.
-    color = mix(color, blend(6, color, gradient(1.0 - shown)), blob.tone.y * shape * quiet);
+    if blob.tone.y > 0.0 && !is_picture { color = mix(color, blend(6, color, gradient(1.0 - shown)), blob.tone.y * shape * quiet); }
     // Colour comes alive in the sun and drains away in the shade.
     // What glows needs no sun.
     let open = select(smoothstep(0.3, 0.85, light), 1.0, blob.tone.w > 0.1);
@@ -347,9 +438,36 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         // Where the ground is sunk the map shows water: pale strokes of light run over it.
         let deep = smoothstep(-0.35, -0.6, in.world_position.y) * (1.0 - flat);
         let run = globals.time * 0.012 * blob.more.w;
-        let a = textureSample(masks, masks_sampler, uv * vec2(2.2, 5.0) + vec2(run, run * 0.4)).b;
-        let b = textureSample(masks, masks_sampler, uv * vec2(2.6, 6.1) - vec2(run * 0.7, 0.3)).b;
-        let gleam = 1.0 - smoothstep(0.0, 0.05, abs(a - b));
+        var a = 0.5;
+        var b = 0.5;
+        var gleam = 0.0;
+        if in.world_position.y < -0.3 {
+            let fine = log2(max(max(length(dpdx(uv)), length(dpdy(uv))) * 900.0, 1.0));
+            a = textureSampleLevel(masks, masks_sampler, uv * vec2(2.2, 5.0) + vec2(run, run * 0.4), fine).b;
+            b = textureSampleLevel(masks, masks_sampler, uv * vec2(2.6, 6.1) - vec2(run * 0.7, 0.3), fine).b;
+            gleam = 1.0 - smoothstep(0.0, 0.05, abs(a - b));
+        }
+        // Where the ground breaks off one sees bare earth, hatched down the slope.
+        let n = normalize(in.world_normal);
+        let inside = step(max(abs(in.uv.x - 0.5), abs(in.uv.y - 0.5)), 0.5);
+        let bare = smoothstep(0.10, 0.22, 1.0 - n.y) * smoothstep(-0.3, -0.05, in.world_position.y) * inside * (1.0 - flat);
+        if bare > 0.01 {
+            let level = normalize(vec2(-n.z, n.x) + vec2(0.0001, 0.0));
+            let down = vec2(dot(in.world_position.xz, level) * 0.24, in.world_position.y * 0.21);
+            let size = max(length(px), length(py));
+            let sheet = textureSampleLevel(strokes, masks_sampler, down, log2(max(size * 55.0, 1.0))).g;
+            let hatch = mix(0.5, smoothstep(0.25, 0.75, sheet), 1.0 - smoothstep(0.1, 0.3, size));
+            let earth = mix(vec3(0.17, 0.095, 0.05), vec3(0.45, 0.28, 0.15), hatch) * (0.55 + 1.1 * grey(painted_map));
+            color = mix(color, earth, bare * 0.7);
+        }
+@if(VERTEX_UVS_B) {
+        // Near the bank the bed shows through in pale strokes. Further out it is deep, and dark.
+        let out = in.uv_b.x + 0.5 * (b - 0.5);
+        let under = smoothstep(0.05, 0.2, in.uv_b.x) * (1.0 - flat);
+        let bed = mix(color, vec3(0.50, 0.44, 0.27), 0.45 + 0.25 * smoothstep(0.45, 0.6, a)) + 0.05;
+        let low = mix(color, color * vec3(0.42, 0.50, 0.62), smoothstep(1.3, 2.4, out));
+        color = mix(color, mix(bed, low, smoothstep(0.95, 1.3, out)), under);
+}
         color = mix(color, min(color * 1.25 + 0.10, vec3(1.0)), gleam * deep * 0.6);
     }
     color = max(mix(vec3(grey(color)), color, life), vec3(0.0));
@@ -359,9 +477,13 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     color = mix(color, blend(3, color, pure), clamp(blob.brush.w * blob.map.w * pool * open * select(1.0, 0.3, blob.town.x > 0.5), 0.0, 1.0));
     // Multiply: strokes in the thing's own dark ink, never plain black.
     let stroke_dot = max(length(dpdx(painted)), length(dpdy(painted)));
-    var wet = ink(painted, smoothstep(0.47, 0.53, p.wide)) * (1.0 - 0.85 * smoothstep(0.012, 0.04, stroke_dot));
     // A stroke is flat, so its own bristles take the place of the sheet.
-    if kind > 0.5 { wet = smoothstep(0.5, 0.2, streak); }
+    var wet = 0.0;
+    if kind > 0.5 {
+        wet = smoothstep(0.5, 0.2, streak);
+    } else if blob.brush.y > 0.0 {
+        wet = ink(painted, smoothstep(0.47, 0.53, p.wide), stroke_dot) * (1.0 - 0.85 * smoothstep(0.012, 0.04, stroke_dot));
+    }
     let dye = select(mix(vec3(0.25), gradient(0.3), 0.75), painted_map * 0.8 + 0.1, is_picture);
     color = mix(color, blend(1, color, dye), clamp(wet * blob.brush.y * blob.map.z * quiet_ink * select(1.0, 0.5, is_picture), 0.0, 1.0));
     // Shade is multiplied with cold blue, sunbeams are dodged in with gold.
@@ -369,7 +491,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let beam = select(1.0, 0.35, blob.town.x > 0.5);
     color = mix(color, blend(7, color, vec3(0.42, 0.30, 0.08)), sun * open * beam);
     if blob.more.x < 0.5 { color *= blob.sun.rgb; }
-    color += gradient(0.85) * blob.tone.w * 0.35;
+    if blob.tone.w > 0.0 { color += gradient(0.85) * blob.tone.w * 0.35; }
 
     // Unfolded as a map, the sheet ends where the town ends.
     if is_picture {

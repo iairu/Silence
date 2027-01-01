@@ -233,6 +233,8 @@ pub struct Body {
     pub rests: [f32; crate::abilities::COUNT],
     /// Seconds in which the next blow is parried by itself.
     pub ward: f32,
+    /// Seconds under water.
+    pub sunk: f32,
 }
 
 impl Body {
@@ -277,6 +279,7 @@ impl Body {
             spirit: false,
             rests: [0.0; crate::abilities::COUNT],
             ward: 0.0,
+            sunk: 0.0,
         }
     }
 }

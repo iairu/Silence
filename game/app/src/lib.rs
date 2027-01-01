@@ -4,6 +4,7 @@
 mod actors;
 mod bridge;
 mod brushwork;
+mod detail;
 mod dress;
 mod edges;
 mod face;
@@ -61,6 +62,7 @@ fn run() {
         }))
         .add_plugins((
             look::LookPlugin,
+            detail::DetailPlugin,
             filter::FilterPlugin,
             stage::StagePlugin,
             places::PlacesPlugin,
@@ -136,6 +138,8 @@ fn note(event: &Event, screen: &dyn Fn(V2) -> Value) -> Option<Value> {
             json!({"k": if *heavy { "heavy" } else if *round { "round" } else { "swing" }})
         }
         Event::Struck { .. } => json!({"k": "struck"}),
+        Event::Splash { deep } => json!({"k": if *deep { "deep" } else { "wade" }}),
+        Event::Drowned => json!({"k": "drowned"}),
         Event::Dash => json!({"k": "dash"}),
         Event::Combo { count } => json!({"k": "combo", "n": count}),
         Event::Flow => json!({"k": "flow"}),

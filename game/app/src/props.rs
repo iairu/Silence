@@ -94,15 +94,22 @@ fn tracks(n: usize, big: f32) -> Vec<Piece> {
             let side = if i % 2 == 0 { 0.16 } else { -0.16 };
             let at = (i as f32 - n as f32 / 2.0) * big * 1.5;
             [
-                ("dot", "boot", [at, 0.01, side], [big * 0.38, 0.018, big * 0.20]),
-                ("dot", "boot", [at - big * 0.48, 0.01, side], [big * 0.16, 0.018, big * 0.15]),
+                ("mark", "rut", [at, 0.0, side], [big * 0.76, 0.02, big * 0.4]),
+                ("mark", "rut", [at - big * 0.52, 0.0, side], [big * 0.34, 0.02, big * 0.3]),
             ]
         })
         .collect()
 }
 
 fn ruts(deep: f32) -> Vec<Piece> {
-    [-0.5, 0.5].into_iter().map(|z| ("dot", "boot", [0.0, 0.0, z], [2.4, 0.03, deep])).collect()
+    // Two long marks of a wheel, broken here and there, pressed into the ground.
+    (0..10)
+        .map(|i| {
+            let (x, side) = ((i / 2) as f32 * 0.95 - 1.9, if i % 2 == 0 { -0.5 } else { 0.5 });
+            let (off, long) = (0.05 * (i as f32 * 2.3).sin(), 1.25 + 0.2 * (i as f32 * 1.7).cos());
+            ("mark", "rut", [x, 0.0, side + off], [long, 0.02, deep])
+        })
+        .collect()
 }
 
 /// What stands at the `i`th spot of a quest. `lit` says its lamp burns.
@@ -129,7 +136,10 @@ fn pieces(id: &str, i: usize, lit: bool) -> Vec<Piece> {
             ("ball", "stone", [0.75, 0.10, 0.2], [0.42, 0.10, 0.34]),
         ]),
         // The halfway stone stands there already.
-        ("hat", 0 | 2) => out.push(("dot", "boot", [0.0, 0.01, 0.0], [0.6, 0.02, 0.26])),
+        ("hat", 0 | 2) => out.extend([
+            ("mark", "rut", [0.0, 0.0, 0.1], [0.7, 0.02, 0.2]),
+            ("mark", "rut", [0.15, 0.0, -0.14], [0.5, 0.02, 0.16]),
+        ]),
         ("hat", _) => out = ruts(0.2),
         ("door", 0) => out.extend([
             ("slab", "stone", [0.0, 0.10, 0.0], [1.3, 0.20, 0.6]),

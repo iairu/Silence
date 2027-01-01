@@ -3,7 +3,7 @@
 usage: towns.py <map kit folder> <shared project folder> <game/core/data folder>
 
 Writes, packed with zlib, towns.json.z (what stands where, in the map's own
-colours) and towns.bin.z (two grids per town: how high the ground is, and how far the nearest water or
+colours) and towns.bin.z (three grids per town: how high the ground is, how far the nearest water is and how far a
 cliff). The map decides everything here; change the map, not the output.
 
 Ten units of the 1440 by 900 sheet are one metre. The sheet is drawn squeezed to
@@ -16,6 +16,7 @@ KIT, SHARED, OUT = sys.argv[1:4]
 GIVEN = f"{SHARED}/concept-art/town-maps"
 sys.path[:0] = [KIT, os.path.dirname(os.path.abspath(__file__))]
 import mapkit, roads  # noqa: E401, E402
+from houses import Houses  # noqa: E402
 from curves import grade  # noqa: E402
 
 OBJECTS = json.load(open(f"{GIVEN}/for-the-game/map-objects.json"))["towns"]
@@ -28,8 +29,19 @@ LANDS = {t: o["land"] for t, o in OBJECTS.items()}
 # Dark forests take Ondrej's curves more softly, as their maps do.
 SOFT = dict.fromkeys("tenley lowbrook tangle ochrelle highcrown eavesdeep".split(), 0.6)
 GROW = 1.24  # the painter draws houses this much larger than listed
+# Ankle-deep from one bank to the other.
+FORDS = {"lowbrook": (1300, 350), "tenley": (195, 600)}
 COLS, ROWS = 145, 130  # one grid point per metre, edge to edge
 START = "noonstead"
+
+# Where quests need room, in metres. `quests.py` writes them.
+try:
+    QUESTS = json.load(open(f"{OUT}/quests.json"))
+except FileNotFoundError:
+    QUESTS = []
+SPOTS = {}
+for quest in QUESTS:
+    SPOTS.setdefault(quest["place"], []).extend([*quest["spots"], *(dict(x=c[1], y=c[2]) for c in quest["cast"]), *(dict(x=f[1], y=f[2]) for f in quest["foes"])])
 
 # What only one town has: people, prey and prizes, and things no map shows.
 OWN = {
@@ -71,7 +83,14 @@ def blended(a, b):
                 shadowTimesLight=[(p + q) / 2 for p, q in zip(a["shadowTimesLight"], b["shadowTimesLight"])])
 
 
-class Place:
+def far(closed):
+    """Metres to the nearest closed point, negative inside."""
+    flat = cv2.resize(closed.astype(np.uint8), (1440, 1286), interpolation=cv2.INTER_NEAREST)
+    out, inn = (cv2.distanceTransform(m, cv2.DIST_L2, 5) / 10 for m in (1 - flat, flat))
+    return cv2.resize((np.minimum(out, 99) - inn).astype(np.float32), (1440, 900))
+
+
+class Place(Houses):
     def __init__(self, name, hops):
         self.name, self.hops = name, hops
         self.rng = random.Random(name)
@@ -85,6 +104,7 @@ class Place:
         else:
             self.kit, self.given, self.look = raise_town(name), OBJECTS[name]["objects"], PALETTES[name]
         self.paints, self.paint_of = [], {}
+        self.homes, self.greens = [], mapkit.Town.PL
         self.things, self.trees, self.rounds, self.boxes, self.bridges, self.grow = [], [], [], [], [], []
         self.ground()
         for o in self.given:
@@ -118,6 +138,24 @@ class Place:
         return self.paint_of[name]
 
     # ---- the ground ----------------------------------------------------------
+    def ridges(self, busy):
+        """Ridges about as high as a chest, away from roads, water and houses."""
+        busy = busy.astype(np.uint8)
+        for o in self.given:
+            if "x" in o and "y" in o and o["what"] != "tree":
+                wide = max(float(o.get(k) or 0) for k in ("L", "r", "rx", "w", "l")) * 0.75 + 14
+                cv2.ellipse(busy, (int(o["x"]), int(o["y"])), (int(wide), int(wide * 0.75)), 0, 0, 360, 1, -1)
+            elif "a" in o and isinstance(o["a"], (list, tuple)) and len(o["a"]) == 2 and isinstance(o.get("b"), (list, tuple)):
+                cv2.line(busy, *(tuple(int(v) for v in o[k]) for k in "ab"), 1, 40)
+        away = cv2.distanceTransform(1 - busy, cv2.DIST_L2, 5)
+        noise = np.random.default_rng(sum(map(ord, self.name)) * 7919).normal(size=(900, 1440)).astype(np.float32)
+        soft = cv2.GaussianBlur(noise, (0, 0), 52)
+        soft = (soft - soft.mean()) / soft.std()
+        # An edge is as good as sheer. Here and there a second one rises behind the first.
+        edge = lambda at: smooth((soft - at) / 0.05)
+        steps = edge(0.1) + 0.9 * edge(0.62) + 0.9 * smooth((-0.45 - soft) / 0.05) + 0.8 * smooth((-1.05 - soft) / 0.05)
+        return 1.25 * steps * smooth((away - 8) / 22)
+
     def ground(self):
         kit = self.kit
         y, x = np.mgrid[0:900, 0:1440].astype(float)
@@ -161,6 +199,7 @@ class Place:
                 band = np.zeros((900, 1440), np.uint8)
                 cv2.line(band, *(tuple(int(v) for v in o[k]) for k in "ab"), 1, int(o["w"] + 8))
                 ways |= band > 0
+        high = high + self.ridges(wet | road | steep)
         deep = cv2.GaussianBlur(wet.astype(np.float32), (0, 0), 5)
         high = high - 0.75 * deep
         over = np.zeros((900, 1440), np.uint8)
@@ -181,17 +220,17 @@ class Place:
                         print("a road goes through water:", self.name, o["to"], int((wet & (band > 0) & ~(over > 0)).sum()))
                     closed &= ~((band > 0) & ~wet)
         px, py = np.linspace(0, 1439, COLS).astype(int), np.linspace(0, 899, ROWS).astype(int)
-        flat = cv2.resize(closed.astype(np.uint8), (1440, 1286), interpolation=cv2.INTER_NEAREST)
-        out = cv2.distanceTransform(1 - flat, cv2.DIST_L2, 5) / 10
-        inn = cv2.distanceTransform(flat, cv2.DIST_L2, 5) / 10
-        # Within a metre of water the way is closed; the grid keeps that even.
-        away = cv2.resize((out - inn).astype(np.float32), (1440, 900))
-        self.free = away
+        water, cliff = far(closed & wet), far(closed & ~wet)
+        if self.name in FORDS:
+            ford = np.zeros((900, 1440), np.float32)
+            cv2.circle(ford, FORDS[self.name], 110, 1, -1)
+            water = np.maximum(water, -0.8 - 7 * (1 - cv2.GaussianBlur(ford, (0, 0), 12)))
+        self.free = np.minimum(water, cliff)
         self.high = cv2.GaussianBlur(high.astype(np.float32), (0, 0), 6)
         pick = lambda a: a[np.ix_(py, px)]
         self.grids = [
             np.clip((pick(self.high) + 5) * 10, 0, 255).round().astype(np.uint8),
-            np.clip(pick(np.clip(away, -7, 7)) * 20 + 128, 0, 255).round().astype(np.uint8),
+            *(np.clip(pick(np.clip(a, -6, 6)) * 20 + 128, 0, 255).round().astype(np.uint8) for a in (water, cliff)),
         ]
 
     def rise(self, x, y):
@@ -223,60 +262,7 @@ class Place:
     def solid(self, x, y, r, h):
         self.rounds.append([*(round(v, 2) for v in plan(x, y)), round(r, 2), round(h, 1)])
 
-    # ---- houses --------------------------------------------------------------
-    def house(self, o, lift=0.0, scale=GROW / 10):
-        w, d, h, r = (o[k] * scale for k in ("L", "Wd", "h", "r"))
-        if d > w and not o.get("hip"):
-            pass
-        wall, roof = self.paint("wall", o["wall"]), self.paint("wall", o["roof"])
-        wood, stone, glass = self.paint("thing", "#6b4632"), self.paint("thing", "stone"), self.paint("thing", "#3c3d6a")
-        part, up, low = self.part, lift, 0.8 if lift == 0 else 0
-        out = []
-        if h > 0:
-            out.append(part("walls", wall, (0, up + (h - low) / 2, 0), (w, h + low, d)))
-        out.append(part("hip" if o.get("hip") else "roof", roof, (0, up + h - 0.18, 0), (w + 0.7, r + 0.25, d + 0.8)))
-        if not o.get("hip"):
-            out.append(part("ends", wall, (0, up + h, 0), (w, r, d)))
-        front = d / 2 + 0.03
-        slab = lambda c, x, y, z, *size: out.append(part("slab", c, (x, up + y, z), size))
-        tall = min(1.0, h / 2.9)
-        if h > 1 and o.get("door"):
-            slab(wood, -0.2, 0.95 * tall, front, 1.0, 1.9 * tall, 0.14)
-            slab(stone, -0.2, 1.97 * tall, front, 1.3, 0.16, 0.2)
-        if h > 1 and o.get("win"):
-            glow = self.paint("lamp", "#ffdf8c") if o.get("lit") else glass
-            size = min(0.76, w * 0.16)
-            for x in (-w * 0.33, w * 0.3):
-                slab(stone, x, 1.55 * tall, front, size + 0.22, size + 0.24, 0.08)
-                slab(glow, x, 1.55 * tall, front + 0.05, size, size, 0.1)
-                slab(wood, x, 1.55 * tall, front + 0.1, 0.07, size, 0.06)
-                slab(self.paint("thing", "moss"), x, 1.02 * tall, front + 0.14, size + 0.15, 0.18, 0.2)
-                slab(self.paint("thing", "#d8455a"), x - 0.17, 1.1 * tall, front + 0.2, 0.2, 0.15, 0.14)
-                slab(self.paint("thing", "#f0c04a"), x + 0.18, 1.1 * tall, front + 0.2, 0.18, 0.14, 0.14)
-            # Both ends have a window under the roof.
-            for side in (-1, 1):
-                slab(glow, side * (w / 2 + 0.02), h * 0.75, 0, 0.1, size * 0.9, size * 0.9)
-        if o.get("frame"):
-            beam = self.paint("thing", o["frame"] if isinstance(o["frame"], str) else "#5d4232")
-            for x in (-0.49, -0.17, 0.17, 0.49):
-                slab(beam, x * w, h / 2, front - 0.02, 0.16, h, 0.1)
-            slab(beam, 0, h - 0.1, front - 0.02, w, 0.16, 0.1)
-        for i in range(int(o.get("signs") or 0)):
-            a = self.rng.uniform(-0.45, 0.45) * w
-            slab(self.paint("thing", ["#f0dfb8", "#e0a63c", "#3f8a86", "#d8492f"][i % 4]), a,
-                 self.rng.uniform(0.5, 0.95) * h, front + 0.06, 0.42, 0.32, 0.05)
-        if o.get("chim"):
-            slab(stone, w * 0.27, h + r * 0.85, -d * 0.16, 0.5, r * 0.95 + 0.3, 0.5)
-        return out, (w, d, h + r + lift)
-
-    def do_house(self, o, lift=0.0, extra=()):
-        parts, (w, d, top) = self.house(o, lift + o.get("z", 0) / 10)
-        self.turned(parts, o["ang"])
-        x, y = o["x"], o["y"]
-        self.thing(x, y, [*parts, *extra])
-        at = [round(v, 2) for v in plan(x, y)]
-        self.boxes.append([*at, round(w / 2, 2), round(d / 2, 2), round(math.radians(o["ang"]), 3), round(top, 1)])
-
+    # ---- houses stand in houses.py; these are the odd ones -----------------------
     def do_sunk(self, o):
         self.do_house(dict(x=o["x"], y=o["y"] + 4, L=o["w"], Wd=o["w"] * 0.72, h=0, r=o["w"] * 0.5, ang=o["ang"],
                            wall="cream", roof=o["c"]))
@@ -725,17 +711,29 @@ class Place:
         self.trees.append([kind, self.paint("crown", o["pal"]), round(x, 2), round(y, 2), round(size, 2)])
         self.solid(o["x"], o["y"], size * 0.3, size * (2.2 if kind in (0, 2) else 2.5))
 
+    def grassy(self):
+        return cv2.resize(self.kit.tuftmask.astype(np.uint8), (1440, 900), interpolation=cv2.INTER_NEAREST) > 0
+
     def plants(self):
         """Grass and crops, wherever the map's painter dabs them."""
         rng, kit = self.rng, self.kit
         grass = self.field("grass", self.look["ground"])
-        tufts = cv2.resize(kit.tuftmask.astype(np.uint8), (1440, 900), interpolation=cv2.INTER_NEAREST) > 0
+        tufts = self.grassy()
         for i in range(170):
             x, y = rng.uniform(10, 1430), rng.uniform(10, 890)
             if not tufts[int(y), int(x)] or self.free[int(y), int(x)] < 2.5 or not self.clear(x, y, 1.6):
                 continue
-            spots = [round(rng.uniform(-2.2, 2.2), 2) for _ in range(2 * (4 + i % 5))]
+            spots = [round(rng.uniform(-2.2, 2.2), 1) for _ in range(2 * (4 + i % 5))]
             self.grow.append([grass, 0.9, *(round(v, 2) for v in plan(x, y)), spots])
+        # Long grass grows in patches between all that.
+        more = random.Random("grass " + self.name)
+        for i in range(230):
+            x, y = more.uniform(10, 1430), more.uniform(10, 890)
+            if not tufts[int(y), int(x)] or self.free[int(y), int(x)] < 1.6 or not self.clear(x, y, 1.2):
+                continue
+            size = more.choice((0.8, 1.0, 1.35))
+            spots = [round(more.gauss(0, 1.1 / size), 1) for _ in range(2 * more.randrange(7, 15))]
+            self.grow.append([grass, size, *(round(v, 2) for v in plan(x, y)), spots])
         for line in kit.L:
             if line[0] == "crops":
                 _, mask, a, gap, cols, size = line
@@ -764,7 +762,7 @@ class Place:
                         tiles.setdefault((int(x // 72), int(y // 50)), []).append((x, y))
             for spots in tiles.values():
                 mx, my = plan(*np.mean(spots, 0))
-                flat = [round(w / 0.62, 2) for x, y in spots for w in (plan(x, y)[0] - mx + rng.uniform(-0.1, 0.1), plan(x, y)[1] - my)]
+                flat = [round(w / 0.62, 1) for x, y in spots for w in (plan(x, y)[0] - mx + rng.uniform(-0.1, 0.1), plan(x, y)[1] - my)]
                 self.grow.append([paint, 0.62, round(mx, 2), round(my, 2), flat])
 
     # ---- people and prey ----------------------------------------------------------
@@ -929,6 +927,9 @@ class Place:
         if lost:
             print(f"  {self.name}: no dry way to {lost}")
         folk = self.folk(camp, healers)
+        sheet = lambda p: (p["x"] * 10 + 720, p["y"] * 7 + 450)
+        busy = [camp, *healers, *(sheet(p["at"]) for p in folk), *(f[1:3] for f in foes), *chests, *(p[1:3] for p in props), *(e["in"] for e in exits)]
+        self.yards([*busy, *(sheet(p) for p in SPOTS.get(self.name, []))])
         kinds = ["Greatsword", "Bow"] if self.name == START else [self.rng.choice(["Blade", "Greatsword", "Bow", "Armor", "Charm"]) for _ in chests]
         rarity = "Uncommon" if self.hops < 2 else "Rare" if self.hops < 4 else "Epic"
         r, g, b = self.look["shadowTimesLight"]
@@ -949,7 +950,7 @@ def road_id(a, b):
     return next(r for r in ROADS if set(r.split("-")) == {a, b})
 
 
-SHAPES = ["walls", "slab", "roof", "hip", "ends", "round", "cone", "disc", "band", "ball", "stone", "hull", "rim", "flag", "leaf", "stick", "board"]
+SHAPES = ["walls", "slab", "roof", "hip", "ends", "round", "cone", "disc", "band", "ball", "stone", "hull", "rim", "flag", "leaf", "stick", "board", "pane"]
 
 
 def ways(name):

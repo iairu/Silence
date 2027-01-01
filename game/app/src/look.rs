@@ -217,7 +217,7 @@ fn mask_image(blur: f32) -> Image {
         mipmap_filter: ImageFilterMode::Linear,
         ..default()
     });
-    image
+    with_smaller(image)
 }
 
 /// Gradient maps in one picture, one row each.

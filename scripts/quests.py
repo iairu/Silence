@@ -19,7 +19,7 @@ GAME = {
                 at=[(-25, -23), (-23, -24.5), (-21, -23)], gift="Charm"),
     "bell": dict(task="Wait for noon on the Square", does=["Wait for the bell"], at=[(3, 14)], here=True, gift="Charm"),
     "lines": dict(task="Find out what digs in the furrows", does=["Look at the digging", "Listen to the ground", "Lay the stone on it"],
-                  at=[(31, -46), (35, -56), (36.5, -56)], hunt=["Boar", 33, -44, 20], gift="Charm", needs=[2, 0]),
+                  at=[(31, -46), (35, -56), (36.5, -56)], hunt=["Boar", 33, -44, 20], nightly=True, gift="Charm", needs=[2, 0]),
     "hat": dict(place="highbrook-noonstead", task="Take the hat to the halfway stone on Bellmetal Road", does=["Lift a hand", "Look at the ruts", "Take the hat off"],
                 at=[(8, 3), (3, 7), (3, -3)], foes=[("Nodder", -8, 4)], gift="Armor"),
     "door": dict(task="Look for the right door", does=["Look at the step", "Touch the handle", "Look at the sill"],
@@ -87,7 +87,7 @@ for key, own in GAME.items():
         id=key, town=t["town"], place=own.get("place", t["town"]), giver=t["giver"] or "", begin=t["begin"], no=t.get("no") or "", task=own["task"],
         home=f"Go back to the {t['giver'].lower()}" if given else "", cast=own.get("cast", []),
         spots=[dict(x=a[0], y=a[1], does=d, says=s if isinstance(s, list) else [s]) for a, d, s in zip(own["at"], own["does"], finds)],
-        back=t["back"], here=own.get("here", False), hunt=own.get("hunt"), foes=own.get("foes", []),
+        back=t["back"], here=own.get("here", False), hunt=own.get("hunt"), nightly=own.get("nightly", False), foes=own.get("foes", []),
         choices=[dict(say=c["say"], then=speaks(w, c["then"]), needs=k, gets=gets(c.get("gets"))) for c, w, k in zip(t["choices"], who, needs)],
         later=t["later"], gift=own["gift"], rarity=rarity, xp=xp, teaches=own.get("teaches"), part=own.get("part", ""),
     ))

@@ -6,6 +6,10 @@ edition.workspace = true
 [lib]
 crate-type = ["cdylib"]
 
+[features]
+# Writes every painted shape to the console, for `scripts/models.py`.
+measure = []
+
 [dependencies]
 rpg-core = { path = "../core" }
 serde = { version = "1", features = ["derive"] }

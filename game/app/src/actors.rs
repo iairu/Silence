@@ -6,6 +6,7 @@ use crate::dress;
 use crate::face;
 use crate::look::{BlobMaterial, Look, Paint};
 use crate::props;
+use crate::ripples::Wake;
 use crate::stage::{Stands, ground};
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::mesh::{Indices, PrimitiveTopology};
@@ -21,7 +22,7 @@ use rpg_core::math::V2;
 use rpg_core::player::Act;
 use rpg_core::thirds::RING;
 use rpg_core::who::Who;
-use rpg_core::world::{BODY, Loot};
+use rpg_core::world::{BODY, DROWN, Loot};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 pub struct ActorsPlugin;
@@ -55,6 +56,7 @@ pub struct Kit {
     ball: Handle<Mesh>,
     /// Eyes and other small things stay whole, so faces can be read.
     dot: Handle<Mesh>,
+    mark: Handle<Mesh>,
     pill: Handle<Mesh>,
     cone: Handle<Mesh>,
     slab: Handle<Mesh>,
@@ -216,6 +218,7 @@ fn prepare(
     let kit = Kit {
         ball: meshes.add(brushwork::limb()),
         dot: meshes.add(Sphere::new(1.0).mesh().uv(16, 10)),
+        mark: meshes.add(brushwork::mark()),
         pill: meshes.add(brushwork::pole(
             Capsule3d::new(0.5, 1.0).mesh().longitudes(12).latitudes(6).build(),
         )),
@@ -445,6 +448,7 @@ impl Kit {
         let mesh = match name {
             "ball" => &self.ball,
             "dot" => &self.dot,
+            "mark" => &self.mark,
             "pill" => &self.pill,
             "cone" => &self.cone,
             "stick" => &self.stick,
@@ -583,7 +587,8 @@ fn draw_player(
     look: Res<Look>,
     mut cast: ResMut<Cast>,
     mut stands: Query<&mut Stands>,
-    mut transforms: Query<&mut Transform>,
+    mut transforms: Query<&mut Transform, Without<Wake>>,
+    mut rings: Query<(&mut Transform, &mut Visibility), With<Wake>>,
 ) {
     let (hero, b) = (&game.rules.hero, &game.rules.body);
     let kind = hero.weapon.kind;
@@ -689,6 +694,21 @@ fn draw_player(
         // Spirits do not walk; they drift.
         lean = Quat::from_rotation_x(b.moving * 0.03);
         lift = if look.calm { 0.3 } else { 0.3 + 0.08 * (t * 2.0).sin() };
+    }
+    // The ground is the water's surface, and the feet are under it.
+    let land = game.rules.land();
+    let wade = if b.spirit { 0.0 } else { land.wade(b.at) };
+    if wade > 0.0 {
+        let down = 0.22 * (wade * 2.5).min(1.0) + 1.5 * (b.sunk / DROWN).powf(1.5);
+        lift += land.high(b.at) - land.floor(b.at) - down;
+        if b.sunk > 0.0 {
+            lean *= Quat::from_rotation_z(0.25 * (t * 9.0).sin());
+            (turn, raise) = (0.3, 2.4);
+        }
+    }
+    if let Ok((mut at, mut seen)) = rings.single_mut() {
+        seen.set_if_neq(if wade > 0.0 { Visibility::Visible } else { Visibility::Hidden });
+        at.translation = Vec3::new(b.at.x, land.high(b.at) + 0.06, b.at.y);
     }
     if let Ok(mut m) = transforms.get_mut(rig.body) {
         let goal = yaw(b.facing);

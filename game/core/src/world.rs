@@ -4,7 +4,7 @@ use crate::combat::*;
 use crate::enemy::*;
 use crate::healer::*;
 use crate::items::*;
-use crate::land::{Land, MEADOW, NOONSTEAD, hard, keep_out, lands};
+use crate::land::{Land, MEADOW, NOONSTEAD, SHALLOW, go, hard, keep_out, lands};
 use crate::math::*;
 use crate::player::*;
 use crate::quest::{Progress, Step};
@@ -17,6 +17,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const BODY: f32 = 0.4;
+/// Seconds in deep water until it is over.
+pub const DROWN: f32 = 1.4;
 
 /// Seconds before a finished game can be started again, so that nobody skips
 /// past the end by accident.
@@ -96,6 +98,11 @@ pub enum Event {
         /// It hits everything around.
         round: bool,
     },
+    /// Into the water.
+    Splash {
+        deep: bool,
+    },
+    Drowned,
     /// Off in a straight line, cutting through.
     Dash,
     /// A blow on somebody peaceful.
@@ -288,6 +295,9 @@ pub struct Heard {
     /// Towns in which the player struck somebody.
     #[serde(default)]
     pub anger: BTreeMap<String, Anger>,
+    /// Who was defeated where. Nobody has to be beaten twice.
+    #[serde(default)]
+    pub beaten: BTreeMap<String, BTreeSet<String>>,
 }
 
 pub struct World {
@@ -441,14 +451,39 @@ impl World {
         self.next_id
     }
 
-    /// Puts every enemy back, the Warden included.
+    /// The name of an enemy in its place: its number there, or where its quest puts it.
+    fn mark(&self, foe: Foe, home: V2) -> String {
+        let all = &self.land().foes;
+        all.iter().position(|f| f.0 == foe && f.1.dist(home) < 0.01).map_or_else(
+            || {
+                let off = home - self.land().mid;
+                format!("{:.0},{:.0}", off.x, off.y)
+            },
+            |i| i.to_string(),
+        )
+    }
+
+    pub(crate) fn is_beaten(&self, foe: Foe, home: V2) -> bool {
+        let here = self.heard.beaten.get(&self.land().id);
+        here.is_some_and(|all| all.contains(&self.mark(foe, home)))
+    }
+
+    /// It is gone for good.
+    fn strike_off(&mut self, foe: Foe, home: V2) {
+        if !self.in_demo() && self.lasts(foe, home) {
+            let mark = self.mark(foe, home);
+            self.heard.beaten.entry(self.land().id.clone()).or_default().insert(mark);
+        }
+    }
+
+    /// Puts every enemy back that was not defeated yet. The test level starts anew.
     fn fill(&mut self) {
         self.foes.clear();
         self.shots.clear();
         self.ground.clear();
         let quests = self.quest_foes();
         for &(foe, at) in self.land().foes.iter().chain(&quests) {
-            if self.wandered_off(foe, at) {
+            if self.wandered_off(foe, at) || self.is_beaten(foe, at) {
                 continue;
             }
             let id = self.id();
@@ -505,7 +540,9 @@ impl World {
             return "Ask around. People here know the roads";
         }
         if !self.in_demo() {
-            return if g.kills == 0 {
+            return if self.foes.is_empty() {
+                "All is calm here. Ask around, the roads lead on"
+            } else if g.kills == 0 {
                 "Follow the road to the red tower. Something is in the way"
             } else if g.rounds == 0 {
                 self.hero.who.third_goal()
@@ -522,7 +559,7 @@ impl World {
             } else if !g.chests[1] {
                 "Find the bow, south-east of the houses"
             } else {
-                "All is calm. Rest at the fire and they come back"
+                "Ask around. People here know the roads"
             };
         }
         if g.kills == 0 {
@@ -673,8 +710,8 @@ impl World {
         self.events.push(Event::Leave { place });
     }
 
-    /// The player enters another place. Everything there is as they left it, but the
-    /// enemies are back.
+    /// The player enters another place. Everything there is as they left it, and
+    /// whoever was defeated stays so.
     fn arrive(&mut self) {
         let Some((place, at, side)) = self.leaving.take() else { return };
         let here = Left { unseen: self.unseen.clone(), chests: self.goals.chests };
@@ -948,6 +985,7 @@ impl World {
         if pressed && !matches!(self.body.act, Act::Free | Act::Charging { .. }) {
             self.body.queued = true;
         }
+        let was = self.body.at;
         // Flow makes every blow quicker.
         self.body.at += self.body.push * STEP;
         self.body.push = self.body.push * 0.88;
@@ -1106,11 +1144,16 @@ impl World {
 
         // Walking. Sprinting is free outside a fight.
         let push = input.mv.len().min(1.0);
+        // Water pulls at the legs, and where it is deep there is no way back for long.
+        let wade = self.land().wade(was);
+        if wade > 0.0 {
+            slow *= if wade > SHALLOW { 0.3 } else { 0.75 };
+        }
         let mut speed = 5.0 * slow * self.body.tempo();
         if input.sprint && push > 0.1 && self.body.act == Act::Free {
             let in_fight = self.body.fight > 0.0;
             if !in_fight || self.body.stamina > 1.0 {
-                speed = 7.5 * self.body.tempo().max(1.0);
+                speed = 7.5 * slow * self.body.tempo().max(1.0);
                 self.make_noise(5.0);
                 if in_fight {
                     self.body.stamina -= 14.0 * STEP;
@@ -1126,7 +1169,28 @@ impl World {
             }
         }
         self.body.moving = if push > 0.1 { speed * push } else { 0.0 };
-        self.body.at = keep_out(self.body.at, BODY);
+        self.body.at = go(was, self.body.at, BODY);
+        self.sink(wade);
+    }
+
+    /// Nobody can swim. Whoever gets out of the deep at once is only wet.
+    fn sink(&mut self, before: f32) {
+        let wade = self.land().wade(self.body.at);
+        if before == 0.0 && wade > 0.0 {
+            self.events.push(Event::Splash { deep: false });
+        }
+        if wade <= SHALLOW {
+            self.body.sunk = 0.0;
+            return;
+        }
+        if self.body.sunk == 0.0 {
+            self.events.push(Event::Splash { deep: true });
+        }
+        self.body.sunk += STEP;
+        if self.body.sunk > DROWN {
+            self.events.push(Event::Drowned);
+            self.fall();
+        }
     }
 
     /// Spirits are quick, cannot fight, and no enemy sees them.
@@ -1495,6 +1559,9 @@ impl World {
             }
             let f = self.foes.remove(i);
             self.goals.kills += 1;
+            if !f.foe.straw() {
+                self.strike_off(f.foe, f.home);
+            }
             self.body.after_kill = 1.0;
             self.body.stamina = (self.body.stamina + 15.0).min(100.0);
             if f.foe.straw() {
@@ -1533,7 +1600,7 @@ impl World {
                 self.drops.push(Drop { id, at: f.at, loot: Loot::Scrap(Rarity::Common) });
             }
             self.gain(f.foe.stats().xp);
-            self.drove_off(&f);
+            self.settle();
             self.events.push(Event::Saved);
         }
     }
@@ -1647,7 +1714,7 @@ impl World {
     }
 
     /// Falling takes nothing away while a healer lives. Enemies lose interest and recover, and
-    /// those already defeated stay so until the player rests.
+    /// those already defeated stay so.
     fn fall(&mut self) {
         self.stand_up(0.0);
         self.body.spirit = true;
@@ -1686,7 +1753,12 @@ impl World {
             self.foes[i].pace = self.foes[i].at.dist(was) / STEP;
             i += 1;
         }
-        self.foes.retain(|f| f.mood != Mood::Flee { t: 0.0 });
+        // Who ran away does not come back either.
+        let gone = |f: &Enemy| f.mood == Mood::Flee { t: 0.0 };
+        let left: Vec<_> = self.foes.iter().filter(|f| gone(f)).map(|f| (f.foe, f.home)).collect();
+        left.into_iter().for_each(|(foe, home)| self.strike_off(foe, home));
+        self.foes.retain(|f| !gone(f));
+        self.settle();
         self.knit();
         // Keep them from standing inside each other.
         for a in 0..self.foes.len() {

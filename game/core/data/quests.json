@@ -42,6 +42,7 @@
   "back": "Well? And don’t say “lovely”.",
   "here": false,
   "hunt": null,
+  "nightly": false,
   "foes": [],
   "choices": [
    {
@@ -116,6 +117,7 @@
   "back": "",
   "here": true,
   "hunt": null,
+  "nightly": false,
   "foes": [],
   "choices": [
    {
@@ -203,6 +205,7 @@
    -44,
    20
   ],
+  "nightly": true,
   "foes": [],
   "choices": [
    {
@@ -273,6 +276,7 @@
   "back": "You’ve still got it. Did you get that far?",
   "here": false,
   "hunt": null,
+  "nightly": false,
   "foes": [
    [
     "Nodder",
@@ -373,6 +377,7 @@
   "back": "Well? Did you find the door?",
   "here": false,
   "hunt": null,
+  "nightly": false,
   "foes": [],
   "choices": [
    {
@@ -443,6 +448,7 @@
   "back": "And? Was I leaning?",
   "here": false,
   "hunt": null,
+  "nightly": false,
   "foes": [
    [
     "Even",
@@ -527,6 +533,7 @@
   "back": "You’re warmer already. Look at you.",
   "here": false,
   "hunt": null,
+  "nightly": false,
   "foes": [
    [
     "Giftbearer",
@@ -625,6 +632,7 @@
   "back": "Well? Whose stitching is it?",
   "here": false,
   "hunt": null,
+  "nightly": false,
   "foes": [
    [
     "Flourling",
@@ -732,6 +740,7 @@
   "back": "Sit, sit! Have you eaten?",
   "here": false,
   "hunt": null,
+  "nightly": false,
   "foes": [
    [
     "Flourling",
@@ -832,6 +841,7 @@
   "back": "You came back slowly. That’s a good sign.",
   "here": false,
   "hunt": null,
+  "nightly": false,
   "foes": [
    [
     "Cart",
@@ -932,6 +942,7 @@
   "back": "You’ve got ink on your fingers. Did you find it?",
   "here": false,
   "hunt": null,
+  "nightly": false,
   "foes": [
    [
     "Notekeeper",
@@ -1039,6 +1050,7 @@
   "back": "I counted from here, but my eyes water. Did they all burn?",
   "here": true,
   "hunt": null,
+  "nightly": false,
   "foes": [
    [
     "Crow",
@@ -1138,6 +1150,7 @@
   "back": "Softly. Have you got it?",
   "here": false,
   "hunt": null,
+  "nightly": false,
   "foes": [
    [
     "Giftbearer",
@@ -1241,6 +1254,7 @@
   "back": "So? Nine, or ten?",
   "here": false,
   "hunt": null,
+  "nightly": false,
   "foes": [
    [
     "Crow",
@@ -1354,6 +1368,7 @@
   "back": "Your hands are empty. Did you knock?",
   "here": false,
   "hunt": null,
+  "nightly": false,
   "foes": [],
   "choices": [
    {
@@ -1447,6 +1462,7 @@
   "back": "Is it straight?",
   "here": false,
   "hunt": null,
+  "nightly": false,
   "foes": [],
   "choices": [
    {
@@ -1535,6 +1551,7 @@
   "back": "Did you count them too?",
   "here": false,
   "hunt": null,
+  "nightly": false,
   "foes": [],
   "choices": [
    {
@@ -1619,6 +1636,7 @@
   "back": "And? What did they say over there?",
   "here": false,
   "hunt": null,
+  "nightly": false,
   "foes": [],
   "choices": [
    {
@@ -1718,6 +1736,7 @@
   "back": "",
   "here": true,
   "hunt": null,
+  "nightly": false,
   "foes": [
    [
     "Boar",
@@ -1814,6 +1833,7 @@
   "back": "",
   "here": true,
   "hunt": null,
+  "nightly": false,
   "foes": [],
   "choices": [
    {
@@ -1928,6 +1948,7 @@
   "back": "",
   "here": true,
   "hunt": null,
+  "nightly": false,
   "foes": [],
   "choices": [
    {

@@ -49,6 +49,7 @@ function apply() {
   look();
   const s = settings;
   root.classList.toggle("contrast", settings.contrast);
+  $("#rate").hidden = !settings.rate;
   root.classList.toggle("calm", settings.calm);
   root.classList.toggle("mirror", settings.mirror);
   root.style.setProperty("--size", settings.size);
@@ -84,6 +85,17 @@ function later(ms, does) {
   waits.add(wait);
   return wait;
 }
+/// How many pictures a second the game really shows, twice a second.
+let [drawn, since] = [0, performance.now()];
+requestAnimationFrame(function count(now) {
+  drawn++;
+  if (now - since > 500) {
+    $("#rate").textContent = `${Math.round(drawn * 1000 / (now - since))} fps`;
+    [drawn, since] = [0, now];
+  }
+  requestAnimationFrame(count);
+});
+
 let ticked = 0;
 function tick() {
   const now = performance.now();
@@ -154,14 +166,19 @@ function happened(n) {
       say("The way could not be loaded. Try again");
     });
     case "arrived": return arrived?.();
-    case "rest": return say("Rested. The enemies are back");
+    case "rest": return say("Rested");
     case "stole": return say("A crow took a meal. Hit it to get it back");
     case "lost": return say("A healer has died");
     case "began": meals = null; chat.forget(); return say("A new journey begins");
-    case "fell": return say("You fell. Your things are safe");
+    case "deep": return say("The water is deep here. Get out");
+    case "drowned": drowned = true; return;
+    case "fell": if (drowned) { drowned = false; return say("You drowned. Your things are safe"); }
+      return say("You fell. Your things are safe");
     case "died": return ["The Warden", "The last stook"].includes(n.text) ? say(`${n.text} is defeated`) : null;
   }
 }
+
+let drowned = false;
 
 /// The next goal shows for a moment, then leaves the picture alone.
 let goalTimer;

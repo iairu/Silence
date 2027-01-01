@@ -11,6 +11,9 @@ struct Filter {
     // Dark, middle and light colour of each layer's gradient map, and in the
     // first of each three how strong the map is.
     map: array<vec4<f32>, 9>,
+    // Two who talk: where their feet and heads are. Then how soft the rest is, and how wide they are.
+    people: array<vec4<f32>, 2>,
+    soft: vec4<f32>,
 }
 
 @group(0) @binding(0) var picture: texture_2d<f32>;
@@ -31,8 +34,32 @@ fn look_up(at: vec2<i32>, channel: i32) -> f32 {
     return textureLoad(picture, clamp(at, vec2(0), last), 0)[channel];
 }
 
+// The same between the pixels: one look takes in up to four of them.
+fn look_between(at: vec2<f32>, channel: i32) -> f32 {
+    return textureSampleLevel(picture, picture_sampler, at / vec2<f32>(textureDimensions(picture)), 0.0)[channel];
+}
+
 // One channel, blurred up and down by `far.x` pixels and left and right by `far.y`.
 fn blurred(at: vec2<i32>, channel: i32, far: vec2<f32>) -> f32 {
+    let wide = max(far.x, far.y);
+    if min(far.x, far.y) <= 0.5 && wide > 4.0 {
+        // One direction only: each look lies between two pixels and stands for both. A bell
+        // curve taken in steps of a third of its width is as smooth as the whole of it.
+        let way = select(vec2(0.0, 1.0), vec2(1.0, 0.0), far.y > far.x);
+        let middle = vec2<f32>(at) + 0.5;
+        let half = i32(clamp(ceil(wide / 3.0), 3.0, 7.0));
+        let apart = wide / f32(half);
+        var all = look_between(middle, channel);
+        var whole = 1.0;
+        for (var i = 1; i <= half; i++) {
+            let off = way * (f32(i) * apart + select(0.0, 0.5, i % 2 == 1));
+            let share = length(off) / wide * 2.0;
+            let w = exp(-0.5 * share * share);
+            all += (look_between(middle + off, channel) + look_between(middle - off, channel)) * w;
+            whole += 2.0 * w;
+        }
+        return all / whole;
+    }
     // Wide blurs skip pixels instead of taking longer.
     let most = select(12.0, 5.0, min(far.x, far.y) > 0.5);
     let steps = vec2<i32>(ceil(min(far, vec2(most))));
@@ -107,10 +134,35 @@ fn layer(under: vec3<f32>, channel: i32, value: f32, n: i32) -> vec3<f32> {
     return mix(under, over, filter_with.layers[n].z);
 }
 
+// The background of a conversation: twelve looks around each pixel, in two rings.
+fn background(uv: vec2<f32>, sharp: vec3<f32>) -> vec3<f32> {
+    let size = vec2<f32>(textureDimensions(picture));
+    let shape = vec2(size.x / size.y, 1.0);
+    var near = 9.0;
+    for (var i = 0; i < 2; i++) {
+        let p = filter_with.people[i];
+        let long = (p.zw - p.xy) * shape;
+        let to = (uv - p.xy) * shape;
+        let along = clamp(dot(to, long) / max(dot(long, long), 1e-5), 0.0, 1.0);
+        near = min(near, length(to - long * along));
+    }
+    let wide = filter_with.soft.y;
+    let much = filter_with.soft.x * smoothstep(wide, wide * 2.4, near);
+    if much < 0.02 { return sharp; }
+    var sum = sharp;
+    for (var i = 0; i < 12; i++) {
+        let a = f32(i) * 2.0944 + select(0.0, 0.5236, i > 5);
+        let far = select(0.011, 0.0055, i > 5) * much;
+        sum += textureSampleLevel(picture, picture_sampler, uv + vec2(cos(a * 0.5), sin(a * 0.5)) * far / shape, 0.0).rgb;
+    }
+    return mix(sharp, sum / 13.0, min(much * 2.0, 1.0));
+}
+
 @fragment
 fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     var light = textureSample(picture, picture_sampler, in.uv);
     let at_pixel = vec2<i32>(in.position.xy);
+    if filter_with.soft.x > 0.0 { light = vec4(background(in.uv, light.rgb), light.a); }
     // Each channel as the blurs alone leave it.
     var soft = light.rgb;
     for (var n = 0; n < 3; n++) {

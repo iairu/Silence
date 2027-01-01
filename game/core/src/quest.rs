@@ -4,7 +4,7 @@
 //! Nothing ever says which answer was right. A refusal is an answer too. Most answers
 //! pay the same, some bring something of their own, and the choice is kept. `scripts/quests.py` writes them all to `data/quests.json`.
 
-use crate::enemy::{Enemy, Foe, Mood};
+use crate::enemy::{Foe, Mood};
 use crate::healer::{Speaker, Talk};
 use crate::items::{Kind, Rarity};
 use crate::land::{Land, keep_out};
@@ -35,6 +35,9 @@ pub struct Quest {
     pub here: bool,
     /// Driving these off around a point solves it too.
     pub hunt: Option<(Foe, f32, f32, f32)>,
+    /// They come back every night until it is solved. Nobody else ever does.
+    #[serde(default)]
+    pub nightly: bool,
     /// Who else waits there, whether anybody asked for help or not.
     pub foes: Vec<(Foe, f32, f32)>,
     /// Who stands there only for this: what they are, and where.
@@ -407,12 +410,21 @@ impl World {
         })
     }
 
-    /// One more is defeated. Was it the last one somebody wanted gone?
-    pub(crate) fn drove_off(&mut self, gone: &Enemy) {
-        for (_, q) in self.quests_here() {
-            let left = self.foes.iter().any(|f| q.hunts(f.foe, f.home));
-            if q.hunts(gone.foe, gone.home)
-                && !left
+    /// Whether beating this one counts for good. Who comes back every night is gone only once
+    /// somebody has asked for it.
+    pub(crate) fn lasts(&self, foe: Foe, home: V2) -> bool {
+        let mut nightly = self.quests_here().filter(|(_, q)| q.nightly && q.hunts(foe, home));
+        nightly.all(|(_, q)| self.progress(q).is_some())
+    }
+
+    /// Whether the last one somebody wanted gone is defeated, before they asked or after.
+    pub(crate) fn settle(&mut self) {
+        for (_, q) in self.quests_here().filter(|(_, q)| q.hunt.is_some()) {
+            let quests = self.quest_foes();
+            let mut all = self.land().foes.iter().chain(&quests).filter(|f| q.hunts(f.0, f.1));
+            let some = all.clone().next().is_some();
+            if some
+                && all.all(|f| self.is_beaten(f.0, f.1))
                 && let Some(p) = self.heard.quests.get_mut(&q.id)
             {
                 p.beaten = true;

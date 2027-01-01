@@ -41,7 +41,7 @@ pub struct Shapes {
     pub trunk: Handle<Mesh>,
     pub slab: Handle<Mesh>,
     /// In the order of `SHAPES` in `scripts/towns.py`.
-    pub parts: [Handle<Mesh>; 17],
+    pub parts: [Handle<Mesh>; 18],
     pub crowns: [Handle<Mesh>; 4],
     pub bush: Handle<Mesh>,
     /// A hewn stone, one unit wide.
@@ -77,7 +77,9 @@ impl Shapes {
                 add(brushwork::pennant(1.0)),
                 add(brushwork::pennant(0.5)),
                 add(brushwork::stick()),
-                add(brushwork::board()),
+                add(brushwork::board(60)),
+                // For a window or a door, a few strokes are enough.
+                add(brushwork::board(12)),
             ],
             crowns: brushwork::crowns().map(&mut add),
             block: add(brushwork::block()),
@@ -105,13 +107,14 @@ fn hills(land: &Land) -> Mesh {
             .collect::<Vec<f32>>()
     };
     let (xs, ys) = (steps(land.half.x), steps(land.half.y));
-    let (mut points, mut normals, mut uvs) = (vec![], vec![], vec![]);
+    let (mut points, mut normals, mut uvs, mut wet) = (vec![], vec![], vec![], vec![]);
     for y in &ys {
         for x in &xs {
             let at = |dx: f32, dy: f32| land.high(land.mid + v2(x + dx, y + dy));
             points.push([*x, at(0.0, 0.0), *y]);
             let slope = Vec3::new(at(-0.6, 0.0) - at(0.6, 0.0), 1.2, at(0.0, -0.6) - at(0.0, 0.6));
             normals.push(slope.normalize().to_array());
+            wet.push([land.depth(land.mid + v2(*x, *y)), 0.0]);
             uvs.push([x / (2.0 * land.half.x) + 0.5, y / (2.0 * land.half.y) + 0.5]);
         }
     }
@@ -124,6 +127,7 @@ fn hills(land: &Land) -> Mesh {
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, points)
         .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
         .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, wet)
         .with_inserted_indices(Indices::U32(faces))
 }
 
