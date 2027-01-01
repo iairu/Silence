@@ -418,6 +418,16 @@ impl Enemy {
         }
     }
 
+    /// Whether it has to be beaten before the fight on a road is over. Some never begin one.
+    pub fn opposes(&self) -> bool {
+        match self.foe {
+            Foe::Cart => false,
+            // Bees calm down when one stands still.
+            Foe::Bees | Foe::Giftbearer | Foe::Notekeeper | Foe::Stook => self.in_fight(),
+            _ => true,
+        }
+    }
+
     pub fn in_fight(&self) -> bool {
         self.mood != Mood::Idle
     }

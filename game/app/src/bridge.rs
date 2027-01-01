@@ -21,9 +21,14 @@ pub struct Bridge {
     pub paused: bool,
     /// Something covers the whole world, so it need not be drawn.
     pub covered: bool,
+    /// A menu is open: nothing at all moves, not even the leaves.
+    pub still: bool,
     pub start_from: Option<Save>,
     /// The paintings of a place, as the page read them: width and pixels.
     pub sheets: Vec<(u32, Vec<u8>)>,
+    /// What one sees through the gateways: the number of the place each leads to, width
+    /// and pixels.
+    pub gates: Vec<(usize, u32, Vec<u8>)>,
     /// Where the 3D camera looks: around, and down.
     pub turn: (f32, f32),
     pub view: String,
@@ -89,6 +94,7 @@ pub fn set_look(
     step: u32,
     strokes: f32,
     rich: f32,
+    reds: f32,
     blur: f32,
     contrast: bool,
     calm: bool,
@@ -105,6 +111,7 @@ pub fn set_look(
             step: step.min(2),
             strokes: near(strokes, 0.0, 2.0),
             rich: near(rich, 0.0, 2.0),
+            reds: near(reds, 0.0, 1.0),
             blur: near(blur, 0.3, 3.0),
             contrast,
             calm,
@@ -121,6 +128,14 @@ pub fn set_look(
 pub fn add_sheet(wide: u32, pixels: Vec<u8>) {
     if wide > 0 && !pixels.is_empty() && pixels.len().is_multiple_of(wide as usize * 4) {
         with(|b| b.sheets.push((wide, pixels)));
+    }
+}
+
+/// The view through a gateway to the place with this number.
+#[wasm_bindgen]
+pub fn add_gate(place: usize, wide: u32, pixels: Vec<u8>) {
+    if wide > 0 && !pixels.is_empty() && pixels.len().is_multiple_of(wide as usize * 4) {
+        with(|b| b.gates.push((place, wide, pixels)));
     }
 }
 
@@ -144,11 +159,12 @@ pub fn set_filter(table: &[f32], layers: &[f32]) {
 }
 
 #[wasm_bindgen]
-pub fn set_pace(speed: f32, paused: bool, covered: bool) {
+pub fn set_pace(speed: f32, paused: bool, covered: bool, still: bool) {
     with(|b| {
         b.speed = if speed.is_finite() { speed.clamp(0.3, 1.0) } else { 1.0 };
         b.paused = paused;
         b.covered = covered;
+        b.still = still;
     });
 }
 

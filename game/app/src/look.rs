@@ -7,7 +7,7 @@ use bevy::image::{
     ImageSamplerDescriptor, ImageType,
 };
 use bevy::pbr::{ExtendedMaterial, MaterialExtension};
-use bevy::platform::collections::HashMap;
+use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 use bevy::render::render_resource::*;
 use bevy::shader::ShaderRef;
@@ -36,6 +36,8 @@ pub struct Blob {
     pub shade: Vec4,
     #[uniform(100)]
     pub sun: Vec4,
+    #[uniform(100)]
+    pub walker: Vec4,
     #[texture(101)]
     #[sampler(102)]
     pub masks: Handle<Image>,
@@ -72,6 +74,8 @@ pub struct Look {
     /// How strong the brush strokes and the saturating overlay are: 1 as designed.
     pub strokes: f32,
     pub rich: f32,
+    /// How much of a strong red is kept: 1 is all of it. Fires always keep theirs.
+    pub reds: f32,
     /// Multiplies every blur radius.
     pub blur: f32,
     pub contrast: bool,
@@ -99,6 +103,7 @@ impl Default for Look {
             step: 0,
             strokes: 1.0,
             rich: 1.0,
+            reds: 1.0,
             blur: 1.0,
             contrast: false,
             calm: false,
@@ -139,7 +144,7 @@ pub struct Paint {
     pub masks: Handle<Image>,
     strokes: Handle<Image>,
     dabs: Handle<Image>,
-    by_name: HashMap<&'static str, Handle<BlobMaterial>>,
+    pub by_name: HashMap<&'static str, Handle<BlobMaterial>>,
     /// What the place around the player is painted with.
     place: Vec<Handle<BlobMaterial>>,
     ground: Handle<BlobMaterial>,
@@ -274,7 +279,7 @@ fn with_smaller(mut image: Image) -> Image {
 }
 
 /// A painting the page has already read.
-fn sheet(wide: u32, pixels: Vec<u8>) -> Image {
+pub fn sheet(wide: u32, pixels: Vec<u8>) -> Image {
     let size =
         Extent3d { width: wide, height: pixels.len() as u32 / 4 / wide, depth_or_array_layers: 1 };
     let mut image = with_smaller(Image::new(
@@ -399,6 +404,7 @@ impl Paint {
             town: Vec4::new(town, r.flat as u32 as f32, 0.0, 0.0),
             shade: Vec4::ONE,
             sun: Vec4::ONE,
+            walker: Vec4::ONE,
             masks: self.masks.clone(),
             gradients: gradients.clone(),
             strokes: self.strokes.clone(),
@@ -452,11 +458,38 @@ fn follow_look(
             let light = if look.mapped { look.light } else { MEADOW_LIGHT };
             blob.shade = light.shade.extend(1.0);
             blob.sun = light.sun.extend(1.0);
+            blob.walker.w = if blob.tone.w > 0.35 { 1.0 } else { look.reds };
             // Only what stands hides the player. In 3D the camera comes closer instead.
             let cuts = blob.town.x > 1.5 && blob.more.x < 1.5 && flat < 0.5 && look.deep < 0.5;
             blob.town.z = if cuts { look.away } else { 0.0 };
             blob.more.z = look.contrast as u32 as f32;
             blob.more.w = !look.calm as u32 as f32;
+        }
+    }
+}
+
+/// Everything the wind moves, and what gives way to the player's feet.
+#[derive(Component)]
+pub struct Grows;
+
+/// Tells leaves and grass where the player stands.
+fn tread(
+    game: Res<crate::Game>,
+    mut before: Local<Option<Vec3>>,
+    growing: Query<&MeshMaterial3d<BlobMaterial>, With<Grows>>,
+    fresh: Query<(), Added<Grows>>,
+    mut materials: ResMut<Assets<BlobMaterial>>,
+) {
+    let now = crate::stage::ground(game.rules.body.at);
+    if fresh.is_empty() && before.is_some_and(|b| b.distance(now) < 0.03) {
+        return;
+    }
+    *before = Some(now);
+    let all: HashSet<_> = growing.iter().map(|m| m.0.id()).collect();
+    for id in all {
+        if let Some(mut m) = materials.get_mut(id) {
+            let blob = &mut m.extension;
+            blob.walker = now.extend(blob.walker.w);
         }
     }
 }
@@ -473,6 +506,7 @@ impl Plugin for LookPlugin {
         app.init_resource::<Look>()
             .add_plugins(MaterialPlugin::<BlobMaterial>::default())
             .add_systems(PostStartup, follow_look)
-            .add_systems(PreUpdate, follow_look);
+            .add_systems(PreUpdate, follow_look)
+            .add_systems(Update, tread);
     }
 }

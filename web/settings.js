@@ -19,6 +19,8 @@ export const FIXED = {
 /// channel (r, g or b) blurred: up and down, left and right, and widely up and down. Each has its own
 /// saturation and a gradient map from dark to light, used as strongly as `map` says.
 export const LOOK = {
+  // How much of a strong red is kept. 1 is all of it, as it was before.
+  reds: 0.35,
   // For places that take their colours from their own map: the curves are in the map already.
   mapCurves: { all: [[0, 0], [255, 255]], r: [[0, 0], [255, 255]], g: [[0, 0], [255, 255]], b: [[0, 0], [255, 255]] },
   mapSmear: {
@@ -43,7 +45,7 @@ export const LOOK = {
 const start = {
   bars: false, base: 0, step: 0, strokes: 1, rich: 1, blur: 1, contrast: matchMedia("(prefers-contrast: more)").matches,
   calm: matchMedia("(prefers-reduced-motion: reduce)").matches, speed: 1, volume: 0.5, music: 0.6, size: 1,
-  colours: "map", view: "2.5D", turnSpeed: 1, curves: LOOK.curves, mapCurves: LOOK.mapCurves, smear: LOOK.smear, mapSmear: LOOK.mapSmear, mirror: false, sharp: false, keys: { ...KEYS },
+  colours: "map", view: "2.5D", turnSpeed: 1, curves: LOOK.curves, mapCurves: LOOK.mapCurves, smear: LOOK.smear, mapSmear: LOOK.mapSmear, mirror: false, sharp: false, reds: LOOK.reds, keys: { ...KEYS },
 };
 
 function read() {

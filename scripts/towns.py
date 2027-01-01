@@ -165,19 +165,21 @@ class Place:
         high = high - 0.75 * deep
         over = np.zeros((900, 1440), np.uint8)
         for o in self.given:
-            if o["what"] == "bridge":
+            if o["what"] in ("bridge", "jetty"):
                 # A few steps of bank at both ends belong to the bridge.
                 a, b = np.array(o["a"], float), np.array(o["b"], float)
                 u = (b - a) / max(1, np.hypot(*(b - a))) * 22
                 cv2.line(over, *(tuple(int(v) for v in p) for p in (a - u, b + u)), 1, int(max(o["w"], 24)))
         closed = (wet | (steep & ~ways)) & ~(over > 0)
-        # Nobody is ever cut off: a road that crosses water without a bridge is a ford.
+        # Nobody is ever cut off, but on Ondrej's word no road may lead through deep water.
         for o in self.given:
             if o["what"] == "road" and (o.get("to") or o["pal"] == "road"):
                 band = np.zeros((900, 1440), np.uint8)
                 cv2.polylines(band, [np.int32(mapkit.smooth(o["Q"]))], False, 1, 20)
                 if o.get("to") and (closed & (band > 0)).any():
-                    closed &= ~(band > 0)
+                    if (wet & (band > 0) & ~(over > 0)).sum() > 40:
+                        print("a road goes through water:", self.name, o["to"], int((wet & (band > 0) & ~(over > 0)).sum()))
+                    closed &= ~((band > 0) & ~wet)
         px, py = np.linspace(0, 1439, COLS).astype(int), np.linspace(0, 899, ROWS).astype(int)
         flat = cv2.resize(closed.astype(np.uint8), (1440, 1286), interpolation=cv2.INTER_NEAREST)
         out = cv2.distanceTransform(1 - flat, cv2.DIST_L2, 5) / 10
@@ -556,6 +558,8 @@ class Place:
                         out.append(self.part("slab", wood, (ux * s + ox, (a + b) / 2 + 0.9, uy * s + oy), (long / k + 0.1, 0.14, 0.12), yaw, 0, math.atan2(b - a, long / k)))
         self.thing(mx, my, out, level=0, flat=True)
         self.bridges.append([*(round(float(v), 2) for v in (ax, ay, bx, by, max(w, 2.2) / 2)), [round(float(deck(i / 8)), 2) for i in range(9)]])
+
+    do_jetty = do_bridge  # starts on land and ends over the water, for boats and fishing
 
     def do_stairs(self, o):
         a, b, n = np.array(o["a"], float), np.array(o["b"], float), o["n"]

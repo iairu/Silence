@@ -330,6 +330,13 @@ impl Land {
         &LANDS[(cell(p.x).min(ROW - 1) + cell(p.y) * ROW).min(LANDS.len() - 1)]
     }
 
+    /// Whether the trees stand so close here that one needs a torch.
+    pub fn dark(&self) -> bool {
+        const WOODS: [&str; 6] =
+            ["tenley", "lowbrook", "tangle", "ochrelle", "highcrown", "eavesdeep"];
+        self.id.split('-').any(|town| WOODS.contains(&town))
+    }
+
     pub fn named(id: &str) -> Option<&'static Land> {
         LANDS.iter().find(|l| l.id == id)
     }
@@ -369,7 +376,28 @@ impl Land {
 
     /// How high the ground lies here, in metres.
     pub fn high(&self, p: V2) -> f32 {
-        if self.grids.is_some() { self.read(0, p) / 10.0 - 5.0 } else { 0.0 }
+        if self.grids.is_some() { self.read(0, p) / 10.0 - 5.0 + self.slopes(p) } else { 0.0 }
+    }
+
+    /// Beyond the edge the ground rises and closes the view. Rivers keep their valley, and
+    /// the south stays low, because one looks over it from above.
+    fn slopes(&self, p: V2) -> f32 {
+        let off = p - self.mid;
+        let out = v2(off.x.abs() - self.half.x, off.y.abs() - self.half.y);
+        let far = v2(out.x.max(0.0), out.y.max(0.0)).len() - 3.0;
+        if far <= 0.0 {
+            return 0.0;
+        }
+        let soft = |t: f32| t.clamp(0.0, 1.0).powi(2) * (3.0 - 2.0 * t.clamp(0.0, 1.0));
+        let tall = match self.id.as_str() {
+            "goldmere" => 34.0,
+            "larkspire" | "highcrown" => 20.0,
+            _ => 11.0,
+        };
+        let south = 1.0 - 0.6 * soft(off.y / self.half.y);
+        let wave = (off.x * 0.071 + off.y * 0.043).sin() + (off.y * 0.097 - off.x * 0.031).sin();
+        let dry = soft(self.free(p) / 5.0);
+        tall * south * dry * (0.8 + 0.2 * wave) * soft(far / 48.0)
     }
 
     /// How high somebody stands here, who may be on a bridge.

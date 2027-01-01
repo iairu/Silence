@@ -1,0 +1,210 @@
+#!/usr/bin/env python3
+"""Writes game/app/data/looks.json: what every townsperson looks like.
+
+    python3 scripts/looks.py <shared project files> game/app/data
+
+Every person has a painting, and every painting was made by a short program that
+says who is broad or small, old or young, and what they wear. This reads those
+programs, so that people look like their paintings. It keeps shapes and colours
+only: no names of people, and nothing one could read a secret from."""
+import ast
+import glob
+import json
+import os
+import re
+import sys
+
+SHARED = sys.argv[1]
+PEOPLE = json.load(open(f"{SHARED}/game-design/people/people.json"))["towns"]
+ART = f"{SHARED}/concept-art/round-10/source"
+# How many cloths are dyed for everybody together.
+CLOTHS = 36
+
+# What people hold, by words in their description and by what their painting shows.
+HOLDS = [
+    ("broom", r"\bbroom|sweep"), ("ladle", r"ladle|spoon\b|soup|\bstir"), ("lantern", r"lantern|lamp|candle"), ("bucket", r"bucket|pail"),
+    ("net", r"\bnet\b"), ("basket", r"basket|mushroom|berries|apples|eggs"), ("hammer", r"hammer|mallet|chisel|nails|trowel"), ("scythe", r"scythe|sickle|reaper"),
+    ("spade", r"spade|shovel|digg"), ("ladder", r"ladder"), ("oar", r"\boars?\b|ferry|rower|paddle"), ("book", r"\bbook|ledger|notebook|librar|proofread|clerk"),
+    ("paper", r"letter|paper|page|slip|map\b|list\b|ticket|stamp|envelope"), ("staff", r"\bstaff\b|stick\b|crook|cane\b|\bpole\b|shepherd"),
+    ("sack", r"\bsack|\bbag\b|satchel|postman"), ("tray", r"\btray|plates?\b|\bpie|bread|cake"), ("flowers", r"flower|blossom|bouquet|herb"),
+    ("cup", r"\bcup|\bmug|\btea\b|glass of|jug"), ("horn", r"\bhorn\b|pipe[rs]?\b|trumpet|flute"), ("rope", r"\brope"), ("brush", r"brush|paint"), ("fish", r"fish"),
+]
+CALLS = dict(broom="broom", lant="lantern", bucket="bucket", basket="basket", hammer="hammer", scythe="scythe", spade="spade", ladder="ladder", oars="oar", book="book",
+             slate="paper", pole="staff", satchel="sack", tray2="tray", bloom="flowers", cup="cup", horn="horn", rope="rope", fish="fish")
+HATS = dict(wide="brim", flatcap="cap", roundcap="round", kerchief="kerchief", helmet="helmet", crown="crown")
+
+# Noonstead was painted before the others, so its nine are described by hand.
+NOONSTEAD = {
+    "Old blacksmith": dict(male=1, weight=.6, muscle=.95, skin="tan", hair="long", hc="grey", top="#6f9a6a", skirt="#4a4f6a", apron="#7a4a34", beard="long", eye="#5f8a9a", old=1, hold="hammer"),
+    "Cobbler": dict(toon=1, male=1, weight=.6, muscle=.4, skin="rosy", hair="wild", hc="white", bald=1, top="#d8a83a", skirt="#4f6f9a", apron="#a8683a", beard="moustache", glasses=1, old=1, hold="boot"),
+    "Pie maker": dict(toon=1, male=0, weight=.7, muscle=.3, skin="rosy", hair="bun", hc="copper", top="#c8503c", skirt="#3f5f9a", gown=1, apron="#fbf0d8", bib=1, mouth="grin", hold="pie"),
+    "Clock mender": dict(toon=1, male=0, weight=.35, muscle=.3, skin="brown", hair="bob", hc="plum", top="#a83a4f", skirt="#e8dcc8", trousers="#3f5f9a", hat=["goggles", "#c8a040"], mouth="smile", hold="clock"),
+    "Bell ringer": dict(male=1, weight=.5, muscle=.8, skin="olive", hair="crop", hc="dark", top="#8a3f5a", skirt="#4a4f6a", hat=["round", "#c8a040"], beard="short", eye="#6a5a3a", hold="rope"),
+    "Sweeper": dict(toon=1, male=0, weight=.5, muscle=.3, skin="rosy", hair="curl", hc="grey", top="#2f8a7a", skirt="#7a3f7a", gown=1, apron="#fbf0d8", bib=1, hat=["kerchief", "#e0a03c"], old=1, mouth="smile", hold="broom"),
+    "Tailor": dict(male=0, weight=.25, muscle=.3, skin="fair", hair="short", hc="black", top="#f0e4cc", vest="#2f7a84", skirt="#5a4a9a", gown=1, scarf="#e8c040", eye="#4a8ab8", mouth="calm", hold="scissors"),
+    "Baker": dict(male=1, weight=.6, muscle=.5, skin="fair", hair="short", hc="brown", top="#5f9ac8", skirt="#6a5a5a", apron="#fbf0d8", bib=1, hat=["chef", "#fbf4ec"], beard="moustache", eye="#4a8ab8", hold="tray"),
+    "Ploughman": dict(male=1, weight=.4, muscle=.7, skin="tan", hair="short", hc="brown", top="#f0e4cc", skirt="#f0e4cc", trousers="#4f6f9a", brace="#7a4a34", scarf="#2f7a84", hat=["brim", "#e0b048"], eye="#5f8a5a", hold="spade"),
+}
+
+# The twelve one can play, after their paintings.
+HEROES = {
+    "fighter": dict(toon=1, male=1, weight=.5, muscle=.6, skin="rosy", hair="short", hc="brown", top="#efe2c6", skirt="#efe2c6", trousers="#3a3656", belt=1, mouth="grin"),
+    "helper": dict(toon=1, male=0, weight=.4, muscle=.4, skin="rosy", hair="short", hc="copper", top="#efe2c6", skirt="#efe2c6", gown=1, hat=["hood", "#c9ae86"], belt=1, mouth="grin"),
+    "traveller": dict(toon=1, male=1, weight=.4, muscle=.5, skin="brown", hair="short", hc="dark", top="#efe2c6", skirt="#efe2c6", trousers="#3a3656", hat=["brim", "#7c5b47"], brace="#7c5b47", belt=1, mouth="smile"),
+    "warden": dict(male=0, weight=.4, muscle=.7, skin="fair", hair="long", hc="copper", top="#efe2c6", skirt="#883b50", trousers="#883b50", scarf="#cc533c", cape="#2c3c6a", belt=1, eye="#3f7fc0", brow=[-.2, .1], mouth="calm"),
+    "linkbearer": dict(male=0, weight=.3, muscle=.4, skin="tan", hair="bob", hc="black", top="#3f6fb0", skirt="#6a4a94", hat=["hood", "#3f6fb0"], cape="#3f6fb0", belt=1, eye="#3f7fc0", brow=[-.1, -.1], mouth="calm"),
+    "reckoner": dict(male=1, weight=.45, muscle=.6, old=1, skin="rosy", hair="short", hc="grey", top="#f5eddd", vest="#4a3a66", skirt="#f5eddd", gown=1, scarf="#a83a3a", hat=["top", "#4a3a66"], beard="short", belt=1, eye="#5a7a9a", brow=[-.3, -.3], mouth="calm"),
+    "smith": dict(toon=1, male=1, weight=.75, muscle=.9, skin="rosy", hair="short", hc="copper", top="#476297", skirt="#3a3656", trousers="#3a3656", apron="#a8743c", bib=1, scarf="#cc533c", belt=1, brow=[.4, .5], mouth="smile"),
+    "mender": dict(male=0, weight=.3, muscle=.3, skin="fair", hair="long", hc="white", top="#3f9a4a", skirt="#3f9a4a", gown=1, belt=2, eye="#4a9a7a", gaze=[0, -.2], mouth="calm"),
+    "hearthkeeper": dict(toon=1, male=0, weight=.5, muscle=.5, skin="rosy", hair="long", hc="mint", top="#b83a3a", skirt="#f5eddd", trousers="#5a4a4a", apron="#f5eddd", scarf="#e0b048", belt=1, mouth="grin"),
+    "bellringer": dict(male=0, weight=.35, muscle=.5, skin="fair", hair="long", hc="dark", top="#f5eddd", skirt="#4a7a84", gown=1, scarf="#e0b048", cape="#a83a3a", hat=["helmet", "#4fae98"], belt=1, eye="#3f9ab0", brow=[.1, .2], mouth="oh"),
+    "storyteller": dict(male=0, weight=.4, muscle=.3, skin="tan", hair="long", hc="red", top="#f0e0c4", skirt="#b83a3a", gown=1, scarf="#e0b048", cape="#2f8a7a", hat=["witch", "#6a3f9a"], belt=1, eye="#a8702c", brow=[.1, .3], mouth="smirk"),
+    "courier": dict(toon=1, male=0, weight=.35, muscle=.5, skin="brown", hair="bob", hc="straw", top="#c8402c", skirt="#c8402c", trousers="#3a4470", scarf="#e0a83c", hat=["brim", "#e8e4d4"], belt=1, mouth="grin"),
+}
+
+
+def value(node, default=None):
+    try:
+        return ast.literal_eval(node)
+    except (ValueError, TypeError, SyntaxError):
+        return default
+
+
+def called(node):
+    return getattr(node.func, "id", getattr(node.func, "attr", ""))
+
+
+def look(fn, shared, words):
+    """One person's look out of the program that painted them. `shared` holds the
+    colours that a town's people have in common."""
+    calls = [n for n in ast.walk(fn) if isinstance(n, ast.Call)]
+    names = [called(c) for c in calls]
+    who = next((c for c in calls if called(c) == "who"), None)
+    args, keys = (who.args, {k.arg: k.value for k in who.keywords}) if who else ([], {})
+    made = next((c for c in calls if called(c) == "body"), None)
+    colours, face, skin, hair = {}, None, None, None
+    out = dict(toon=0, male=0, muscle=.4, weight=.5)
+    if who:
+        bld = value(args[4], (.4, .5))
+        out.update(toon=int(value(args[2]) == "toon"), male=value(args[3], 0), muscle=bld[0], weight=bld[1], wide=bld[2] if len(bld) > 2 else 1)
+        out.update(child=value(keys.get("child"), 0) or 0, old=value(keys.get("old"), 0) or 0, hair=value(keys.get("hair"), "short") or "none")
+        skin, hair = value(keys.get("skin"), "rosy"), value(keys.get("hc"), "brown")
+        out["gown"] = int(value(keys.get("wear"), "tunic") == "gown")
+        face = keys.get("face")
+    elif made:
+        b = [value(a) for a in made.args]
+        k = {k.arg: value(k.value) for k in made.keywords}
+        out.update(toon=int(b[0] == "toon"), male=int((b[1] or 0) > .5), muscle=b[2], weight=b[3], wide=k.get("wide") or 1, child=k.get("child") or 0)
+        out["gown"] = int("gown" in names)
+        p = next(c for c in calls if called(c) == "paint")
+        rest = [value(a) for a in p.args if isinstance(a, ast.Constant)]
+        kws = {k.arg: k.value for k in p.keywords}
+        skin, hair = (rest + ["rosy", "brown"])[:2]
+        out["old"] = value(kws.get("old"), 0) or 0
+        face = kws.get("face")
+        cut = next((value(k.value) for c in calls if called(c) == "hair" for k in c.keywords if k.arg == "L"), None)
+        out["hair"] = "up" if "bun" in names else "short" if not cut or cut < .1 else "bob" if cut < .2 else "long"
+    for d in ast.walk(fn):
+        if isinstance(d, ast.Dict):
+            for k, v in zip(d.keys, d.values):
+                v = shared.get(getattr(v, "id", None), v)
+                if isinstance(k, ast.Constant):
+                    hexes = [n.value for n in ast.walk(v) if isinstance(n, ast.Constant) and isinstance(n.value, str) and re.fullmatch("#[0-9a-fA-F]{6}", n.value)]
+                    if hexes and k.value not in colours:
+                        colours[k.value] = hexes[0]
+        if isinstance(d, ast.Call) and called(d) == "fromkeys" and len(d.args) == 2:
+            hexes = [n.value for n in ast.walk(d.args[1]) if isinstance(n, ast.Constant) and isinstance(n.value, str) and re.fullmatch("#[0-9a-fA-F]{6}", n.value)]
+            for name in value(d.args[0], []):
+                if hexes:
+                    colours.setdefault(name, hexes[0])
+        if isinstance(d, ast.keyword) and d.arg and d.arg not in colours:
+            hexes = [n.value for n in ast.walk(d.value) if isinstance(n, ast.Constant) and isinstance(n.value, str) and re.fullmatch("#[0-9a-fA-F]{6}", n.value)]
+            if hexes and isinstance(d.value, (ast.Tuple, ast.Call)):
+                colours[d.arg] = hexes[0]
+    for d in ast.walk(face) if face is not None else []:
+        if isinstance(d, ast.keyword) and d.arg in ("mouth", "col", "brow", "gaze"):
+            v = value(d.value)
+            if v is not None:
+                out[{"col": "eye"}.get(d.arg, d.arg)] = v
+    out["skin"] = skin if isinstance(skin, str) else "rosy"
+    out["hc"] = hair if isinstance(hair, str) and not hair.startswith("#") else "brown"
+    if out["old"] and isinstance(hair, str) and out["hc"] not in ("white", "grey"):
+        out["hc"] = "grey"
+    if "shirt" not in colours:
+        print(fn.name, "has no shirt in", list(colours))
+        colours["shirt"] = "#a8a4a0"
+    out["top"] = colours["shirt"]
+    out["skirt"] = colours.get("gown", colours["shirt"])
+    for key, name in dict(trousers="trou", apron="apron", vest="vest", scarf="scarf", cape="cape", brace="brace").items():
+        if name in colours:
+            out[key] = colours[name]
+    if "mantle" in colours:
+        out["cape"] = colours["mantle"]
+    out["bib"] = int("bib" in colours)
+    hats = [kind for call, kind in HATS.items() if call in names]
+    if hats:
+        out["hat"] = [hats[0], colours.get("kerchief", colours.get("hat", out["top"]))]
+    out["beard"] = "long" if "whiskers" in names and any(called(c) == "whiskers" and any(k.arg == "L" and (value(k.value) or 0) > .07 for k in c.keywords) for c in calls) else "short" if "whiskers" in names else "moustache" if "moust" in names else ""
+    out["glasses"] = int("glasses" in names)
+    if "bun" in names:
+        out["hair"] = "bun"
+    if "braid" in names:
+        out["hair"] = "braid"
+    # Only what is in the painting, or in the first words written about somebody.
+    held = [thing for call, thing in CALLS.items() if call in names]
+    said = [thing for thing, sign in HOLDS if re.search(sign, words.lower())]
+    both = [h for h in said if h in held] or said[:1] or held[:1]
+    out["hold"] = both[0] if both else ""
+    return out
+
+
+def near(a, b):
+    rgb = lambda c: [int(c[i:i + 2], 16) for i in (1, 3, 5)]
+    (r, g, bl), (r2, g2, b2) = rgb(a), rgb(b)
+    m = (r + r2) / 2
+    return (2 + m / 256) * (r - r2) ** 2 + 4 * (g - g2) ** 2 + (2 + (255 - m) / 256) * (bl - b2) ** 2
+
+
+towns = {"noonstead": {role: dict(d) for role, d in NOONSTEAD.items()}}
+for town, t in PEOPLE.items():
+    source, program = {}, ast.parse(open(f"{ART}/t_{town}.py").read()).body
+    shared = {t.id: a.value for a in program if isinstance(a, ast.Assign) for t in a.targets if isinstance(t, ast.Name)}
+    for fn in program:
+        if isinstance(fn, ast.FunctionDef):
+            done = [value(c.args[1]) for c in ast.walk(fn) if isinstance(c, ast.Call) and called(c) == "finish"]
+            done += [value(c.args[0]) for c in ast.walk(fn) if isinstance(c, ast.Call) and called(c) == "who"]
+            source[next((d for d in done if d), fn.name)] = fn
+    for p in t["people"]:
+        name = re.sub(r"^(old|big) ", "", p["name"].lower()).strip()
+        fn = source.get(name) or source.get(name.replace(" ", "-")) or source.get(name.split()[0]) or source.get(name.split()[-1])
+        if not fn:
+            sys.exit(f"{town}: no painting of {p['name']}")
+        towns.setdefault(town, {})[p["role"]] = look(fn, shared, f"{p['role']}. {p['look']}")
+
+# Everybody's cloth comes from a few dyed rolls, so that the phone's memory holds them.
+CLOTH = ["top", "skirt", "trousers", "apron", "vest", "scarf", "cape", "brace"]
+used = [d[k] for t in [*towns.values(), HEROES] for d in t.values() for k in CLOTH if k in d] + [d["hat"][1] for t in [*towns.values(), HEROES] for d in t.values() if "hat" in d]
+rolls = [max(set(used), key=used.count)]
+while len(rolls) < CLOTHS:
+    rolls.append(max(used, key=lambda c: min(near(c, r) for r in rolls)))
+for _ in range(12):
+    heaps = [[c for c in used if min(range(CLOTHS), key=lambda i: near(c, rolls[i])) == k] for k in range(CLOTHS)]
+    rolls = ["#%02x%02x%02x" % tuple(sum(int(c[i:i + 2], 16) for c in h) // len(h) for i in (1, 3, 5)) if h else r for h, r in zip(heaps, rolls)]
+dye = lambda c: min(range(CLOTHS), key=lambda i: near(c, rolls[i]))
+
+for town, folk in [*towns.items(), ("", HEROES)]:
+    seen = {}
+    for role, d in folk.items():
+        for k in CLOTH:
+            if k in d:
+                d[k] = dye(d[k])
+        if "hat" in d:
+            d["hat"] = [d["hat"][0], dye(d["hat"][1])]
+        for k in [k for k, v in d.items() if v in (0, "", None) and k not in CLOTH and k != "weight"]:
+            del d[k]
+        # Nobody in a town may be taken for somebody else.
+        sign = json.dumps([d.get(k) for k in ("top", "skirt", "hair", "hc", "hat", "skin", "apron", "hold", "beard", "child")])
+        assert sign not in seen, (town, role, seen[sign])
+        seen[sign] = role
+json.dump(dict(cloths=rolls, heroes=HEROES, towns=towns), open(f"{sys.argv[2]}/looks.json", "w"), ensure_ascii=False, separators=(",", ":"))
+print(sum(map(len, towns.values())), "people")

@@ -5,10 +5,15 @@ mod actors;
 mod bridge;
 mod brushwork;
 mod dress;
+mod edges;
+mod face;
 mod filter;
+mod flame;
 mod look;
 mod places;
+mod props;
 mod recipes;
+mod sky;
 mod stage;
 
 use bevy::prelude::*;
@@ -57,6 +62,9 @@ fn run() {
             filter::FilterPlugin,
             stage::StagePlugin,
             places::PlacesPlugin,
+            edges::EdgesPlugin,
+            flame::FlamePlugin,
+            sky::SkyPlugin,
             actors::ActorsPlugin,
         ))
         .add_systems(PreUpdate, advance)
@@ -65,7 +73,11 @@ fn run() {
         .run();
 }
 
-fn advance(time: Res<Time>, mut game: ResMut<Game>, mut look: ResMut<Look>) {
+fn advance(mut time: ResMut<Time<Virtual>>, mut game: ResMut<Game>, mut look: ResMut<Look>) {
+    let still = with(|b| b.still);
+    if still != time.is_paused() {
+        if still { time.pause() } else { time.unpause() }
+    }
     let game = &mut *game;
     game.events.clear();
     let (mut input, commands, new_look, speed, paused) =
@@ -221,6 +233,8 @@ fn picture(w: &Rules) -> Value {
         .map(|(foe, left)| json!({"name": foe.stats().name, "health": left}));
     json!({
         "at": [b.at.x, b.at.y],
+        // East and south, as on a map.
+        "facing": [(b.facing.x * 100.0).round() / 100.0, (b.facing.y * 100.0).round() / 100.0],
         "health": b.health.ceil(),
         "maxHealth": h.max_health(),
         "stamina": b.stamina,

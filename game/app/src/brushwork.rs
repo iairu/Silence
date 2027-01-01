@@ -29,6 +29,8 @@ pub enum Flow {
     Around,
     /// Across, in broad planes.
     Slant,
+    /// Along the first side of each face.
+    Side,
 }
 
 pub struct Bristles {
@@ -103,6 +105,7 @@ pub fn paint_over(mesh: Mesh, b: Bristles) -> Mesh {
             Flow::Forward => Vec3::Z,
             Flow::Around => Vec3::Y.cross(normal),
             Flow::Slant => Vec3::new(0.8, -0.55, 0.3),
+            Flow::Side => (points[corner[1]] - points[corner[0]]).normalize_or(Vec3::X),
         };
         let sway = if matches!(b.flow, Flow::Down | Flow::Slant) { sway } else { sway * 0.2 };
         let flat = (along - normal * along.dot(normal)).try_normalize();
@@ -158,20 +161,84 @@ pub fn leaves() -> Mesh {
         width: 0.3,
         inset: Some(0.16),
     };
-    paint_over(Sphere::new(1.0).mesh().uv(14, 9), b)
+    grows(paint_over(Sphere::new(1.0).mesh().uv(14, 9), b), LEAF)
 }
 
-/// A rock: few broad strokes, like the planes of a stone.
+/// A stone: flat planes with hard edges, as if struck with a hammer. Many short
+/// strokes lie on each plane like paint, and paler chips run along the edges.
 pub fn stone() -> Mesh {
+    const CORNERS: usize = 20;
+    let mut rng = Rng::new(0x570E);
+    let corners: Vec<Vec3> = (0..CORNERS)
+        .map(|i| {
+            let up = 1.0 - 2.0 * (i as f32 + 0.5) / CORNERS as f32;
+            let turn = Quat::from_rotation_y(i as f32 * 2.399 + 0.7 * rng.unit());
+            let out = turn * Vec3::new((1.0 - up * up).sqrt(), 0.0, 0.0) + Vec3::Y * up;
+            out * (0.94 + 0.2 * rng.unit())
+        })
+        .collect();
+    // Every three corners with nothing beyond them are a plane of the stone.
+    let (mut planes, mut edges) = (vec![], vec![]);
+    for a in 0..CORNERS {
+        for b in a + 1..CORNERS {
+            for c in b + 1..CORNERS {
+                let [p, q, r] = [a, b, c].map(|i| corners[i]);
+                let n = (q - p).cross(r - p).normalize_or(Vec3::Y);
+                let n = if n.dot(p) < 0.0 { -n } else { n };
+                if corners.iter().all(|x| n.dot(*x - p) < 1e-4) {
+                    planes.push(if (q - p).cross(r - p).dot(n) > 0.0 {
+                        [p, q, r]
+                    } else {
+                        [p, r, q]
+                    });
+                    edges.extend([(a, b, n), (b, c, n), (a, c, n)]);
+                }
+            }
+        }
+    }
     let b = Bristles {
         flow: Flow::Slant,
-        cover: 64,
-        edge: 22,
-        length: 0.62,
-        width: 0.5,
-        inset: Some(0.16),
+        cover: 420,
+        edge: 0,
+        length: 0.17,
+        width: 0.085,
+        inset: Some(0.0),
     };
-    paint_over(Sphere::new(1.0).mesh().uv(14, 9), b)
+    let mut stone = paint_over(sheet(&planes), b);
+    // Each edge belongs to two planes, and faces between them.
+    let mut chips = vec![];
+    for (i, &(a, b, n)) in edges.iter().enumerate() {
+        let Some(other) = edges[i + 1..].iter().find(|e| (e.0, e.1) == (a, b)) else { continue };
+        if n.dot(other.2) > 0.93 {
+            continue;
+        }
+        let (p, q, out) = (corners[a], corners[b], (n + other.2).normalize());
+        let side = out.cross(q - p).normalize() * 0.012;
+        chips.push([p - side, q - side, q + side]);
+    }
+    let along = Bristles {
+        flow: Flow::Side,
+        cover: 0,
+        edge: chips.len() * 4,
+        length: 0.14,
+        width: 0.085,
+        inset: None,
+    };
+    let _ = stone.merge(&paint_over(sheet(&chips), along));
+    grows(stone, FLAT)
+}
+
+/// A hewn stone, one unit wide. Its strokes lie flat on it.
+pub fn block() -> Mesh {
+    let b = Bristles {
+        flow: Flow::Slant,
+        cover: 190,
+        edge: 0,
+        length: 0.13,
+        width: 0.075,
+        inset: Some(0.0),
+    };
+    grows(paint_over(Cuboid::new(1.0, 1.0, 1.0).into(), b), FLAT)
 }
 
 /// A part of a body. Bodies are small on the screen, so their strokes are
@@ -186,6 +253,19 @@ pub fn limb() -> Mesh {
         inset: Some(0.16),
     };
     paint_over(Sphere::new(1.0).mesh().uv(14, 9), b)
+}
+
+/// Hair: many fine strokes that run down from the crown.
+pub fn locks() -> Mesh {
+    let b = Bristles {
+        flow: Flow::Down,
+        cover: 88,
+        edge: 16,
+        length: 0.40,
+        width: 0.20,
+        inset: Some(0.07),
+    };
+    paint_over(Sphere::new(1.0).mesh().uv(16, 10), b)
 }
 
 /// A long thing that stands up, such as a trunk, a leg or a log.
@@ -233,15 +313,29 @@ pub fn tuft() -> Mesh {
     fan.translate_by(Vec3::Y * 0.26);
     let b = Bristles { flow: Flow::Up, cover: 8, edge: 0, length: 0.32, width: 0.12, inset: None };
     let mut fan = paint_over(fan, b);
-    // Lean each blade away from the middle, and turn them all to the sun.
+    // Lean each blade away from the middle, and turn them all up to the light. What
+    // looks away from the camera is left out, and grass has to show from every side.
     let leans: Vec<f32> =
         floats3(&fan, Mesh::ATTRIBUTE_POSITION).iter().map(|p| p.x * 2.2).collect();
     let runs: Vec<Vec4> =
         leans.iter().map(|x| Vec3::new(*x, 1.0, 0.0).normalize().extend(1.0)).collect();
-    let lit = vec![Vec3::new(-0.3, 0.7, 0.65); leans.len()];
+    let lit = vec![Vec3::new(-0.14, 0.98, 0.14); leans.len()];
     fan.insert_attribute(Mesh::ATTRIBUTE_TANGENT, runs);
     fan.insert_attribute(Mesh::ATTRIBUTE_NORMAL, lit);
-    fan
+    grows(fan, BLADE)
+}
+
+/// What the wind moves, and in which way, and strokes that lie flat. Everything else is 1.
+const LEAF: f32 = 2.0;
+const BLADE: f32 = 3.0;
+const FLAT: f32 = 4.0;
+
+fn grows(mut mesh: Mesh, how: f32) -> Mesh {
+    if let Some(VertexAttributeValues::Float32x4(cards)) = mesh.attribute_mut(Mesh::ATTRIBUTE_COLOR)
+    {
+        cards.iter_mut().filter(|c| c[2] > 0.5).for_each(|c| c[3] = how);
+    }
+    mesh
 }
 
 /// The walls of a house or a tower, one unit in size: planks and plaster.
@@ -423,6 +517,32 @@ pub fn crowns() -> [Mesh; 4] {
         paint_over(all(bare.collect()), leaves(90, 0.3, 0.1, 0.01)),
         paint_over(all(palm.collect()), leaves(130, 0.34, 0.12, 0.01)),
     ]
+    .map(|m| grows(m, LEAF))
+}
+
+/// A bush, one metre wide: a few low heaps of leaves that reach the ground.
+pub fn bush() -> Mesh {
+    let heaps = [
+        ([0.0, 0.34, 0.0], 0.42),
+        ([0.34, 0.24, 0.1], 0.3),
+        ([-0.32, 0.26, 0.06], 0.32),
+        ([0.05, 0.22, -0.28], 0.3),
+    ];
+    let heaps = heaps
+        .map(|(at, r): ([f32; 3], f32)| Sphere::new(r).mesh().uv(12, 8).translated_by(at.into()));
+    let all = heaps.into_iter().reduce(|mut all, next| {
+        all.merge(&next).expect("all heaps are alike");
+        all
+    });
+    let b = Bristles {
+        flow: Flow::Down,
+        cover: 120,
+        edge: 34,
+        length: 0.17,
+        width: 0.1,
+        inset: Some(0.05),
+    };
+    grows(paint_over(all.expect("a bush has heaps"), b), LEAF)
 }
 
 /// Many tufts at once, each at its own place.

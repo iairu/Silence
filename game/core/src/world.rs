@@ -73,6 +73,9 @@ pub enum Command {
     KnowAll,
     Go {
         place: usize,
+        /// Where to stand there, counted from its middle. Otherwise by the fire.
+        #[serde(default)]
+        at: Option<V2>,
     },
     /// One of the answers in a conversation.
     Answer {
@@ -223,8 +226,6 @@ pub const SAVE_VERSION: u32 = 1;
 /// into a place before its ends count.
 const EXIT_NEAR: f32 = 4.0;
 const EXIT_FAR: f32 = 6.0;
-/// The part of a road within which one can still run back.
-pub const TURN_BACK: f32 = 1.0 / 3.0;
 
 /// What stays behind in a place when the player leaves it.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -289,9 +290,11 @@ pub struct World {
     pub heard: Heard,
     /// The other places, as the player left them.
     afar: BTreeMap<String, Left>,
-    /// On a road, the end the player came in by, and whether it is too far to run back.
+    /// On a road, the end the player came in by.
     pub side: usize,
-    pub deep: bool,
+    /// A fight on this road has begun, and something of it is left. Until it is over the
+    /// player cannot turn back.
+    pub held: bool,
     /// Off to this place, where one will stand there, and by which end one comes in.
     leaving: Option<(usize, V2, usize)>,
     /// Ends of roads count once the player has been away from them.
@@ -350,7 +353,7 @@ impl World {
             heard: s.heard,
             afar: s.afar,
             side,
-            deep: false,
+            held: false,
             leaving: None,
             armed: false,
             notice: None,
@@ -438,7 +441,10 @@ impl World {
     /// The one thing to try next.
     pub fn goal(&self) -> &'static str {
         let land = self.land();
-        if let Some(goal) = self.quest_goal().filter(|_| !self.body.spirit) {
+        if let Some((goal, done)) = self.quest_goal().filter(|_| !self.body.spirit) {
+            if done && self.held {
+                return "Beat what’s left on this road first";
+            }
             return goal;
         }
         if self.body.spirit {
@@ -622,23 +628,18 @@ impl World {
         let near = |far: f32| land.exits.iter().position(|e| e.at.dist(at) < far);
         self.armed |= near(EXIT_FAR).is_none();
         if land.road && !self.body.spirit {
-            let back = self.walked() - TURN_BACK;
-            self.deep |= back > 0.0;
-            if self.deep && back < 0.02 {
-                self.notice = Some("It is too far to run back now");
-                // The way back is closed, and the line is as soft as the edge of a place.
-                let from = land.exits[self.side].at.x;
-                let line = from + (land.exits[1 - self.side].at.x - from) * TURN_BACK;
-                self.body.at.x = if from < line { at.x.max(line) } else { at.x.min(line) };
-            } else if !self.deep && back > -0.08 {
-                self.notice = Some("From here on it is too far to run back");
-            }
+            let other = |f: &Enemy| f.foe == Foe::Bees && f.prey != Some(0);
+            let begun = |f: &Enemy| f.foe != Foe::Cart && f.in_fight() && !other(f);
+            self.held =
+                self.foes.iter().any(begun) || self.held && self.foes.iter().any(Enemy::opposes);
         }
         let Some(exit) = near(EXIT_NEAR).filter(|_| self.armed).map(|i| &land.exits[i]) else {
             return;
         };
         let Some(there) = Land::named(&exit.to) else { return };
-        if !land.road && !self.knows(&exit.to) {
+        if self.held && exit.to == land.exits[self.side].to {
+            self.notice = Some("You can’t turn back while you’re in a fight");
+        } else if !land.road && !self.knows(&exit.to) {
             self.notice = Some("You don’t know this way, try asking around");
         } else if self.body.spirit && !land.road {
             self.notice = Some("A spirit cannot go far. Find a healer first");
@@ -668,7 +669,7 @@ impl World {
         let facing = (lands()[place].mid - at).norm();
         let (health, spirit) = (self.body.health, self.body.spirit);
         self.body = Body { facing, spirit, ..Body::new(keep_out(at, BODY), health) };
-        (self.side, self.deep, self.armed) = (side, false, false);
+        (self.side, self.held, self.armed) = (side, false, false);
         self.drops.clear();
         self.fill();
         self.events.push(Event::Arrived);
@@ -732,12 +733,13 @@ impl World {
                 let roads = lands().iter().filter(|l| l.road);
                 self.heard.ways = roads.map(|l| l.id.clone()).collect();
             }
-            Command::Go { place } => {
+            Command::Go { place, at } => {
                 if let Some(land) = lands().get(place).filter(|l| !l.exits.is_empty())
                     && !self.in_demo()
                 {
                     let camp = land.camp + v2(1.8, 0.6);
-                    self.leave(place, if land.road { land.exits[0].come } else { camp }, 0);
+                    let usual = if land.road { land.exits[0].come } else { camp };
+                    self.leave(place, at.map_or(usual, |at| land.mid + at), 0);
                 }
             }
             Command::Demo | Command::Return => {
@@ -1642,6 +1644,7 @@ impl World {
         self.stand_up(0.0);
         self.body.spirit = true;
         self.talk = None;
+        self.held = false;
         self.shots.clear();
         for f in &mut self.foes {
             f.mood = Mood::Idle;
@@ -1705,6 +1708,8 @@ impl World {
             (Foe::Giftbearer, Mood::Idle) => self.offer(i),
             _ => {}
         }
+        // On a road nobody gives up before the fight is over.
+        let held = self.held;
         let noise = self.noise;
         let healers = [0, 1].map(|who| self.land().healer(who));
         let row = (self.foes[i].foe == Foe::Even).then(|| self.row(i, target));
@@ -1781,7 +1786,11 @@ impl World {
                     _ => !taken && f.wait == 0.0,
                 };
                 let far = !f.foe.straw() || dist > stats.sight;
-                if far && f.home.dist(target) > stats.sight + 9.0 && f.gift != Gift::Taken {
+                if far
+                    && (!held || f.foe.straw())
+                    && f.home.dist(target) > stats.sight + 9.0
+                    && f.gift != Gift::Taken
+                {
                     // Gave up the chase: back home and whole again.
                     f.mood = Mood::Idle;
                     f.health = f.max_health;

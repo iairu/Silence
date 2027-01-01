@@ -39,6 +39,8 @@ struct Blob {
     // What shade multiplies with, and how sunlight tints people.
     shade: vec4<f32>,
     sun: vec4<f32>,
+    // xyz: where the player stands, w: how much of a strong red is kept (1 is all).
+    walker: vec4<f32>,
 };
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> blob: Blob;
@@ -111,6 +113,25 @@ fn grey(c: vec3<f32>) -> f32 {
     return dot(c, vec3(0.2126, 0.7152, 0.0722));
 }
 
+// Reds far purer than everything around them are drawn in to a warm brick. Orange,
+// gold and skin hold little more red than green, so they stay as they are.
+fn calm_reds(c: vec3<f32>) -> vec3<f32> {
+    let seen = sqrt(max(c, vec3(0.0)));
+    let other = max(seen.g, seen.b);
+    let cut = max(seen.r - other - 0.26, 0.0) * (1.0 - blob.walker.w);
+    // What is taken away comes back as a little grey, so nothing turns dark.
+    let calm = vec3(seen.r - cut, seen.gb) + 0.22 * cut;
+    return calm * calm;
+}
+
+// The wind here and now: long gusts, and a quick flutter in them.
+fn wind(p: vec3<f32>) -> vec3<f32> {
+    let t = globals.time * blob.more.w;
+    let gust = sin(t * 0.9 - p.x * 0.16 - p.z * 0.09) + 0.5 * sin(t * 1.7 - p.x * 0.31 + p.z * 0.2);
+    let flutter = sin(t * 4.3 + p.x * 2.3 + p.y * 3.1 + p.z * 1.7);
+    return vec3(0.8 * gust + 0.35 * flutter, 0.25 * flutter, 0.35 * gust) * blob.more.w;
+}
+
 // Bands of sunlight lying on the world, drifting slowly.
 fn shafts(p: vec3<f32>) -> f32 {
     let across = p.x * 0.83 + p.z * 0.35 + p.y * 0.6;
@@ -132,8 +153,8 @@ fn vertex(given: Vertex) -> VertexOutput {
     out.uv_b = v.uv_b;
     out.color = v.color;
     if v.color.z > 0.5 {
-        if blob.town.y > 0.5 {
-            // On a flat wall or roof strokes lie flat, as paint does.
+        if blob.town.y > 0.5 || v.color.w > 3.5 {
+            // On a flat wall, roof or stone strokes lie flat, as paint does.
             let run = (shape * vec4(v.tangent.xyz, 0.0)).xyz;
             let side = (shape * vec4(cross(v.normal, v.tangent.xyz), 0.0)).xyz;
             corner += run * v.color.x + side * v.color.y + out.world_normal * (0.02 + 0.02 * fract(v.color.z));
@@ -162,6 +183,28 @@ fn vertex(given: Vertex) -> VertexOutput {
         // Lie a little deeper than the form, so eyes and the like stay clear.
         // Grass and shore do the opposite: they cut back into what they touch.
         corner += to_eye * select(-0.2 * wide, 0.5, blob.more.x > 1.5);
+        // Leaves and grass move with the wind. A leaf far away stays still.
+        let grows = v.color.w > 1.5;
+        if grows && blob.look.z < 0.5 {
+            let blade = v.color.w > 2.5;
+            let tip = step(0.0, v.color.x);
+            let near = 1.0 - smoothstep(18.0, 45.0, distance(corner.xz, blob.walker.xz));
+            corner += wind(out.world_position.xyz) * near * select(0.045 + 0.02 * tip, 0.05 * tip, blade);
+            if blade {
+                // Grass underfoot lies down, its tips pointing away from the feet.
+                let off = out.world_position.xz - blob.walker.xz;
+                let far = length(off);
+                let press = tip * (1.0 - smoothstep(0.25, 1.3, far));
+                let turn = off / max(far, 0.05) * press;
+                corner += vec3(turn.x * 0.5, -0.34 * press, turn.y * 0.5);
+            } else {
+                // A bush makes room for whoever walks through it.
+                let off = out.world_position.xyz - blob.walker.xyz;
+                let far = length(off.xz);
+                let low = 1.0 - smoothstep(1.2, 1.8, off.y);
+                corner += vec3(off.x, 0.0, off.z) / max(far, 0.05) * 0.3 * low * (1.0 - smoothstep(0.2, 1.0, far));
+            }
+        }
         if facing < -0.3 || (is_edge && abs(facing) > 0.5) {
             corner = out.world_position.xyz;
         } else if is_edge {
@@ -333,6 +376,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         let over = abs(in.uv - 0.5) * 2.0 + (p.middle - 0.5) * 0.06;
         color *= 1.0 - 0.85 * flat * smoothstep(0.98, 1.02, max(over.x, over.y));
     }
+
+    color = calm_reds(color);
 
     // To a spirit the world is a pencil drawing on cold paper.
     color = mix(color, vec3(0.80, 0.90, 1.0) * (0.10 + 0.95 * grey(color)), 0.88 * blob.tone.z);

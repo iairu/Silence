@@ -3,7 +3,9 @@
 use crate::Game;
 use crate::brushwork;
 use crate::dress;
+use crate::face;
 use crate::look::{BlobMaterial, Look, Paint};
+use crate::props;
 use crate::stage::{Stands, ground};
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::mesh::{Indices, PrimitiveTopology};
@@ -56,6 +58,14 @@ pub struct Kit {
     pill: Handle<Mesh>,
     cone: Handle<Mesh>,
     slab: Handle<Mesh>,
+    /// A smooth thin thing, such as the handle of a broom.
+    stick: Handle<Mesh>,
+    head: Handle<Mesh>,
+    /// The part of a head a face is painted on.
+    front: Handle<Mesh>,
+    locks: Handle<Mesh>,
+    /// The faces of everybody one can play.
+    pub faces: HashMap<&'static str, Handle<StandardMaterial>>,
     disc: Handle<Mesh>,
     ring: Handle<Mesh>,
     fan: Handle<Mesh>,
@@ -91,12 +101,6 @@ const FOES: [Foe; 15] = [
     Foe::Sheaf,
 ];
 
-const PAINTS: [&str; 28] = [
-    "cloth", "skin", "steel", "wood", "boar", "spitter", "mauler", "warden", "dark", "bone",
-    "fire", "wave", "seeker", "robe", "spirit", "cream", "crimson", "navy", "violet", "green",
-    "teal", "gold", "ginger", "brown", "silver", "tan", "post", "flour",
-];
-
 #[derive(Clone)]
 struct Rig {
     root: Entity,
@@ -125,6 +129,8 @@ struct Cast {
     others: Vec<Entity>,
     /// Glints over what a quest wants looked at, and where they are.
     glints: Vec<(V2, [Entity; 2])>,
+    /// What quests are about: where it stands, whose it is, and whether its lamp burns.
+    props: Vec<(Entity, &'static str, usize, bool)>,
     /// What third blows left on the ground.
     ground: HashMap<u32, Entity>,
     /// The number of the place all these stand in.
@@ -194,8 +200,10 @@ fn prepare(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut plain: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
     paint: Res<Paint>,
 ) {
+    let faces = dress::heroes().map(|(who, d)| (who, plain.add(face(&mut images, d)))).collect();
     let mut see_through = |c: Color| {
         plain.add(StandardMaterial {
             base_color: c,
@@ -213,6 +221,11 @@ fn prepare(
         )),
         cone: meshes.add(brushwork::pole(Cone { radius: 0.5, height: 1.0 }.into())),
         slab: meshes.add(brushwork::slab()),
+        stick: meshes.add(Cylinder::new(0.5, 2.0).mesh().resolution(10).build()),
+        head: meshes.add(face::head()),
+        front: meshes.add(face::front()),
+        locks: meshes.add(brushwork::locks()),
+        faces,
         disc: meshes.add(Circle::new(1.0)),
         ring: meshes.add(Annulus::new(0.93, 1.0)),
         fan: meshes.add(CircularSector::new(1.0, 1.0)),
@@ -239,13 +252,32 @@ fn prepare(
             see_through(Color::srgb(0.62, 0.86, 1.0)),
             see_through(Color::srgb(0.78, 0.45, 1.0)),
         ],
-        paint: PAINTS.iter().map(|&n| (n, paint.get(n))).collect(),
+        paint: paint.by_name.clone(),
     };
     commands.insert_resource(kit);
 }
 
+/// A face as a sheet of paint that takes the light of the place.
+fn face(images: &mut Assets<Image>, d: &dress::Person) -> StandardMaterial {
+    StandardMaterial {
+        base_color_texture: Some(images.add(face::paint(d))),
+        alpha_mode: AlphaMode::Blend,
+        perceptual_roughness: 0.9,
+        reflectance: 0.1,
+        depth_bias: 1.0,
+        ..default()
+    }
+}
+
 /// Puts everybody and everything that waits in a place where it belongs.
-fn settle(mut commands: Commands, kit: Res<Kit>, game: Res<Game>, mut cast: ResMut<Cast>) {
+fn settle(
+    mut commands: Commands,
+    kit: Res<Kit>,
+    game: Res<Game>,
+    mut cast: ResMut<Cast>,
+    mut images: ResMut<Assets<Image>>,
+    mut plain: ResMut<Assets<StandardMaterial>>,
+) {
     let land = game.rules.land();
     if cast.place == Some(land.index()) {
         return;
@@ -274,14 +306,21 @@ fn settle(mut commands: Commands, kit: Res<Kit>, game: Res<Game>, mut cast: ResM
         let healer = spawn_healer(&mut commands, &kit, at);
         cast.healers.push(healer);
     }
-    for (i, person) in land.people.iter().enumerate() {
+    for person in &land.people {
+        let d = dress::townsperson(&land.id, &person.who);
+        let paint = plain.add(face(&mut images, &d));
+        let size = Transform::from_scale(Vec3::splat(dress::tall(&d, person.at.x)));
         let mut body = Entity::PLACEHOLDER;
         let mut root = commands.spawn(Stands(person.at));
         root.with_children(|p| {
             let child = (Transform::default(), Visibility::default());
             body = p
                 .spawn(child)
-                .with_children(|p| dress::townsfolk(p, &kit, land.index() * 7 + i * 3))
+                .with_children(|p| {
+                    p.spawn((size, Visibility::default())).with_children(|p| {
+                        dress::figure(p, &kit, &d, Some(&paint), false, false);
+                    });
+                })
                 .id();
         });
         cast.people.push((root.id(), body));
@@ -330,6 +369,24 @@ fn draw_glints(
     mut transforms: Query<&mut Transform>,
 ) {
     let spots = game.rules.spots();
+    // A lamp burns from the moment it was lit, so it is built anew.
+    let old = std::mem::take(&mut cast.props);
+    for (id, i, at) in rpg_core::quest::things(game.rules.land()) {
+        let lit = game.rules.looks(id) > i;
+        let same = old.iter().find(|p| (p.1, p.2, p.3) == (id, i, lit));
+        let root = same.map_or_else(
+            || {
+                let mut root = commands.spawn(Stands(at));
+                root.with_children(|p| props::stand(p, &kit, id, i, lit));
+                root.id()
+            },
+            |p| p.0,
+        );
+        cast.props.push((root, id, i, lit));
+    }
+    for (gone, ..) in old.into_iter().filter(|o| !cast.props.iter().any(|p| p.0 == o.0)) {
+        commands.entity(gone).despawn();
+    }
     cast.glints.retain(|(at, [root, _])| {
         let keep = spots.contains(at);
         if !keep {
@@ -349,7 +406,7 @@ fn draw_glints(
         let mut root = commands.spawn(Stands(at));
         root.with_children(|p| {
             light = p
-                .spawn((Transform::from_xyz(0.0, 0.9, 0.0), Visibility::default()))
+                .spawn((Transform::from_xyz(0.0, 1.6, 0.0), Visibility::default()))
                 .with_children(|p| {
                     for (i, big) in [0.13, 0.09, 0.06].into_iter().enumerate() {
                         let (s, c) = (i as f32 * 2.1).sin_cos();
@@ -366,19 +423,35 @@ fn draw_glints(
 type Part = (Mesh3d, MeshMaterial3d<BlobMaterial>, Transform);
 
 impl Kit {
-    pub fn part(&self, mesh: &str, paint: &str, at: [f32; 3], scale: [f32; 3]) -> Part {
-        let mesh = match mesh {
+    pub fn mesh(&self, name: &str) -> Handle<Mesh> {
+        let mesh = match name {
             "ball" => &self.ball,
             "dot" => &self.dot,
             "pill" => &self.pill,
             "cone" => &self.cone,
+            "stick" => &self.stick,
+            "head" => &self.head,
+            "locks" => &self.locks,
             _ => &self.slab,
         };
+        mesh.clone()
+    }
+
+    pub fn paint(&self, name: &str) -> Handle<BlobMaterial> {
+        self.paint[name].clone()
+    }
+
+    pub fn part(&self, mesh: &str, paint: &str, at: [f32; 3], scale: [f32; 3]) -> Part {
         (
-            Mesh3d(mesh.clone()),
+            Mesh3d(self.mesh(mesh)),
             MeshMaterial3d(self.paint[paint].clone()),
             Transform::from_translation(at.into()).with_scale(scale.into()),
         )
+    }
+
+    /// A painted face, to be put where a head is.
+    pub fn face(&self, paint: &Handle<StandardMaterial>) -> impl Bundle + use<> {
+        (Mesh3d(self.front.clone()), MeshMaterial3d(paint.clone()), NotShadowCaster)
     }
 
     fn flat(&self, mesh: &Handle<Mesh>, material: &Handle<StandardMaterial>) -> impl Bundle {
@@ -407,12 +480,13 @@ fn yaw(facing: V2) -> Quat {
 
 // ---- player -----------------------------------------------------------------
 
-/// Who it is, what they hold, whether it is still what they set out with, and
-/// whether they have fallen. Any change builds the figure anew.
-type Figure = (Who, Kind, bool, bool);
+/// Who it is, what they hold, whether it is still what they set out with, whether they
+/// have fallen, whether they wear a borrowed hat, and whether it is dark here. Any change builds the
+/// figure anew.
+type Figure = (Who, Kind, bool, bool, bool, bool);
 
 fn spawn_player(commands: &mut Commands, kit: &Kit, figure: Figure, at: V2) -> Rig {
-    let (who, weapon, own, spirit) = figure;
+    let (who, weapon, own, spirit, lent, dark) = figure;
     let mut body = Entity::PLACEHOLDER;
     let mut arm = Entity::PLACEHOLDER;
     let root = commands
@@ -421,8 +495,10 @@ fn spawn_player(commands: &mut Commands, kit: &Kit, figure: Figure, at: V2) -> R
             body = p
                 .spawn((Transform::default(), Visibility::default()))
                 .with_children(|p| {
-                    dress::clothes(p, kit, who, spirit);
-                    if !spirit {
+                    dress::clothes(p, kit, who, spirit, lent);
+                    if dark && !spirit {
+                        dress::torch(p, kit);
+                    } else if !spirit {
                         match (who, weapon) {
                             (Who::Hearthkeeper, Kind::Blade) => {
                                 dress::shield(p, kit, "steel", "dark")
@@ -437,6 +513,12 @@ fn spawn_player(commands: &mut Commands, kit: &Kit, figure: Figure, at: V2) -> R
                         .with_children(|p| {
                             if !spirit && !(own && dress::tool(p, kit, who)) {
                                 weapon_parts(p, kit, weapon);
+                                p.spawn(kit.part(
+                                    "dot",
+                                    dress::hand(who),
+                                    [0.0, 0.0, 0.1],
+                                    [0.07; 3],
+                                ));
                             }
                         })
                         .id();
@@ -448,7 +530,6 @@ fn spawn_player(commands: &mut Commands, kit: &Kit, figure: Figure, at: V2) -> R
 }
 
 fn weapon_parts(p: &mut ChildSpawnerCommands, kit: &Kit, weapon: Kind) {
-    p.spawn(kit.part("dot", "skin", [0.0, 0.0, 0.1], [0.12, 0.12, 0.12]));
     match weapon {
         Kind::Greatsword => {
             p.spawn(kit.part("slab", "wood", [0.0, 0.0, 0.1], [0.08, 0.08, 0.5]));
@@ -488,7 +569,14 @@ fn draw_player(
 ) {
     let (hero, b) = (&game.rules.hero, &game.rules.body);
     let kind = hero.weapon.kind;
-    let figure = (hero.who, kind, hero.weapon.id == FIRST, b.spirit);
+    let figure = (
+        hero.who,
+        kind,
+        hero.weapon.id == FIRST,
+        b.spirit,
+        game.rules.borrowed_hat(),
+        game.rules.land().dark(),
+    );
     if cast.player.as_ref().is_none_or(|p| p.1 != figure) {
         if let Some((old, _)) = cast.player.take() {
             commands.entity(old.root).despawn();

@@ -12,6 +12,8 @@ export const PLACES = Object.fromEntries(LIST.map(([key, title, painting, drawin
 const START = "noonstead";
 /// The place with this number in the game.
 export const byNumber = (n) => PLACES[LIST[n - 1]?.[0]];
+/// Where the ways from a place lead: from a town its roads, from a road its two towns.
+export const around = (p) => Object.values(PLACES).filter((o) => o.number && (p.look ? p.key.split("-").includes(o.key) : o.look && o.key.split("-").includes(p.key)));
 /// The tune of a place. Every road of one kind shares one.
 const ROAD = { passable: "road-safe", overgrown: "road-dangerous", devotable: "road-devotable", forbidden: "road-dangerous" };
 export const tune = (p) => ROAD[p.look] ?? p.key;

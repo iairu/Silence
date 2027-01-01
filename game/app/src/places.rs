@@ -6,14 +6,14 @@
 
 use crate::Game;
 use crate::brushwork;
-use crate::look::{BlobMaterial, Paint};
+use crate::look::{BlobMaterial, Grows, Paint};
 use crate::stage::{Border, Hangs, Hilly, Sky, Stands, campfire, sky};
 use bevy::asset::RenderAssetUsages;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
-use rpg_core::land::{Land, MEADOW, Prop};
-use rpg_core::math::v2;
+use rpg_core::land::{Land, MEADOW, Prop, hard};
+use rpg_core::math::{Rng, V2, v2};
 
 pub struct PlacesPlugin;
 
@@ -25,7 +25,7 @@ impl Plugin for PlacesPlugin {
 
 /// Belongs to the place that stands now, and goes with it.
 #[derive(Component)]
-struct Built;
+pub struct Built;
 
 /// What everything is put together from.
 #[derive(Resource)]
@@ -35,8 +35,11 @@ pub struct Shapes {
     pub trunk: Handle<Mesh>,
     pub slab: Handle<Mesh>,
     /// In the order of `SHAPES` in `scripts/towns.py`.
-    parts: [Handle<Mesh>; 16],
-    crowns: [Handle<Mesh>; 4],
+    pub parts: [Handle<Mesh>; 16],
+    pub crowns: [Handle<Mesh>; 4],
+    pub bush: Handle<Mesh>,
+    /// A hewn stone, one unit wide.
+    pub block: Handle<Mesh>,
     sky: Handle<Mesh>,
 }
 
@@ -70,6 +73,8 @@ impl Shapes {
                 add(brushwork::stick()),
             ],
             crowns: brushwork::crowns().map(&mut add),
+            block: add(brushwork::block()),
+            bush: add(brushwork::bush()),
             leaves: add(brushwork::leaves()),
             trunk: add(brushwork::pole(capsule)),
             sky: add(sky(230.0, 130.0)),
@@ -115,7 +120,59 @@ fn hills(land: &Land) -> Mesh {
         .with_inserted_indices(Indices::U32(faces))
 }
 
-fn raise(
+/// Bushes stand where the map has grass, clear of everything one walks up to. They are
+/// soft: one can walk through them. Each takes the colour of the nearest tree.
+fn bushes(commands: &mut Commands, land: &Land, shapes: &Shapes, paint: &Paint) {
+    let mut rng = Rng::new(0xB054 + land.index() as u32);
+    let mut stood: Vec<V2> = vec![];
+    for (colour, size, x, y, spots) in &land.drawn.grow {
+        for &[dx, dy] in spots.as_chunks::<2>().0 {
+            let here = v2(x + dx * size, y + dy * size);
+            let at = land.mid + here;
+            let (pick, grow, turn, berry) = (rng.unit(), rng.unit(), rng.unit(), rng.unit());
+            let crowded = || {
+                let busy = land.people.iter().map(|p| p.at).chain(land.healers.iter().copied());
+                let busy = busy.chain(land.exits.iter().map(|e| e.at)).chain([land.camp]);
+                busy.chain(rpg_core::quest::things(land).map(|t| t.2)).any(|b| b.dist(at) < 3.0)
+                    || stood.iter().any(|b| b.dist(at) < 5.0)
+            };
+            if pick > 0.12 || hard(at, 0.7) || land.wet(at) || crowded() {
+                continue;
+            }
+            stood.push(at);
+            let tree = land.drawn.trees.iter().filter(|t| t.0 < 2);
+            let far = |t: &&(u8, usize, f32, f32, f32)| v2(t.2, t.3).dist(here);
+            let leaves = tree.min_by(|a, b| far(a).total_cmp(&far(b))).map_or(*colour, |t| t.1);
+            let size = 1.1 + 0.9 * grow;
+            commands.spawn((Stands(at), Built)).with_children(|p| {
+                let leaves = (
+                    Mesh3d(shapes.bush.clone()),
+                    MeshMaterial3d(paint.of_place(leaves)),
+                    Transform::from_rotation(Quat::from_rotation_y(turn * std::f32::consts::TAU))
+                        .with_scale(Vec3::new(size, size * (0.8 + 0.3 * berry), size)),
+                    Grows,
+                );
+                p.spawn(leaves);
+                // Every third one carries berries or blossom.
+                let name = ["crimson", "cream", "gold"][(berry * 9.0) as usize % 3];
+                for i in 0..if berry < 0.35 { 7 } else { 0 } {
+                    let a = i as f32 * 2.4 + turn;
+                    let up = 0.3 + 0.07 * i as f32;
+                    let out = 0.42 * (1.0 - (up - 0.3).powi(2));
+                    p.spawn((
+                        Mesh3d(shapes.parts[9].clone()),
+                        MeshMaterial3d(paint.get(name)),
+                        Transform::from_xyz(a.cos() * out * size, up * size, a.sin() * out * size)
+                            .with_scale(Vec3::splat(0.07)),
+                        NotShadowCaster,
+                    ));
+                }
+            });
+        }
+    }
+}
+
+pub fn raise(
     mut commands: Commands,
     game: Res<Game>,
     shapes: Res<Shapes>,
@@ -181,9 +238,20 @@ fn raise(
         });
     }
     let drawn = &land.drawn;
-    let trees = drawn.trees.iter().map(|t| (t, false));
-    for (&(kind, colour, x, y, size), border) in trees.chain(drawn.border.iter().map(|t| (t, true)))
-    {
+    let trees = drawn.trees.iter().map(|t| (*t, false));
+    // Behind the trees around the place stand more of them, further up the slopes.
+    let border = drawn.border.iter().enumerate().flat_map(|(i, t)| {
+        (0..3).map(move |row| {
+            let turn = 0.05 * row as f32 * if i % 2 == 0 { 1.0 } else { -1.0 };
+            let at = v2(t.2, t.3);
+            let out = 1.0 + (0.13 + 0.03 * (i % 3) as f32) * row as f32;
+            let (s, c) = turn.sin_cos();
+            let size = t.4 * (1.0 + 0.16 * row as f32);
+            let at = v2(at.x * c - at.y * s, at.x * s + at.y * c) * out;
+            ((t.0, t.1, at.x, at.y, size), true)
+        })
+    });
+    for ((kind, colour, x, y, size), border) in trees.chain(border) {
         let mut root = commands.spawn((Stands(land.mid + v2(x, y)), Built));
         if border {
             root.insert(Border);
@@ -199,6 +267,7 @@ fn raise(
                     .with_scale(Vec3::new(slim, tall, slim) * size),
             ));
             p.spawn((
+                Grows,
                 Mesh3d(shapes.crowns[kind as usize % 4].clone()),
                 MeshMaterial3d(paint.of_place(colour)),
                 Transform::from_rotation(Quat::from_rotation_y(x * 1.7 + y))
@@ -221,9 +290,11 @@ fn raise(
                 MeshMaterial3d(paint.of_place(*colour)),
                 Transform::from_scale(Vec3::splat(*size)),
                 NotShadowCaster,
+                Grows,
             ));
         }
     }
+    bushes(&mut commands, land, &shapes, &paint);
     for &(_, at, size) in land.props.iter().filter(|p| p.0 == Prop::Rock) {
         commands.spawn((Stands(at), Built)).with_children(|p| {
             for (x, y, z, r) in [(0.0, 0.45, 0.0, 1.0), (0.7, 0.25, 0.35, 0.45)] {

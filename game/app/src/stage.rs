@@ -8,7 +8,8 @@
 use crate::Game;
 use crate::bridge::with;
 use crate::brushwork;
-use crate::look::{BlobMaterial, Light, Look, Paint, smooth};
+use crate::flame::Burns;
+use crate::look::{BlobMaterial, Grows, Light, Look, Paint, smooth};
 use crate::places::Shapes;
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::Exposure;
@@ -52,9 +53,6 @@ pub struct Hilly;
 /// Sun shafts, hidden on the map.
 #[derive(Component)]
 struct Shaft(f32);
-
-#[derive(Component)]
-pub struct Flame;
 
 /// The painted sky, seen only in 3D.
 #[derive(Component)]
@@ -264,7 +262,7 @@ fn build(
         commands.spawn(Stands(at)).with_children(|p| {
             let mut blades = part(&tuft, "grass", Vec3::ZERO, Vec3::splat(size));
             blades.2.rotation = Quat::from_rotation_y(a.sin() * 0.5);
-            p.spawn((blades, NotShadowCaster));
+            p.spawn((blades, NotShadowCaster, Grows));
         });
     }
     // Far hills: only the widest blur, so they read as distance.
@@ -321,13 +319,17 @@ pub fn campfire(at: &mut EntityCommands, paint: &Paint, shapes: &Shapes) {
                     .with_scale(Vec3::new(0.5, 0.65, 0.5)),
             ));
         }
-        p.spawn((
-            Mesh3d(shapes.stone.clone()),
-            MeshMaterial3d(paint.get("fire")),
-            Transform::from_xyz(0.0, 0.55, 0.0).with_scale(Vec3::new(0.3, 0.55, 0.3)),
-            Flame,
-            NotShadowCaster,
-        ));
+        for i in 0..7 {
+            let (s, c) = (i as f32 * TAU / 7.0).sin_cos();
+            p.spawn((
+                Mesh3d(shapes.stone.clone()),
+                MeshMaterial3d(paint.get("stone")),
+                Transform::from_xyz(s * 0.72, 0.08, c * 0.72)
+                    .with_rotation(Quat::from_rotation_y(i as f32 * 1.9))
+                    .with_scale(Vec3::new(0.24, 0.17, 0.2)),
+            ));
+        }
+        p.spawn((Burns::new(0.62), Transform::from_xyz(0.0, 0.28, 0.0), Visibility::default()));
     });
 }
 
@@ -566,19 +568,11 @@ fn aim_camera(
     }
 }
 
-fn flicker(
-    time: Res<Time>,
-    look: Res<Look>,
-    mut flames: Query<&mut Transform, (With<Flame>, Without<Shaft>)>,
-    mut shafts: Query<(&Shaft, &mut Transform), Without<Flame>>,
-) {
+fn flicker(time: Res<Time>, look: Res<Look>, mut shafts: Query<(&Shaft, &mut Transform)>) {
     if look.calm {
         return;
     }
     let t = time.elapsed_secs();
-    for mut f in &mut flames {
-        f.scale.y = 0.55 + 0.08 * (t * 9.0).sin() + 0.04 * (t * 23.0).sin();
-    }
     for (s, mut shaft) in &mut shafts {
         shaft.scale.x = 1.0 + 0.35 * (t * 0.5 + s.0 * 1.7).sin();
     }

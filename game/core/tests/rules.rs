@@ -717,7 +717,7 @@ fn a_way_opens_once_somebody_has_told_it() {
     walk_out(&mut w, on).unwrap();
     w.command(Command::Arrive);
     assert!(w.land().id != town.id && w.unseen.wounds == [0.0; 2] && !w.goals.chests[0]);
-    w.command(Command::Go { place });
+    w.command(Command::Go { place, at: None });
     w.command(Command::Arrive);
     w.side = on;
     walk_out(&mut w, back).unwrap();
@@ -726,26 +726,37 @@ fn a_way_opens_once_somebody_has_told_it() {
 }
 
 #[test]
-fn one_can_run_back_only_in_the_first_third_of_a_road() {
-    for far in [0.2, 0.5] {
-        let mut w = World::new(1);
-        let road = rpg_core::land::lands().iter().position(|l| l.id == "ashmere-noonstead");
-        w.command(Command::Go { place: road.unwrap() });
-        w.command(Command::Arrive);
-        let (e, half) = (&w.land().exits[0], w.land().half.x);
-        w.foes.clear();
-        for _ in 0..10 {
-            w.step(WALK);
-        }
-        w.body.at.x = e.at.x + 2.0 * half * far;
-        w.step(WALK);
-        assert_eq!(w.deep, far > 0.4);
+fn one_can_turn_back_on_a_road_unless_a_fight_there_is_unfinished() {
+    let mut w = World::new(1);
+    w.command(Command::KnowAll);
+    let road = rpg_core::land::lands().iter().position(|l| l.id == "ashmere-noonstead");
+    w.command(Command::Go { place: road.unwrap(), at: None });
+    w.command(Command::Arrive);
+    let e = &w.land().exits[0];
+    let far = w.land().mid;
+    let tries_to_leave = |w: &mut World| {
         w.body.at = e.come;
         w.step(WALK);
-        let held = w.walked() > 0.3;
-        assert_eq!(held, far > 0.4, "{far}");
-        assert_eq!(w.notice.is_some(), held);
-    }
+        w.body.at = e.at;
+        w.events.clear();
+        w.step(WALK);
+        w.events.iter().any(|e| matches!(e, Event::Leave { .. }))
+    };
+    // A fight begins far down the road. Until all of them are beaten there is no way back.
+    w.foes.truncate(1);
+    w.foes.push(Enemy::new(900, Foe::Boar, far, 1.0));
+    w.foes.push(Enemy::new(901, Foe::Boar, far + v2(40.0, 0.0), 1.0));
+    w.foes.remove(0);
+    w.body.at = far + v2(-3.0, 0.0);
+    w.step(WALK);
+    w.step(WALK);
+    assert!(w.held && w.foes[0].in_fight() && !w.foes[1].in_fight());
+    assert!(!tries_to_leave(&mut w));
+    assert!(w.notice.is_some_and(|n| n.contains("fight")));
+    w.foes.remove(0);
+    assert!(!tries_to_leave(&mut w), "the other one is still there");
+    w.foes.clear();
+    assert!(tries_to_leave(&mut w));
 }
 
 #[test]
@@ -768,7 +779,7 @@ fn a_spirit_on_a_road_walks_on_to_a_healer() {
 
 fn go_to(w: &mut World, place: &str) {
     if place != w.land().id {
-        w.command(Command::Go { place: Land::named(place).unwrap().index() });
+        w.command(Command::Go { place: Land::named(place).unwrap().index(), at: None });
         w.command(Command::Arrive);
     }
 }

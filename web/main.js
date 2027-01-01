@@ -33,10 +33,16 @@ function fit() {
   s.transform = `scale(${1 / scale})`;
 }
 
+/// How the world is painted.
+function look() {
+  const s = settings;
+  game.set_look(mapOpen, s.base, s.step, s.strokes, s.rich, debug.reds(), s.blur, s.contrast, s.calm, s.bars, s.colours === "map", s.view === "3D");
+}
+
 function apply() {
   fit();
+  look();
   const s = settings;
-  game.set_look(mapOpen, s.base, s.step, s.strokes, s.rich, s.blur, s.contrast, s.calm, s.bars, s.colours === "map", s.view === "3D");
   root.classList.toggle("contrast", settings.contrast);
   root.classList.toggle("calm", settings.calm);
   root.classList.toggle("mirror", settings.mirror);
@@ -58,8 +64,11 @@ const plain = (json) => json.replace(/[‘’]/g, "'").replace(/[“”]/g, '\\"
 
 /// True while a painting hides the world, so that the brush has the graphics card for itself.
 let unseen = false;
-const cover = (on) => { unseen = on; pace(); };
-const pace = () => loaded && game.set_pace(settings.speed, !playing || mapOpen || busy() || travelling || document.hidden, unseen || (!playing && !places.isOpen()));
+let hiding;
+const cover = (on) => { clearTimeout(hiding); unseen = on; pace(); };
+/// Hides it once the painting is there. Loading can be quicker than that: then it never hides.
+const coverSoon = () => { clearTimeout(hiding); hiding = setTimeout(cover, 300, true); };
+const pace = () => loaded && game.set_pace(settings.speed, !playing || mapOpen || busy() || travelling || document.hidden, unseen || (!playing && !places.isOpen()), playing && menu.isOpen());
 
 /// The save on this device, or null. Some private windows refuse to answer.
 function stored() {
@@ -373,7 +382,7 @@ async function travel(number) {
   input.letGo();
   music(places.tune(to));
   places.show(to.key, ends[1] ? "road" : "arrive", ends.find((e) => e !== from));
-  setTimeout(() => { if (travelling && !arrived) cover(true); }, 300);
+  coverSoon();
   await bring(to, (share) => places.progress(0.85 * share));
   const there = new Promise((done) => { arrived = done; });
   cover(false);
@@ -388,6 +397,30 @@ async function travel(number) {
   showGoal();
 }
 
+/// What one sees through the gateway from one place to another: its painting. At the edge
+/// of a town that is the road, with the town it leads to small at its end.
+async function distance(from, to) {
+  const canvas = new OffscreenCanvas(480, 270);
+  const c = canvas.getContext("2d", { willReadFrequently: true });
+  const painting = async (p) => createImageBitmap(await (await fetch(places.files(p)[1])).blob(), { resizeWidth: 480, resizeHeight: 270, resizeQuality: "high" });
+  const end = to.look && places.around(to).find((p) => p !== from);
+  if (end) {
+    c.drawImage(await painting(end), 150, 88, 180, 101);
+    c.globalCompositeOperation = "destination-in";
+    const soft = c.createRadialGradient(0, 0, 0.25, 0, 0, 1);
+    soft.addColorStop(0, "#000");
+    soft.addColorStop(1, "#0000");
+    c.setTransform(76, 0, 0, 46, 240, 140);
+    c.fillStyle = soft;
+    c.fillRect(-9, -9, 18, 18);
+    c.resetTransform();
+    c.globalCompositeOperation = "destination-over";
+  }
+  c.drawImage(await painting(to), 0, 0);
+  const d = c.getImageData(0, 0, 480, 270);
+  return [480, new Uint8Array(d.data.buffer)];
+}
+
 /// Hands the ground and the sky of a place to the game.
 async function bring(place, tell) {
   let done = 0;
@@ -397,6 +430,7 @@ async function bring(place, tell) {
     return sheet;
   }));
   for (const sheet of sheets) game.add_sheet(...sheet);
+  for (const to of places.around(place)) game.add_gate(to.number, ...await distance(place, to));
 }
 
 /// Fetches what the next places need, so that the way there is short, one file at a time.
@@ -426,7 +460,7 @@ async function leave() {
   playing = false;
   pace();
   places.show(place(), "leave");
-  setTimeout(() => cover(true), 300);
+  coverSoon();
   const saved = new Promise((done) => { left = done; });
   // The test level is never saved. The journey is as it was before.
   if (view.demo) game.command('{"do":"return"}');
@@ -462,6 +496,7 @@ menu.setup({
 
 const openDebug = () => { input.letGo(); debug.open(); pace(); };
 debug.setup({
+  look: () => look(),
   filter: (table, blur) => game.set_filter(table, blur),
   command: (c) => game.command(JSON.stringify(c)),
   ready: () => playing && !menu.isOpen(),

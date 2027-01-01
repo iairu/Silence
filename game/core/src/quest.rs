@@ -130,6 +130,15 @@ pub static QUESTS: LazyLock<Vec<Quest>> = LazyLock::new(|| {
     all
 });
 
+/// Everything quests want looked at in this place: which quest, the how manieth, and where.
+pub fn things(land: &Land) -> impl Iterator<Item = (&'static str, usize, V2)> + use<'_> {
+    let here = |q: &&'static Quest| q.place == land.id;
+    QUESTS
+        .iter()
+        .filter(here)
+        .flat_map(|q| q.spots.iter().enumerate().map(|(i, s)| (q.id.as_str(), i, s.at)))
+}
+
 impl Quest {
     /// Whether this enemy is one of those the quest is about.
     fn hunts(&self, foe: Foe, home: V2) -> bool {
@@ -182,6 +191,11 @@ impl World {
         })
     }
 
+    /// How many things of a quest the player has looked at.
+    pub fn looks(&self, id: &str) -> usize {
+        self.heard.quests.get(id).map_or(0, |p| p.seen)
+    }
+
     /// Where something waits to be looked at.
     pub fn spots(&self) -> Vec<V2> {
         self.next_spots().map(|s| s.1.at).collect()
@@ -191,11 +205,17 @@ impl World {
         self.next_spots().find(|s| s.1.at.dist(self.body.at) < 1.8)
     }
 
-    /// What a quest wants the player to do now.
-    pub(crate) fn quest_goal(&self) -> Option<&'static str> {
+    /// Whether the player wears the hat that somebody gave them for the walk.
+    pub fn borrowed_hat(&self) -> bool {
+        self.heard.quests.get("hat").is_some_and(|p| p.said.is_none() && p.seen < 3)
+    }
+
+    /// What a quest wants the player to do now, and whether only the way back is left.
+    pub(crate) fn quest_goal(&self) -> Option<(&'static str, bool)> {
         self.quests_around().find_map(|(_, q)| {
             self.progress(q).filter(|p| p.said.is_none())?;
-            Some(if self.ready(q) { q.home.as_str() } else { q.task.as_str() })
+            let ready = self.ready(q);
+            Some((if ready { q.home.as_str() } else { q.task.as_str() }, ready))
         })
     }
 
