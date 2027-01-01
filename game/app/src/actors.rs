@@ -339,9 +339,18 @@ fn settle(
         });
         cast.people.push((root.id(), body));
     }
-    // Those who stand here only for something one comes across.
+    // Those who stand here only for something one comes across, or to watch somebody practise.
     let quests = rpg_core::quest::QUESTS.iter().filter(|q| q.place == land.id);
-    for (town, c) in quests.flat_map(|q| q.cast.iter().map(move |c| (&q.town, c))) {
+    let cast_of = quests.flat_map(|q| q.cast.iter().map(move |c| (&q.town, c.clone())));
+    let yard = game.rules.yard.is_some();
+    let bench = V2 { x: land.camp.x + 0.4, y: land.camp.y - 2.6 };
+    let bertil = yard.then(|| (&land.id, ("Bertil".to_string(), bench.x + 1.5, bench.y + 0.3)));
+    if yard {
+        let mut root = commands.spawn(Stands(bench));
+        root.with_children(|p| props::stand(p, &kit, "yard", 0, false));
+        cast.others.push(root.id());
+    }
+    for (town, c) in cast_of.chain(bertil) {
         let d = dress::townsperson(town, &c.0);
         let paint = plain.add(face(&mut images, &d));
         let size = Transform::from_scale(Vec3::splat(dress::tall(&d, c.1)));

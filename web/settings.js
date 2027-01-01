@@ -52,7 +52,7 @@ const start = {
   // How much of the curves shows: Ondrej wants a quarter of them over the maps' own colours.
   shows: { mapCurves: 0.25, curves: 1 },
   bars: false, strike: true, far: true, zones: true, glow: true, rate: true, zoom: 1, base: 0, step: 0, strokes: 1, rich: 1, blur: 1, contrast: matchMedia("(prefers-contrast: more)").matches,
-  calm: matchMedia("(prefers-reduced-motion: reduce)").matches, speed: 1, volume: 0.5, music: 0.6, size: 1,
+  yardSpeed: 1, yardNumbers: true, calm: matchMedia("(prefers-reduced-motion: reduce)").matches, speed: 1, volume: 0.5, music: 0.6, size: 1,
   colours: "map", view: "2.5D", turnSpeed: 1, curves: LOOK.curves, mapCurves: LOOK.mapCurves, smear: LOOK.smear, mapSmear: LOOK.mapSmear, mirror: false, sharp: false, reds: LOOK.reds, keys: { ...KEYS },
 };
 

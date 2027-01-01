@@ -42,7 +42,9 @@ button[aria-pressed=true], button[aria-selected=true] { background: var(--ink); 
 #hud button { pointer-events: auto; }
 #hud > * { text-shadow: 0 1px 3px #000, 0 0 2px #000; }
 /* Bars and numbers are there only for players who ask for them. */
-:root:not(.bars) :is(.vitals, #boss, #numbers) { display: none; }
+:root:not(.bars) :is(.vitals, #boss), :root:not(.bars, .counted) #numbers { display: none; }
+/* In the training yard, and only there, the player can read how it goes. */
+#yard { position: absolute; max-width: 38vw; left: 1rem; top: 30%; margin: 0; white-space: pre-line; padding: .5rem .9rem; border-radius: 1rem; background: #0d0c1499; } #yard:empty, .over #yard { display: none; }
 .unseen { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 #low { --low: 0; position: fixed; inset: 0; pointer-events: none; opacity: calc(var(--low) * .55 + min(var(--low) * 20, 1) * .45);
   background: radial-gradient(ellipse at center, transparent 46%, #a3101066 74%, #6d0009f2 108%); transition: opacity .4s; }

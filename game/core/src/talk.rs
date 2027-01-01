@@ -474,6 +474,7 @@ impl World {
     /// A night has passed.
     pub(crate) fn sleep_on_it(&mut self) {
         self.heard.taken.clear();
+        self.heard.bets = 0;
         for a in self.heard.anger.values_mut() {
             a.struck.retain(|_, nights| {
                 *nights -= 1;

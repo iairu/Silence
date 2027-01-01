@@ -24,6 +24,7 @@ pub mod tuning;
 pub mod weapons;
 pub mod who;
 pub mod world;
+pub mod yard;
 pub mod zones;
 
 pub use math::V2;

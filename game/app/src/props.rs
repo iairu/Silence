@@ -334,6 +334,22 @@ fn pieces(id: &str, i: usize, lit: bool) -> Vec<Piece> {
     let mut out = vec![];
     match (id, i) {
         ("pie", _) => out = table(["cream", "teal", "crimson"][i % 3]),
+        // A bench, a bucket, and a fence to hang a towel on.
+        ("yard", _) => {
+            out.extend([
+                ("slab", "wood", [0.0, 0.42, 0.0], [1.7, 0.10, 0.42]),
+                ("slab", "wood", [-0.7, 0.2, 0.0], [0.12, 0.4, 0.36]),
+                ("slab", "wood", [0.7, 0.2, 0.0], [0.12, 0.4, 0.36]),
+                ("stick", "wood", [-1.3, 0.2, 0.25], [0.44, 0.2, 0.44]),
+                ("stick", "steel", [-1.3, 0.3, 0.25], [0.47, 0.03, 0.47]),
+                ("slab", "wood", [0.3, 0.62, -0.8], [4.2, 0.12, 0.07]),
+                ("slab", "wood", [0.3, 1.02, -0.8], [4.2, 0.12, 0.07]),
+                ("slab", "cream", [-0.6, 0.86, -0.74], [0.5, 0.5, 0.05]),
+            ]);
+            for x in [-1.6, -0.3, 1.0, 2.3] {
+                out.push(("slab", "wood", [x, 0.6, -0.8], [0.13, 1.25, 0.13]));
+            }
+        }
         ("bell", _) => out.extend([
             ("slab", "wood", [0.0, 0.42, 0.0], [1.5, 0.10, 0.42]),
             ("slab", "wood", [-0.6, 0.2, 0.0], [0.12, 0.4, 0.36]),

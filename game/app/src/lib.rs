@@ -171,6 +171,7 @@ fn note(event: &Event, screen: &dyn Fn(V2) -> Value) -> Option<Value> {
         Event::LevelUp { level } => json!({"k": "level", "n": level}),
         Event::Got { text } => json!({"k": "got", "text": text}),
         Event::Rested => json!({"k": "rest"}),
+        Event::Yard => json!({"k": "yard"}),
         Event::Lifted { .. } => json!({"k": "lifted"}),
         Event::Fell => json!({"k": "fell"}),
         Event::Over => json!({"k": "over"}),
@@ -248,6 +249,30 @@ fn item(i: &rpg_core::items::Item, who: Who) -> Value {
     })
 }
 
+/// The training yard: who can stand there, how the fight goes, and what Bertil says.
+fn yard(w: &Rules, y: &rpg_core::yard::Yard) -> Value {
+    use rpg_core::yard::{ALL_BETS, Beat, STAKE};
+    let (coins, bets) = w.purse();
+    json!({
+        "on": y.on,
+        "said": y.said,
+        "met": w.met().iter().map(|f| json!({"id": f, "name": f.stats().name})).collect::<Vec<_>>(),
+        "shadow": y.shadow,
+        "time": y.time, "dealt": y.dealt.round(), "hits": y.hits,
+        "beat": y.beat.map(|b| match b {
+            Beat::Early(t) => format!("{t:.2} s too early"),
+            Beat::Right(t) => format!("right, {t:.2} s before the blow"),
+            Beat::Late(t) => format!("{t:.2} s too late"),
+        }),
+        "bet": y.bet.map(|b| json!({"id": b.0, "name": b.0.about().0, "stake": b.1})),
+        "limit": y.limit,
+        "coins": coins, "bets": bets, "most": STAKE,
+        "kinds": ALL_BETS.map(|b| json!({
+            "id": b, "name": b.about().0, "rule": b.about().1, "pays": b.about().2,
+        })),
+    })
+}
+
 fn picture(w: &Rules) -> Value {
     let (h, b) = (&w.hero, &w.body);
     let item = |i: &rpg_core::items::Item| item(i, h.who);
@@ -292,6 +317,7 @@ fn picture(w: &Rules) -> Value {
         "spirit": b.spirit,
         "over": w.over(),
         "demo": w.in_demo(),
+        "yard": w.yard.as_ref().map(|y| yard(w, y)),
         "abilities": ABILITIES.iter().zip(b.rests).enumerate().map(|(i, (a, left))| json!({
             "can": w.can(i), "from": LEVELS[i],
             "keys": a.keys, "name": a.name, "text": a.text, "rest": a.rest, "left": left.ceil(),

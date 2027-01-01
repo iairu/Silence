@@ -2374,3 +2374,80 @@ fn small_pasts_help_first_and_ask_for_something_later() {
     w.hero.equip(77);
     assert_eq!(w.hero.bag[0].past.as_ref().unwrap().fights, 0);
 }
+
+// ---- the training yard ---------------------------------------------------------------
+
+use rpg_core::yard::{BETS, Bet};
+
+/// Rests by a fire, closes the eyes, and has met a boar, a crow and the fence posts.
+fn in_the_yard() -> World {
+    let mut w = World::new(2);
+    w.heard.met.extend([Foe::Boar, Foe::Crow, Foe::Even]);
+    w.hero.scrap[1] = 20;
+    w.body.at = w.land().camp + v2(1.0, 0.5);
+    for _ in 0..2 {
+        w.step(Input { interact: true, ..Default::default() });
+        w.step(Input::default());
+    }
+    assert!(w.yard.is_some() && w.foes.is_empty());
+    w
+}
+
+fn bet(foe: Foe, other: Option<Foe>, bet: Bet, stake: u32) -> Command {
+    Command::Face { foe, other, bet: Some((bet, stake)) }
+}
+
+#[test]
+fn nothing_in_the_yard_is_real() {
+    let mut w = in_the_yard();
+    // A closed door: this one has not been met.
+    w.command(Command::Face { foe: Foe::Mauler, other: None, bet: None });
+    assert!(w.foes.is_empty());
+    w.command(Command::Face { foe: Foe::Even, other: None, bet: None });
+    assert_eq!(w.foes.len(), 3);
+    w.foes.iter_mut().for_each(|f| f.health = 0.0);
+    w.step(Input::default());
+    w.step(Input::default());
+    assert!(w.foes.is_empty() && w.drops.is_empty() && !w.yard.as_ref().unwrap().on);
+    // Falling only opens a mouth, and never the eyes.
+    w.command(Command::Face { foe: Foe::Boar, other: None, bet: None });
+    w.body.health = 1.0;
+    for _ in 0..60 * 20 {
+        w.step(Input::default());
+    }
+    assert!(!w.body.spirit && w.body.health > 50.0 && !w.yard.as_ref().unwrap().on);
+    w.command(Command::Yard);
+    assert!(w.yard.is_none() && !w.in_demo() && w.hero.xp == 0 && w.hero.scrap[1] == 20);
+}
+
+#[test]
+fn bertil_takes_three_bets_a_day_and_pays_at_once() {
+    let mut w = in_the_yard();
+    // Too many coins, no second shadow, and nothing off the rubbish heap.
+    for no in [
+        bet(Foe::Boar, None, Bet::Scratch, 21),
+        bet(Foe::Boar, None, Bet::Both, 5),
+        bet(Foe::Boar, None, Bet::WithThat, 5),
+    ] {
+        w.command(no);
+        assert!(w.foes.is_empty() && w.purse() == (20, BETS));
+    }
+    w.command(bet(Foe::Boar, None, Bet::Scratch, 5));
+    assert_eq!(w.purse(), (15, 2));
+    w.foes[0].health = 0.0;
+    w.step(Input::default());
+    w.step(Input::default());
+    assert_eq!(w.purse(), (30, 2));
+    // One quick blow, and this one is lost.
+    w.command(bet(Foe::Boar, Some(Foe::Crow), Bet::Both, 5));
+    w.step(Input::default());
+    assert!(w.yard.as_ref().unwrap().on);
+    w.command(bet(Foe::Boar, None, Bet::OtherWay, 5));
+    w.step(Input { attack: true, ..Default::default() });
+    w.step(Input::default());
+    assert!(!w.yard.as_ref().unwrap().on && w.purse() == (20, 0));
+    w.command(bet(Foe::Boar, None, Bet::Scratch, 5));
+    assert!(w.foes.is_empty());
+    w.command(Command::Yard);
+    assert_eq!((w.hero.scrap[1], w.heard.bets), (20, 3));
+}

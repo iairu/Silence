@@ -3,7 +3,9 @@ use crate::math::V2;
 use crate::player::Move;
 use crate::world::BODY;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Deserialize)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+)]
 pub enum Foe {
     Boar,
     Spitter,

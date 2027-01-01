@@ -82,7 +82,7 @@ let hiding;
 const cover = (on) => { clearTimeout(hiding); unseen = on; pace(); };
 /// Hides it once the painting is there. Loading can be quicker than that: then it never hides.
 const coverSoon = () => { clearTimeout(hiding); hiding = setTimeout(cover, 300, true); };
-const pace = () => loaded && game.set_pace(settings.speed, !playing || mapOpen || busy() || travelling || document.hidden, unseen || (!playing && !places.isOpen()), playing && (menu.isOpen() || paused || chat.isOpen()));
+const pace = () => loaded && game.set_pace(settings.speed * (view?.yard?.on ? settings.yardSpeed : 1), !playing || mapOpen || busy() || travelling || document.hidden, unseen || (!playing && !places.isOpen()), playing && (menu.isOpen() || paused || chat.isOpen()));
 
 /// Waits in game time: while the game rests, so does this.
 const waits = new Set();
@@ -194,6 +194,8 @@ function happened(n) {
     case "late": return say("Too late. Ask once more, and you can try again");
     case "clue": return say(n.n ? "Now you know a way out of here" : "You found something out about a road");
     case "rest": return say("Rested");
+    // First one sees the shadow fall, then Bertil has something to say.
+    case "yard": return later(view?.yard?.time ? 900 : 150, () => view?.yard && !view.yard.on && !busy() && openMenu("Yard"));
     case "stole": return say("A crow took a meal. Hit it to get it back");
     case "lost": return say("A healer has died");
     case "began": meals = null; chat.forget(); return say("A new journey begins");
@@ -219,7 +221,7 @@ function showGoal() {
 let low = 0;
 function feel(v) {
   const was = low;
-  low = v.spirit ? 0 : Math.min(1, Math.max(0, 1 - v.health / v.maxHealth / 0.4));
+  low = v.spirit || v.yard?.bet?.id === "Blind" ? 0 : Math.min(1, Math.max(0, 1 - v.health / v.maxHealth / 0.4));
   $("#low").style.setProperty("--low", low.toFixed(2));
   if (!was !== !low) {
     setText($("#lowText"), low ? "Your health is low" : "");
@@ -230,6 +232,20 @@ function feel(v) {
   if (low && playing && !mapOpen && !busy() && !document.hidden) play("beat");
   setTimeout(beat, 1200 - 600 * low);
 })();
+
+/// The training yard: only here do numbers say how it goes.
+let counted = false;
+function practice(y) {
+  const on = Boolean(y?.on && settings.yardNumbers);
+  if (on !== counted) { counted = on; root.classList.toggle("counted", on); }
+  if (pacedFor !== y?.on) { pacedFor = y?.on; pace(); }
+  const left = y?.bet?.id === "Ten" ? `${Math.max(0, y.limit - y.time).toFixed(0)} s of tea left` : "";
+  setText($("#yard"), !y?.on ? "" : [
+    y.bet ? `${y.bet.name}: ${y.bet.stake} coins` : "", left,
+    ...(on ? [`${y.time.toFixed(0)} s`, `${y.dealt} damage`, y.beat ? `Last guard: ${y.beat}` : ""] : []),
+  ].filter(Boolean).join("\n"));
+}
+let pacedFor;
 
 /// Ability buttons, for touch and for players who want bars. Built once.
 let resting = [];
@@ -289,6 +305,7 @@ function hud() {
   const v = view;
   count(v.combo);
   feel(v);
+  practice(v.yard);
   spells(v);
   if (meals !== null && v.meals < meals) say(v.meals ? `Meals left: ${v.meals}` : "That was your last meal");
   meals = v.meals;
@@ -625,7 +642,7 @@ function begin() {
 let waiting = false;
 menu.setup({
   view: () => view,
-  command: (c) => { if (["demo", "return"].includes(c.do)) resume(); game.command(JSON.stringify(c)); waiting = true; },
+  command: (c) => { if (["demo", "return", "yard", "face"].includes(c.do)) resume(); game.command(JSON.stringify(c)); waiting = true; },
   closed: () => back(),
   debug: () => { resume(); menu.close(); openDebug(); },
   tones: () => { resume(); menu.close(); openTones(); },

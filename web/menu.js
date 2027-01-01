@@ -4,6 +4,8 @@ import { keyName, withKeys } from "./windows.js";
 import { device } from "./input.js";
 
 const TABS = ["Inventory", "Skills", "Settings", "Controls"];
+/// Only there while the player is in the training yard.
+const YARD = "Yard";
 const dialog = document.querySelector("#menu");
 const tabs = dialog.querySelector(".tabs");
 const page = document.querySelector("#page");
@@ -32,15 +34,16 @@ export const ABILITY = ["spin", "let-go", "leap", "shout", "ward", "mend", "chor
 
 export function setup(api) {
   game = api;
-  for (const name of TABS) {
+  for (const name of [YARD, ...TABS]) {
     const t = button("", () => show(name), { role: "tab", id: "tab-" + name });
-    t.append(art(name.toLowerCase()), name);
+    t.append(art(name === YARD ? "controls" : name.toLowerCase()), name);
     tabs.append(t);
   }
   tabs.addEventListener("keydown", (e) => {
     const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
     if (!step) return;
-    show(TABS[(TABS.indexOf(tab) + step + TABS.length) % TABS.length]);
+    const all = game.view()?.yard ? [YARD, ...TABS] : TABS;
+    show(all[(all.indexOf(tab) + step + all.length) % all.length]);
     document.querySelector("#tab-" + tab).focus();
   });
   document.querySelector("#closeMenu").addEventListener("click", () => dialog.close());
@@ -60,6 +63,7 @@ function show(name) {
   tab = name;
   document.querySelector("#heading").textContent = name;
   for (const t of tabs.children) {
+    t.hidden = t.id === "tab-" + YARD && !game.view()?.yard;
     const here = t.id === "tab-" + name;
     t.setAttribute("aria-selected", here);
     t.tabIndex = here ? 0 : -1;
@@ -75,7 +79,7 @@ export function draw() {
   const top = page.scrollTop;
   const buttons = () => [...page.querySelectorAll("button, input")];
   const at = buttons().indexOf(document.activeElement);
-  page.replaceChildren(...{ Inventory: gear, Skills: skills, Settings: options, Controls: controls }[tab]());
+  page.replaceChildren(...{ Yard: yard, Inventory: gear, Skills: skills, Settings: options, Controls: controls }[tab]());
   page.scrollTop = top;
   if (at >= 0) (buttons()[at] ?? buttons().at(-1) ?? page).focus();
 }
@@ -158,6 +162,43 @@ function skills() {
   ];
 }
 
+// What is chosen in the yard, as long as the page is open.
+const pick = { foe: null, other: null, bet: null, stake: 5 };
+
+/// The training yard: a shadow, how fast, and a bet with Bertil.
+function yard() {
+  const v = game.view(), y = v?.yard;
+  if (!y) return [el("p", {}, "Rest at any fire, and then close your eyes.")];
+  const has = (id) => y.met.some((m) => m.id === id);
+  if (!has(pick.foe)) pick.foe = y.met[0]?.id ?? null;
+  const two = pick.bet === "Both";
+  if (!has(pick.other)) pick.other = y.met[1]?.id ?? pick.foe;
+  const group = (label, key, items) => el("div", { className: "setting", role: "group", "aria-label": label }, el("span", {}, label),
+    el("div", { className: "row" }, ...items.map((m) => button(m.name, () => { pick[key] = m.id; draw(); }, { "aria-pressed": pick[key] === m.id }))));
+  const chosen = y.kinds.find((k) => k.id === pick.bet);
+  const stake = Math.min(pick.stake, y.most, y.coins);
+  const input = el("input", { type: "range", min: 1, max: Math.max(1, Math.min(y.most, y.coins)), step: 1, value: stake, "aria-label": "Coins to bet" });
+  input.addEventListener("change", () => { pick.stake = Number(input.value); draw(); });
+  const no = !chosen ? "" : y.coins < 1 ? "You have no coins." : y.bets < 1 ? "No more bets today. Rest first."
+    : pick.bet === "WithThat" && !v.weapon.junk ? "Wear a junk weapon for this one." : "";
+  return [
+    el("p", {}, `Bertil, by the bench: “${y.said}”`),
+    y.time ? el("p", {}, `Last time: ${y.time.toFixed(1)} s, ${y.dealt} damage, hit ${y.hits} ${y.hits === 1 ? "time" : "times"}.`) : null,
+    y.met.length ? group("Shadow", "foe", y.met) : el("p", {}, "You haven't fought with anybody yet. Come back when you have."),
+    group("A bet?", "bet", [{ id: null, name: "No" }, ...y.kinds]),
+    chosen ? el("p", {}, `${chosen.rule}. Pays ${chosen.pays} times what you bet.`) : null,
+    two && y.met.length ? group("The other one", "other", y.met) : null,
+    chosen ? el("p", {}, `You have ${y.coins} coins. ${y.bets} of 3 bets left until you sleep.`) : null,
+    chosen && !no ? el("div", { className: "setting" }, el("span", {}, `Coins to bet: ${stake}`), input) : null,
+    no ? el("p", {}, no) : null,
+    el("div", { className: "setting" },
+      button("Begin", () => { send({ do: "face", foe: pick.foe, other: two ? pick.other : null, bet: chosen ? [pick.bet, stake] : null }); close(); }, { disabled: !pick.foe || !!no }),
+      button("Open your eyes", () => { send({ do: "yard" }); close(); })),
+    choice("Speed in the yard", "yardSpeed", [["Half", 0.5], ["Three quarters", 0.75], ["Normal", 1], ["Faster", 1.25]]),
+    toggle("Show numbers", "yardNumbers"),
+  ].filter(Boolean);
+}
+
 function choice(label, key, values) {
   return el("div", { className: "setting", role: "group", "aria-label": label },
     el("span", {}, label),
@@ -205,8 +246,8 @@ function options() {
     slider("Blur radius", "blur", 0.4, 2.6, 0.2),
     game.playing() ? el("div", { className: "setting" }, el("span", {}, "Debug: curves and blur (F2)"), button("Open", () => game.debug(), { "aria-label": "Open the debug panel" })) : null,
     game.playing() ? el("div", { className: "setting" }, el("span", {}, "Debug: levels and colour balance (F4)"), button("Open", () => game.tones(), { "aria-label": "Open levels and colour balance" })) : null,
-    game.playing() ? el("h2", {}, "Testing") : null,
-    game.playing() ? el("div", { className: "setting" },
+    game.playing() && !game.view().yard ? el("h2", {}, "Testing") : null,
+    game.playing() && !game.view().yard ? el("div", { className: "setting" },
       el("span", {}, game.view().demo ? "You are in the Warden's meadow. Nothing here counts." : "The Warden's meadow, with every ability. Nothing in it counts."),
       button(game.view().demo ? "Back to my journey" : "Play the test level", () => { send({ do: game.view().demo ? "return" : "demo" }); close(); })) : null,
     el("h2", {}, "Progress"),

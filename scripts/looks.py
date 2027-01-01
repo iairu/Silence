@@ -279,6 +279,8 @@ for road in ROADSIDE | SECOND:
     towns[road] = {who: dict(d) for who, d in (r[road] for r in (ROADSIDE, SECOND) if road in r)}
 # He has only come out of his town.
 towns["merrin-twain"] = {"Milestone painter": dict(towns["merrin"]["Milestone painter"])}
+# The one by the fence of the training yard, with a towel.
+towns["meadow"] = {"Bertil": dict(M, weight=.8, muscle=.65, skin="rosy", hair="crop", hc="grey", beard="moustache", old=1, top="#a5a2a6", skirt="#4f4c5a", trousers="#4f4c5a", scarf="#f6eedf", brace="#8b3b4b", brow=[.5, -.3], mouth="smirk")}
 
 for town, folk in [*towns.items(), ("", HEROES)]:
     seen = {}

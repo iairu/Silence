@@ -18,6 +18,7 @@ use crate::thirds;
 use crate::tuning::{NORMAL, Tuning};
 use crate::weapons;
 use crate::who::Who;
+use crate::yard::{Bet, Yard};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -68,6 +69,16 @@ pub enum Command {
     ForgetAll,
     /// Saves, as every other choice does too, and changes nothing.
     Save,
+    /// Into the training yard from a fire, and back.
+    Yard,
+    /// A shadow to fight there, a second one, and a bet on it.
+    Face {
+        foe: Foe,
+        #[serde(default)]
+        other: Option<Foe>,
+        #[serde(default)]
+        bet: Option<(Bet, u32)>,
+    },
     /// Sets the journey aside for the test level, and comes back to it.
     Demo,
     Return,
@@ -177,6 +188,8 @@ pub enum Event {
         text: String,
     },
     Rested,
+    /// In the training yard: time to pick a shadow.
+    Yard,
     /// The player became a spirit where they stood.
     Fell,
     /// The player fell with no healer left. The game is over.
@@ -361,6 +374,11 @@ pub struct Heard {
     /// Who was defeated where. Nobody has to be beaten twice.
     #[serde(default)]
     pub beaten: BTreeMap<String, BTreeSet<String>>,
+    /// What the player has fought with so far, and how many bets they made today.
+    #[serde(default)]
+    pub met: BTreeSet<Foe>,
+    #[serde(default)]
+    pub bets: u8,
 }
 
 pub struct World {
@@ -399,7 +417,11 @@ pub struct World {
     /// Why the player cannot go on here.
     pub notice: Option<&'static str>,
     /// The journey, while the player is in the test level.
-    aside: Option<Box<World>>,
+    pub(crate) aside: Option<Box<World>>,
+    /// The training yard, while the player is there.
+    pub yard: Option<Yard>,
+    /// The player has just rested here, and can close their eyes.
+    rested: bool,
     /// What third blows left behind, and when the same blow lands again.
     pub ground: Vec<thirds::Left>,
     pub(crate) again: Vec<f32>,
@@ -476,6 +498,8 @@ impl World {
             expelled: None,
             notice: None,
             aside: None,
+            yard: None,
+            rested: false,
             ground: vec![],
             again: vec![],
             seen: None,
@@ -593,6 +617,13 @@ impl World {
     /// The one thing to try next.
     pub fn goal(&self) -> &'static str {
         let land = self.land();
+        if let Some(y) = &self.yard {
+            return if y.on {
+                "Beat the shadow"
+            } else {
+                "Pick a shadow by the fire, or open your eyes"
+            };
+        }
         if let Some((goal, done)) = self.quest_goal().filter(|_| !self.body.spirit) {
             if done && self.held {
                 return "Beat what’s left on this road first";
@@ -701,7 +732,12 @@ impl World {
             });
         }
         if self.by_the_fire() {
-            return Some(if fallen { "Wake at the fire" } else { "Rest at the fire" });
+            return Some(match (fallen, &self.yard) {
+                (true, _) => "Wake at the fire",
+                (_, Some(_)) => "Pick a shadow",
+                _ if self.rested && !self.in_demo() => "Close your eyes and practise",
+                _ => "Rest at the fire",
+            });
         }
         if self.healer().is_some() {
             return Some("Talk to the healer");
@@ -934,6 +970,8 @@ impl World {
                     self.leave(place, at.map_or(usual, |at| land.mid + at), 0);
                 }
             }
+            Command::Yard => return self.close_eyes(),
+            Command::Face { foe, other, bet } => return self.face(foe, other, bet),
             Command::Demo | Command::Return => {
                 let rng = Rng::new(1);
                 let fresh = World::new(1);
@@ -994,6 +1032,10 @@ impl World {
         self.listen();
         self.come_along();
         self.remember();
+        self.watch();
+        let met = self.foes.iter().filter(|f| f.in_fight()).map(|f| f.foe);
+        self.heard.met.extend(met);
+        self.rested &= self.by_the_fire();
         self.expel();
         self.time_runs();
         self.notice = self.notice.or(self.hand_notice());
@@ -1133,6 +1175,7 @@ impl World {
                 self.make_noise(3.0);
             }
         } else if raised && !locked {
+            self.guard_up();
             let parry = self.body.parry_rest == 0.0;
             self.body.parry_rest = PARRY_REST;
             self.body.act = Act::Guard { t: 0.0, parry };
@@ -1727,6 +1770,7 @@ impl World {
         let amount = d.round().max(1.0);
         f.health -= amount;
         f.knit = 0.0;
+        let dealt = amount;
         if !f.foe.heavy() && f.foe != Foe::Cart {
             f.push = (f.at - self.body.at).norm() * (if heavy { 6.0 } else { 2.5 } * push);
         }
@@ -1745,6 +1789,7 @@ impl World {
             self.hero.meals += 1;
             self.events.push(Event::Got { text: "the stolen meal".into() });
         }
+        self.dealt(dealt);
         self.body.tally += 1;
         self.events.extend(puff.map(|at| Event::Puff { at }));
         let f = &self.foes[i];
@@ -1786,6 +1831,14 @@ impl World {
                 continue;
             }
             let f = self.foes.remove(i);
+            if self.yard.is_some() {
+                // Only a shadow. It leaves nothing behind.
+                self.events.push(Event::Died { at: f.at, foe: f.foe });
+                if f.foe.straw() {
+                    self.fall_apart(&f);
+                }
+                continue;
+            }
             self.goals.kills += 1;
             if !f.foe.straw() {
                 self.strike_off(f.foe, f.home);
@@ -1884,12 +1937,22 @@ impl World {
             }
             return;
         }
+        if self.by_the_fire() && !self.body.spirit {
+            if self.yard.is_some() {
+                return self.events.push(Event::Yard);
+            }
+            if self.rested && !self.in_demo() {
+                self.close_eyes();
+                return self.events.push(Event::Yard);
+            }
+        }
         if self.by_the_fire() {
             if self.body.spirit {
                 self.unseen.walk_back();
                 self.stand_up(self.hero.max_health());
             }
             self.rest();
+            self.rested = true;
             self.events.push(Event::Rested);
             return;
         }
@@ -1964,6 +2027,10 @@ impl World {
     /// Falling takes nothing away while a healer lives. Enemies lose interest and recover, and
     /// those already defeated stay so.
     fn fall(&mut self) {
+        if let Some(y) = &mut self.yard {
+            (y.down, self.body.health) = (true, 1.0);
+            return;
+        }
         self.stand_up(0.0);
         self.body.spirit = true;
         self.talk = None;
@@ -2440,6 +2507,7 @@ impl World {
             }
             act if warded || matches!(act, Act::Guard { t, parry: true } if t <= window) => {
                 self.body.ward = 0.0;
+                self.met_blow(true, window);
                 self.goals.parries += 1;
                 self.store_echo(shape);
                 self.body.primed = PRIMED;
@@ -2456,15 +2524,22 @@ impl World {
                 return true;
             }
             Act::Guard { .. } if self.hero.moves().blocks && self.body.stamina > 5.0 => {
+                self.met_blow(false, window);
                 through *= 0.3;
                 self.body.stamina = (self.body.stamina - 18.0).max(0.0);
                 self.body.stamina_rest = 0.8;
                 self.events.push(Event::Blocked { at });
                 self.body.haste = 1.5;
             }
-            Act::Charging { .. } if self.hero.knows("steady") => through *= 0.7,
-            Act::Charging { .. } | Act::Heavy { .. } => {}
-            _ => self.body.act = Act::Hurt { t: 0.25 },
+            Act::Charging { .. } if self.hero.knows("steady") => {
+                self.met_blow(false, window);
+                through *= 0.7;
+            }
+            Act::Charging { .. } | Act::Heavy { .. } => self.met_blow(false, window),
+            _ => {
+                self.met_blow(false, window);
+                self.body.act = Act::Hurt { t: 0.25 };
+            }
         }
         let amount = (damage * through).round().max(1.0);
         self.body.health -= amount;
