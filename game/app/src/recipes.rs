@@ -6,6 +6,11 @@
 //! The details lie on top of it: Ondrej's brush strokes, multiplied, and an
 //! overlay that raises saturation.
 
+use crate::dress::{HAIRS, LOOKS, SKINS};
+use crate::face::colour;
+use bevy::math::Vec3;
+use std::sync::LazyLock;
+
 /// The pattern a layer is cut from. The numbers match `blob.wesl`.
 #[derive(Clone, Copy)]
 pub enum Pattern {
@@ -141,7 +146,7 @@ const CLOTH: Recipe = Recipe {
 const HAIR: Recipe = Recipe { base: 0.58, scale: 0.16, brush: brush(Grain, 0.5, 0.6), ..CLOTH };
 
 #[rustfmt::skip]
-pub const RECIPES: [Recipe; 37] = [
+const FIRST: [Recipe; 39] = [
     // Cold hollows, moss, lichen, then dry straw where the sun lies.
     Recipe {
         name: "ground", base: 0.64, scale: 0.022, accent: 0.04,
@@ -332,15 +337,18 @@ pub const RECIPES: [Recipe; 37] = [
         brush: brush(Maze, 0.40, 0.40), rich: 0.7,
         ..BASE
     },
-    // Only two things in the towns bring their own colours, measured on Noonstead's map.
+    // Only three things in the towns bring their own colours, measured on Noonstead's map.
     Recipe { name: "trunk", map: &[(0.0, 0x3e2820), (0.25, 0x64402c), (0.5, 0x805034), (0.7, 0x965d3c), (1.0, 0xbc7847)], ..TOWN },
     Recipe { name: "stone", map: &[(0.0, 0x3c3455), (0.25, 0x5f5b66), (0.5, 0x7d767a), (0.7, 0x958c8c), (1.0, 0xb9a892)], ..TOWN },
+    // The tower on the hill, which one sees from far away.
+    Recipe { name: "white", map: &[(0.0, 0x8c869c), (0.25, 0xb5afb8), (0.5, 0xd6cfcf), (0.7, 0xefe6d6), (1.0, 0xfffdf2)], ..TOWN },
+    Recipe { name: "rut", map: &[(0.0, 0x2e2a26), (0.5, 0x544b40), (1.0, 0x746857)], ..TOWN },
 ];
 
 /// The ground of a place is its map's own painting.
 pub const PICTURE: Recipe = Recipe {
     place: Place::Picture,
-    brush: brush(Dabs, 0.35, 0.11),
+    brush: brush(Dabs, 0.4, 0.06),
     scale: 0.022,
     layers: &[lay(Wide, 0.0, 0.5, 0.1), lay(Middle, 0.0, 0.5, 0.1)],
     ..GROUND
@@ -363,3 +371,61 @@ pub fn kind(name: &str) -> &'static Recipe {
         _ => &TOWN,
     }
 }
+
+/// Leather, straw, baked dough and the like, which many people carry or wear.
+#[rustfmt::skip]
+const USED: [(&str, [u32; 5]); 4] = [
+    ("boot", [0x140c14, 0x3a2220, 0x5c3a2c, 0x805640, 0xb89070]),
+    ("belt", [0x1a0c10, 0x4a281c, 0x74442a, 0xa06a40, 0xdcb080]),
+    ("straw", [0x3a2018, 0x7c5228, 0xbc8c44, 0xe4c070, 0xfff0b8]),
+    ("crust", [0x3c1810, 0x84441c, 0xc47c34, 0xe8b060, 0xffe4a4]),
+];
+
+/// Every recipe: those above, and one for each cloth, skin and colour of hair.
+pub static RECIPES: LazyLock<Vec<Recipe>> = LazyLock::new(|| {
+    let name = |n: String| -> &'static str { n.leak() };
+    let map = |colours: &[u32], stops: &[f32]| -> &'static [(f32, u32)] {
+        stops.iter().copied().zip(colours.iter().copied()).collect::<Vec<_>>().leak()
+    };
+    const FIVE: [f32; 5] = [0.0, 0.3, 0.55, 0.78, 1.0];
+    let hex = |c: Vec3| {
+        let c = (c.clamp(Vec3::ZERO, Vec3::ONE) * 255.0).as_uvec3();
+        c.x << 16 | c.y << 8 | c.z
+    };
+    let all = |names: &[&str]| names.iter().map(|c| hex(colour(c))).collect::<Vec<u32>>();
+    const SOFT: &[Layer] =
+        &[lay(Wide, 0.16, 0.5, 0.2), lay(Brushed, 0.10, 0.5, 0.2), lay(Rise, 0.16, 0.5, 0.5)];
+    let cloths = LOOKS.cloths.iter().enumerate().map(|(i, c)| {
+        let c = colour(c);
+        let (shade, sun) = (Vec3::new(0.10, 0.05, 0.16), Vec3::new(1.0, 0.94, 0.80));
+        let tones = [shade.lerp(c, 0.12), c * 0.5 + shade * 0.22, c * 0.84, c, c.lerp(sun, 0.5)];
+        Recipe {
+            name: name(format!("cloth{i}")),
+            base: 0.72,
+            layers: SOFT,
+            map: map(&tones.map(hex), &FIVE),
+            brush: brush(Pencil, 0.35, 0.5),
+            rich: 0.3,
+            ..CLOTH
+        }
+    });
+    let skins = SKINS.iter().map(|(n, c)| Recipe {
+        name: name(format!("skin-{n}")),
+        base: 0.72,
+        scale: 0.11,
+        map: map(&all(c), &FIVE),
+        layers: const { &[lay(Wide, 0.05, 0.5, 0.25), lay(Rise, 0.05, 0.5, 0.5)] },
+        rich: 0.1,
+        ..BASE
+    });
+    let hairs = HAIRS.iter().map(|(n, c)| Recipe {
+        name: name(format!("hair-{n}")),
+        base: 0.66,
+        layers: SOFT,
+        map: map(&all(c), &[0.0, 0.3, 0.62, 1.0]),
+        rich: 0.3,
+        ..HAIR
+    });
+    let used = USED.iter().map(|(n, c)| Recipe { name: n, map: map(c, &FIVE), ..CLOTH });
+    FIRST.into_iter().chain(cloths).chain(skins).chain(hairs).chain(used).collect()
+});

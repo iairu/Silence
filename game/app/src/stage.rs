@@ -8,7 +8,10 @@
 use crate::Game;
 use crate::bridge::with;
 use crate::brushwork;
-use crate::look::{BlobMaterial, Light, Look, Paint, smooth};
+use crate::filter::Scene;
+use crate::flame::Burns;
+use crate::look::{BlobMaterial, Grows, Light, Look, Paint, smooth};
+use crate::look::{Plain, Put};
 use crate::places::Shapes;
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::Exposure;
@@ -19,7 +22,7 @@ use bevy::light::{
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
-use bevy_water::material::{StandardWaterMaterial, WaterMaterial, WaterMaterialPlugin};
+use rpg_core::healer::Speaker;
 use rpg_core::land::{Land, MEADOW, Prop, top};
 use rpg_core::math::{Rng, V2, v2};
 use std::f32::consts::{FRAC_PI_2, TAU};
@@ -53,9 +56,6 @@ pub struct Hilly;
 #[derive(Component)]
 struct Shaft(f32);
 
-#[derive(Component)]
-pub struct Flame;
-
 /// The painted sky, seen only in 3D.
 #[derive(Component)]
 pub struct Sky;
@@ -68,8 +68,7 @@ pub struct StagePlugin;
 
 impl Plugin for StagePlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins(WaterMaterialPlugin)
-            .insert_resource(DirectionalLightShadowMap { size: 2048 })
+        app.insert_resource(DirectionalLightShadowMap { size: 2048 })
             .insert_resource(GlobalAmbientLight {
                 color: Color::srgb(0.75, 0.82, 1.0),
                 brightness: 650.0,
@@ -127,8 +126,7 @@ fn build(
     mut commands: Commands,
     mut images: ResMut<Assets<Image>>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut plain: ResMut<Assets<StandardMaterial>>,
-    mut water: ResMut<Assets<StandardWaterMaterial>>,
+    mut plain: ResMut<Assets<Plain>>,
     paint: Res<Paint>,
     shapes: Res<Shapes>,
 ) {
@@ -166,20 +164,14 @@ fn build(
         MeshMaterial3d(paint.get("ground")),
     ));
 
-    // The pond: water from bevy_water with a sandy shore over its edge.
+    // The pond: still water with a sandy shore over its edge.
     let (pond, radius) = MEADOW.pond.unwrap();
     commands.spawn((
         Mesh3d(meshes.add(disc(radius))),
-        MeshMaterial3d(water.add(StandardWaterMaterial {
-            base: StandardMaterial { perceptual_roughness: 0.25, ..default() },
-            extension: WaterMaterial {
-                amplitude: 0.35,
-                deep_color: Color::srgb(0.30, 0.52, 0.62),
-                coord_scale: Vec2::splat(radius * 2.0 * 5.0),
-                // Waves live in the shading only, so none can dip under the ground.
-                quality: 2,
-                ..default()
-            },
+        MeshMaterial3d(plain.put(StandardMaterial {
+            base_color: Color::srgb(0.30, 0.52, 0.62),
+            perceptual_roughness: 0.25,
+            ..default()
         })),
         Transform::from_translation(ground(pond) + Vec3::Y * 0.62),
         NotShadowCaster,
@@ -264,7 +256,7 @@ fn build(
         commands.spawn(Stands(at)).with_children(|p| {
             let mut blades = part(&tuft, "grass", Vec3::ZERO, Vec3::splat(size));
             blades.2.rotation = Quat::from_rotation_y(a.sin() * 0.5);
-            p.spawn((blades, NotShadowCaster));
+            p.spawn((blades, NotShadowCaster, Grows));
         });
     }
     // Far hills: only the widest blur, so they read as distance.
@@ -293,7 +285,7 @@ fn build(
         let z = -3.0 + 9.0 * (i as f32 * 1.9).sin();
         commands.spawn((
             Mesh3d(shaft.clone()),
-            MeshMaterial3d(plain.add(StandardMaterial {
+            MeshMaterial3d(plain.put(StandardMaterial {
                 base_color: Color::linear_rgb(0.26, 0.21, 0.11),
                 base_color_texture: Some(soft.clone()),
                 unlit: true,
@@ -321,13 +313,17 @@ pub fn campfire(at: &mut EntityCommands, paint: &Paint, shapes: &Shapes) {
                     .with_scale(Vec3::new(0.5, 0.65, 0.5)),
             ));
         }
-        p.spawn((
-            Mesh3d(shapes.stone.clone()),
-            MeshMaterial3d(paint.get("fire")),
-            Transform::from_xyz(0.0, 0.55, 0.0).with_scale(Vec3::new(0.3, 0.55, 0.3)),
-            Flame,
-            NotShadowCaster,
-        ));
+        for i in 0..7 {
+            let (s, c) = (i as f32 * TAU / 7.0).sin_cos();
+            p.spawn((
+                Mesh3d(shapes.stone.clone()),
+                MeshMaterial3d(paint.get("stone")),
+                Transform::from_xyz(s * 0.72, 0.08, c * 0.72)
+                    .with_rotation(Quat::from_rotation_y(i as f32 * 1.9))
+                    .with_scale(Vec3::new(0.24, 0.17, 0.2)),
+            ));
+        }
+        p.spawn((Burns::new(0.62), Transform::from_xyz(0.0, 0.28, 0.0), Visibility::default()));
     });
 }
 
@@ -441,11 +437,14 @@ fn aim_camera(
         (With<Sky>, Without<Camera3d>, Without<Shaft>, Without<Border>),
     >,
     mut shake: Local<f32>,
+    mut zoom: Local<f32>,
     mut spot: Local<Option<Vec3>>,
     mut light: Single<&mut DirectionalLight>,
     camera: Single<(&mut Transform, &mut Projection, &Camera), With<Camera3d>>,
     mut shafts: Query<(&Shaft, &mut Visibility), Without<Border>>,
     mut border: Query<&mut Visibility, With<Border>>,
+    mut scene: ResMut<Scene>,
+    mut beside: Local<Option<(V2, Transform, f32)>>,
 ) {
     let (mut transform, mut projection, camera) = camera.into_inner();
     let flat = crate::flatness(&look);
@@ -483,7 +482,12 @@ fn aim_camera(
     // One big enemy and what it falls apart into: a step back, to see all of it.
     let big = game.rules.straw_left().is_some() as u32 as f32;
     *wider += (big - *wider) * (1.0 - (-1.5 * dt).exp());
-    let close = (12.5f32).max(10.5 / aspect) * (1.0 + 0.28 * *wider);
+    let goal = 1.0 + with(|b| b.zoom);
+    if *zoom == 0.0 || look.calm {
+        *zoom = goal;
+    }
+    *zoom += (goal - *zoom) * (1.0 - (-9.0 * dt).exp());
+    let close = (12.5f32).max(10.5 / aspect) * (1.0 + 0.28 * *wider) * *zoom;
     let whole = (land.half.y * 2.0 + 4.0).max((land.half.x * 2.0 + 4.0) / aspect);
     let tall = close + (whole - close) * flat;
     let fov = f32::to_radians(38.0) * (1.0 - flat) + f32::to_radians(2.5) * flat;
@@ -495,7 +499,7 @@ fn aim_camera(
     let (around, down) = with(|b| b.turn);
     let mix = |a: f32, b: f32| a + (b - a) * deep;
     let (pitch, turn, fov) = (mix(pitch, down), around * deep, mix(fov, f32::to_radians(56.0)));
-    let wanted = mix(away, (6.2f32).max(5.0 / aspect));
+    let wanted = mix(away, (6.2f32).max(5.0 / aspect) * *zoom);
     let middle = Vec3::new(land.mid.x, 0.0, land.mid.y);
     // Lift the aim a little: figures rise up the screen from their feet.
     let lift = Vec3::Y * mix(0.6, 1.5);
@@ -532,9 +536,51 @@ fn aim_camera(
     };
     let away = *closer;
     *transform = Transform::from_translation(centre + back(pitch) * away).looking_at(centre, up);
+    // While somebody talks the camera goes to the two of them, and then back again.
+    let who = game.rules.talk.as_ref().filter(|t| !matches!(t.who, Speaker::Spot(_)));
+    let other = who.and_then(|_| game.rules.speaker()).map(|s| s.1).filter(|_| flat < 0.1);
+    if let Some(other) = other
+        && beside.is_none_or(|b| b.0 != other)
+    {
+        // The player is about to step back to where two people stand when they talk.
+        let off = game.rules.body.at - other;
+        let one = other + off.norm() * off.len().max(rpg_core::world::APART);
+        let (place, lens) = next_to(one, other, transform.translation);
+        *beside = Some((other, place, lens));
+    }
+    let step = if look.calm { 1.0 } else { dt * 1.7 };
+    let amount = scene.amount + if other.is_some() { step } else { -step };
+    let mut now = Scene { amount: amount.clamp(0.0, 1.0), ..*scene };
+    let mut fov = fov;
+    if let Some((other, place, lens)) = beside.filter(|_| now.amount > 0.0) {
+        let t = smooth(now.amount);
+        fov += (lens - fov) * t;
+        transform.translation = transform.translation.lerp(place.translation, t);
+        transform.rotation = transform.rotation.slerp(place.rotation, t);
+        let view = transform.to_matrix().inverse();
+        let tall = (fov * 0.5).tan();
+        let seen = |p: Vec3| {
+            let p = view.transform_point3(p);
+            let far = (-p.z).max(0.1);
+            Vec2::new(0.5 + p.x / far / tall / aspect * 0.5, 0.5 - p.y / far / tall * 0.5)
+        };
+        now.people = [*spot, ground(other)].map(|feet| {
+            let (low, high) = (seen(feet + Vec3::Y * 0.3), seen(feet + Vec3::Y * 1.5));
+            Vec4::new(low.x, low.y, high.x, high.y)
+        });
+        let far = transform.translation.distance((*spot + ground(other)) * 0.5);
+        now.wide = 0.62 / far / tall * 0.5;
+    } else {
+        *beside = None;
+    }
+    scene.set_if_neq(now);
     if let Projection::Perspective(p) = &mut *projection {
         p.fov = fov;
-        p.near = (away - 45.0).max(if deep > 0.5 { 0.12 } else { 0.5 });
+        p.near = if now.amount > 0.0 {
+            0.12f32.max((away - 45.0) * (1.0 - now.amount))
+        } else {
+            (away - 45.0).max(if deep > 0.5 { 0.12 } else { 0.5 })
+        };
         p.far = away + mix(110.0, 420.0);
     }
     for (mut at, mut seen) in &mut sky {
@@ -542,7 +588,8 @@ fn aim_camera(
         let show = deep > 0.01 && !std::ptr::eq(land, *MEADOW);
         seen.set_if_neq(if show { Visibility::Inherited } else { Visibility::Hidden });
     }
-    let light_now = Light::of(land);
+    let day = Light::of(land);
+    let light_now = if game.rules.is_night() { day.by_night() } else { day };
     // Changing this repaints every material, so small steps are left out.
     if look.light != light_now || (look.away - away).abs() > 0.05 {
         let now = Look { light: light_now, away, ..*look };
@@ -566,19 +613,46 @@ fn aim_camera(
     }
 }
 
-fn flicker(
-    time: Res<Time>,
-    look: Res<Look>,
-    mut flames: Query<&mut Transform, (With<Flame>, Without<Shaft>)>,
-    mut shafts: Query<(&Shaft, &mut Transform), Without<Flame>>,
-) {
+/// The lens for a conversation.
+const TALK_LENS: f32 = 0.66;
+
+/// Where to look at two people from: from the side, the way that is free, and rather from
+/// where the camera is already. They stand in the upper half, over what is said.
+fn next_to(one: V2, other: V2, eye: Vec3) -> (Transform, f32) {
+    let middle = (ground(one) + ground(other)) * 0.5;
+    let between = Vec3::new(other.x - one.x, 0.0, other.y - one.y).normalize_or(Vec3::X);
+    // On a slope one stands higher than the other, and both heads have to fit.
+    let uneven = (ground(one).y - ground(other).y).abs();
+    let near = 4.9 + 0.5 * (one.dist(other) - 1.5).max(0.0) + 1.6 * uneven;
+    let to_eye = (eye - middle).with_y(0.0).normalize_or(Vec3::Z);
+    let places = (0..24).map(|i| {
+        let way = Quat::from_rotation_y(i as f32 * TAU / 24.0) * between;
+        // One sees both only from the side.
+        let behind = way.dot(between).abs();
+        let side = 1.0 - behind - 5.0 * (behind - 0.4).max(0.0);
+        // Between houses it goes as far back as there is room.
+        let free = (4..=20).take_while(|i| {
+            let at = middle + way * (near * (*i as f32 + 0.6) / 20.0);
+            top(v2(at.x, at.z)) < middle.y + 0.9
+        });
+        let far = near * (3 + free.count()) as f32 / 20.0;
+        let cramped = (1.0 - far / near) * if far < 1.9 { 9.0 } else { 2.0 };
+        (1.2 * side + 0.5 * way.dot(to_eye) - cramped, way, far)
+    });
+    let best = places.max_by(|a, b| a.0.total_cmp(&b.0));
+    let (way, far) = best.map_or((Vec3::Z, near), |p| (p.1, p.2));
+    let mut at = middle + way * far + Vec3::Y * (1.0 + 0.75 * far / near);
+    at.y = at.y.max(ground(v2(at.x, at.z)).y + 0.5);
+    // From close by it takes a wider lens to show the same.
+    let lens = 2.0 * ((TALK_LENS * 0.5).tan() * near / far).atan().min(0.55);
+    (Transform::from_translation(at).looking_at(middle + Vec3::Y * 0.45, Vec3::Y), lens)
+}
+
+fn flicker(time: Res<Time>, look: Res<Look>, mut shafts: Query<(&Shaft, &mut Transform)>) {
     if look.calm {
         return;
     }
     let t = time.elapsed_secs();
-    for mut f in &mut flames {
-        f.scale.y = 0.55 + 0.08 * (t * 9.0).sin() + 0.04 * (t * 23.0).sin();
-    }
     for (s, mut shaft) in &mut shafts {
         shaft.scale.x = 1.0 + 0.35 * (t * 0.5 + s.0 * 1.7).sin();
     }

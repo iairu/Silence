@@ -2,10 +2,11 @@
 //
 // A curve is a list of points [in, out], each from 0 to 255. Red, green and
 // blue go through their own curve first, then all three through the combined one.
-// The layers come before the curves: the first and the last blur a channel only up and
+// Levels and colour balance, in tones.js, come just before the curves. The layers come before both: the first and the last blur a channel only up and
 // down, the middle one only left and right. Each has its own saturation and gradient map.
 import { settings, change, LOOK } from "./settings.js";
 import { el } from "./menu.js";
+import { graded, pin } from "./tones.js";
 import { LIST } from "./places-list.js";
 
 const STEPS = 64; // the same number as in filter.rs
@@ -19,6 +20,8 @@ const clamp = (v, low, high) => Math.min(high, Math.max(low, v));
 const panel = document.querySelector("#debug");
 let draft;
 let smear;
+let shows; // how much of the curves shows, while the panel is open
+let keep; // how much of a strong red is kept, while the panel is open
 let line = "all";
 let game;
 /// Which curves are in use: those for the colours of the maps, or the earlier ones.
@@ -49,17 +52,25 @@ function bend(points) {
 /// "#ff8000" as red, green and blue from 0 to 1.
 const parts = (color) => [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255);
 
+export const reds = () => keep ?? settings.reds;
+
 /// Hands everything to the game: the unsaved ones while the panel is open.
 export function send() {
   const now = draft ?? settings[which()];
+  const much = shows ?? settings.shows[which()];
   const all = bend(now.all);
   const own = ["r", "g", "b"].map((k) => bend(now[k]));
   const table = new Float32Array(STEPS * 3);
-  for (let i = 0; i < STEPS; i++) own.forEach((f, k) => { table[i * 3 + k] = all(f(i / (STEPS - 1) * 255)) / 255; });
+  for (let i = 0; i < STEPS; i++) own.forEach((f, k) => {
+    const v = graded(i / (STEPS - 1), k);
+    table[i * 3 + k] = v + (all(f(v * 255)) / 255 - v) * much;
+  });
   const layers = Object.keys(LAYERS).map((k) => (smear ?? settings[blurs()])[k]);
+  const over = pin();
   // Players who ask for high contrast get a sharp picture without layers.
-  game.filter(table, new Float32Array(layers.flatMap((s) => ["rgb".indexOf(s.channel), s.size,
-    settings.contrast ? 0 : s.opacity, s.saturation, s.map, ...s.colors.flatMap(parts)])));
+  game.filter(table, new Float32Array([...layers.flatMap((s) => ["rgb".indexOf(s.channel), s.size,
+    settings.contrast ? 0 : s.opacity, s.saturation, s.map, ...s.colors.flatMap(parts)]),
+    ...over.stops.flatMap(([at, color]) => [...parts(color), at]), settings.contrast ? 0 : over.opacity]));
 }
 
 export const isOpen = () => !panel.hidden;
@@ -67,6 +78,8 @@ export const isOpen = () => !panel.hidden;
 export function open() {
   draft = copy(settings[which()]);
   smear = copy(settings[blurs()]);
+  keep = settings.reds;
+  shows = settings.shows[which()];
   line = "all";
   panel.hidden = false;
   draw();
@@ -75,8 +88,9 @@ export function open() {
 
 /// Closing without saving goes back to what was saved.
 export function close() {
-  draft = smear = null;
+  draft = smear = keep = shows = null;
   panel.hidden = true;
+  game.look();
   send();
   game.closed();
 }
@@ -104,7 +118,7 @@ function remove(i) {
 }
 
 function save() {
-  change({ [which()]: copy(draft), [blurs()]: copy(smear) });
+  change({ [which()]: copy(draft), [blurs()]: copy(smear), reds: keep, shows: { ...settings.shows, [which()]: shows } });
   note.textContent = "Saved for the whole game.";
 }
 
@@ -136,13 +150,32 @@ function draw() {
     el("div", { className: "row" },
       button("Reset this curve", () => { draft[line] = straight()[line]; changed(); }),
       button("Reset all curves", () => { draft = straight(); changed(); }),
-      button("Back to the game's look", () => { draft = copy(LOOK[which()]); smear = copy(LOOK[blurs()]); draw(); })),
+      button("Back to the game's look", () => { draft = copy(LOOK[which()]); smear = copy(LOOK[blurs()]); keep = LOOK.reds; shows = which() === "curves" ? 1 : 0.25; draw(); })),
+    opacity(),
+    el("div", { className: "row" }, button("Levels and colour balance (F4)", () => game.tones())),
     el("p", {}, "Tap the graph to add a point and drag it. Drag a point far outside to remove it. Arrow keys move a chosen point, Delete removes it."),
+    strong(),
     ...Object.keys(LAYERS).map(layer),
     travels(),
     el("label", {}, "Values, to copy", values),
     button("Copy values", take));
   changed();
+}
+
+/// How much of all four curves shows over the picture without them.
+function opacity() {
+  const range = el("input", { type: "range", min: 0, max: 1, step: 0.05, value: shows, "aria-label": "Curves opacity" });
+  const value = el("span", {}, percent(shows));
+  range.addEventListener("input", () => { shows = Number(range.value); value.textContent = percent(shows); told(); });
+  return el("label", { className: "slide" }, "Curves opacity", range, value);
+}
+
+/// How much of a strong red is kept. Fires always keep all of theirs.
+function strong() {
+  const range = el("input", { type: "range", min: 0, max: 1, step: 0.05, value: keep, "aria-label": "Strong reds" });
+  const value = el("span", {}, percent(keep));
+  range.addEventListener("input", () => { keep = Number(range.value); value.textContent = percent(keep); game.look(); told(); });
+  return el("label", { className: "slide" }, "Strong reds", range, value);
 }
 
 /// The settings of one layer: its blurred channel, how much of it shows, and its colours.
@@ -195,8 +228,8 @@ function changed(focus = -1) {
 
 /// Shows the new values, on the game too, and whether they are saved.
 function told() {
-  values.value = JSON.stringify({ curves: draft, blur: smear });
-  const saved = JSON.stringify({ curves: settings[which()], blur: settings[blurs()] });
+  values.value = JSON.stringify({ curves: draft, blur: smear, reds: keep, opacity: shows });
+  const saved = JSON.stringify({ curves: settings[which()], blur: settings[blurs()], reds: settings.reds, opacity: settings.shows[which()] });
   note.textContent = values.value === saved ? "Nothing to save." : "Not saved yet.";
   send();
 }
@@ -259,6 +292,6 @@ export function setup(api) {
     if (e.code === "F2" && !e.repeat && (isOpen() || game.ready())) {
       e.preventDefault();
       if (isOpen()) close(); else game.open();
-    } else if (e.code === "Escape" && isOpen()) close();
+    } else if (e.code === "Escape" && isOpen()) { e.preventDefault(); close(); }
   });
 }

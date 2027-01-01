@@ -1,0 +1,21 @@
+# The game in a window of its own, for Windows. Kept apart from the other crates, because it
+# needs nothing of theirs: it carries `dist/`, which `scripts/build.sh` makes first.
+[package]
+name = "silence"
+version = "0.1.1"
+edition = "2024"
+
+[workspace]
+
+[dependencies]
+include_dir = "0.7"
+tao = "0.38"
+wry = "0.58"
+
+[build-dependencies]
+winresource = "0.1"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true

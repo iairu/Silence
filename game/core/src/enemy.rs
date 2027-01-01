@@ -3,7 +3,9 @@ use crate::math::V2;
 use crate::player::Move;
 use crate::world::BODY;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Deserialize)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+)]
 pub enum Foe {
     Boar,
     Spitter,
@@ -30,6 +32,14 @@ pub enum Foe {
     Stook,
     Shock,
     Sheaf,
+    /// The farther away, the taller. See `night.rs`.
+    LongShadow,
+    /// Knows how you fight. See `hunter.rs`.
+    Nadir,
+    /// An empty coat. It only does anything once nobody looks. See `tower.rs`.
+    Later,
+    /// Folded cloth with open arms. It comes faster to whoever is worse off, and holds them.
+    ThereThere,
 }
 
 /// What became of a Giftbearer's coin.
@@ -217,18 +227,59 @@ impl Foe {
                 xp: 0,
                 pattern: &[Rush],
             },
+            Foe::LongShadow => FoeStats {
+                name: "Long shadow",
+                health: 75.0,
+                damage: 11.0,
+                speed: 2.9,
+                size: 0.5,
+                sight: 90.0,
+                xp: 30,
+                pattern: &[Slam, Rush],
+            },
+            Foe::Later => FoeStats {
+                name: "Later",
+                health: 34.0,
+                damage: 11.0,
+                speed: 5.2,
+                size: 0.42,
+                sight: 0.0,
+                xp: 9,
+                pattern: &[Slam],
+            },
+            Foe::ThereThere => FoeStats {
+                name: "There-there",
+                health: 70.0,
+                damage: 6.0,
+                speed: 1.7,
+                size: 0.55,
+                sight: 11.0,
+                xp: 24,
+                pattern: &[Slam],
+            },
+            Foe::Nadir => FoeStats {
+                name: "Nadir",
+                health: 300.0,
+                damage: 15.0,
+                speed: 3.8,
+                size: 0.45,
+                sight: 60.0,
+                xp: 120,
+                pattern: &[Rush, Slam, Bolt, Slam],
+            },
         }
     }
 
-    /// Too big for anybody to push, throw or stun. Only a parry stops these.
+    /// Too big for anybody to push, throw or stun, or too quick for it. Only a parry stops these.
     pub fn heavy(self) -> bool {
-        matches!(self, Foe::Warden | Foe::Stook)
+        matches!(self, Foe::Warden | Foe::Stook | Foe::Nadir)
     }
 
     pub fn slam_radius(self) -> f32 {
         match self {
             Foe::Warden => SLAM_RADIUS + 1.0,
             Foe::Stook => SLAM_RADIUS + 0.7,
+            Foe::Later | Foe::ThereThere => SLAM_RADIUS - 0.5,
             _ => SLAM_RADIUS,
         }
     }
@@ -242,6 +293,15 @@ impl Foe {
             Shape::Bolt => Zone { long: 7.5, reach: BOLT_RADIUS + BODY },
             Shape::Slam => Zone { long: 0.0, reach: self.slam_radius() + BODY },
         }
+    }
+
+    /// The same for the leader of a dangerous road.
+    pub fn zone_as(self, shape: Shape, leads: bool) -> Zone {
+        let zone = self.zone(shape);
+        if !leads || shape == Shape::Bolt {
+            return zone;
+        }
+        Zone { reach: zone.reach * LEADER_SIZE, ..zone }
     }
 
     /// Which way its bolts fly, turned from where it looks.
@@ -278,6 +338,10 @@ pub enum Mood {
     },
 }
 
+/// The group of whoever leads the others on a dangerous road, and how much larger it is.
+pub const LEADER: u8 = 99;
+pub const LEADER_SIZE: f32 = 1.5;
+
 pub const RUSH_TIME: f32 = 0.5;
 pub const RUSH_SPEED: f32 = 12.0;
 
@@ -308,6 +372,8 @@ pub struct Enemy {
     pub veiled: bool,
     /// Seconds in which it flies, and takes others down.
     pub thrown: f32,
+    /// Seconds in which a burr slows it down.
+    pub stuck: f32,
     /// How fast it moved in the last step.
     pub pace: f32,
     /// How long a piece of the stook has stood beside another, and whether it grew back once.
@@ -316,8 +382,14 @@ pub struct Enemy {
     /// Whom bees are after.
     pub prey: Option<u32>,
     pub gift: Gift,
+    /// Its group on a dangerous road, or 0. Groups come one after another.
+    pub pack: u8,
     /// How often a Notekeeper was hit with each move.
     pub notes: Vec<(Move, u8)>,
+    /// How many times its own height a shadow is now.
+    pub long: f32,
+    /// What a law has done to it.
+    pub bound: crate::laws::Bound,
 }
 
 impl Enemy {
@@ -341,13 +413,47 @@ impl Enemy {
             loose: false,
             veiled: false,
             thrown: 0.0,
+            stuck: 0.0,
             pace: 0.0,
             knit: 0.0,
             sewn: false,
             prey: None,
             gift: Gift::Kept,
+            pack: 0,
             notes: vec![],
+            long: 1.0,
+            bound: Default::default(),
         }
+    }
+
+    /// The same on a dangerous road, in its group. The leader is far stronger.
+    pub fn of_pack(mut self, pack: u8) -> Enemy {
+        self.pack = pack;
+        if self.leads() {
+            self.max_health = self.max_health.max(50.0) * 4.5;
+            self.health = self.max_health;
+        }
+        self
+    }
+
+    pub fn leads(&self) -> bool {
+        self.pack == LEADER
+    }
+
+    /// Half of its width.
+    pub fn size(&self) -> f32 {
+        self.foe.stats().size * if self.leads() { LEADER_SIZE } else { 1.0 }
+    }
+
+    /// The ground one of its attacks covers.
+    pub fn zone(&self, shape: Shape) -> Zone {
+        self.foe.zone_as(shape, self.leads())
+    }
+
+    pub fn damage(&self) -> f32 {
+        (0.6 + 0.4 * self.long)
+            * self.foe.stats().damage.max(if self.leads() { 16.0 } else { 0.0 })
+            * if self.leads() { 1.25 } else { 1.0 }
     }
 
     pub fn next_shape(&self) -> Shape {
@@ -355,6 +461,10 @@ impl Enemy {
             return shape;
         }
         let p = self.foe.stats().pattern;
+        // A leader knows one attack more than its kind.
+        if self.leads() && self.step % 3 == 2 {
+            return if p[0] == Shape::Slam { Shape::Rush } else { Shape::Slam };
+        }
         p[self.step % p.len()]
     }
 
@@ -415,6 +525,19 @@ impl Enemy {
             } else {
                 0.9
             },
+        }
+    }
+
+    /// Whether it has to be beaten before the fight on a road is over. Some never begin one.
+    pub fn opposes(&self) -> bool {
+        match self.foe {
+            Foe::Cart | Foe::Nadir => false,
+            _ if self.pack > 0 => true,
+            // Bees calm down when one stands still.
+            Foe::Bees | Foe::Giftbearer | Foe::Notekeeper | Foe::Stook | Foe::Later => {
+                self.in_fight()
+            }
+            _ => true,
         }
     }
 

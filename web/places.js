@@ -12,6 +12,8 @@ export const PLACES = Object.fromEntries(LIST.map(([key, title, painting, drawin
 const START = "noonstead";
 /// The place with this number in the game.
 export const byNumber = (n) => PLACES[LIST[n - 1]?.[0]];
+/// Where the ways from a place lead: from a town its roads, from a road its two towns.
+export const around = (p) => Object.values(PLACES).filter((o) => o.number && (p.look ? p.key.split("-").includes(o.key) : o.look && o.key.split("-").includes(p.key)));
 /// The tune of a place. Every road of one kind shares one.
 const ROAD = { passable: "road-safe", overgrown: "road-dangerous", devotable: "road-devotable", forbidden: "road-dangerous" };
 export const tune = (p) => ROAD[p.look] ?? p.key;
@@ -26,6 +28,7 @@ const SAY = {
 
 const screen = document.querySelector("#place");
 const $ = (q) => screen.querySelector(q);
+$(".say b i").textContent = Array.from({ length: 101 }, (_, i) => i + "%").join("\n");
 /// 12 parts in 100 of the parchment always stay, as Ondrej wants it.
 const places = drawIn($("canvas"), { keep: 0.12 });
 /// The very first loading draws the night of the main menu, in the same box the menu
@@ -86,21 +89,55 @@ export function show(id, moment, to) {
   return drawn;
 }
 
-/// Real progress, from 0 to 1.
-export function progress(p) {
-  const percent = Math.round(Math.min(1, Math.max(0, p)) * 100);
-  brush.progress(percent / 100);
-  screen.style.setProperty("--p", percent / 100);
-  $(".say b").textContent = percent + "%";
-  $(".load").setAttribute("aria-valuenow", percent);
+/// Real progress, from 0 to 1, reached in `ms`. While the game is being built nothing on the
+/// page can run for a moment, so the bar, its flame and the number are left to the browser,
+/// which keeps them going by itself. Where the time is only a guess, most of the way takes
+/// that long, and the rest goes on ever so slowly instead of stopping.
+let from = 0, to = 0, began = 0, takes = 1, guess = false, painting = 0;
+const MOST = 0.85;
+const REST = 5;
+const reached = () => {
+  const t = Math.min(1, (performance.now() - began) / takes);
+  const k = !guess ? t : t * REST < 1 ? t * REST * MOST : MOST + (1 - MOST) * (t * REST - 1) / (REST - 1);
+  return from + (to - from) * k;
+};
+const PARTS = [
+  [".load i", (p) => `translateX(${(p - 1) * 100}%)`], [".load i b", (p) => `translateX(${(1 - p) * 100}%)`],
+  [".load u", (p) => `translateX(${p * 100}%)`], [".say b i", (p) => `translateY(${-Math.round(p * 100)}lh)`],
+];
+export function progress(p, ms = 350, guessed = false) {
+  const now = reached();
+  const next = Math.min(1, Math.max(0, p));
+  // Towards the same goal it keeps its pace, and it never goes back.
+  if (next && next <= to) return;
+  [from, to, began, takes, guess] = [next ? now : 0, next, performance.now(), next ? ms * (guessed ? REST : 1) : 1, guessed];
+  const way = guessed ? [[from, 0], [from + (to - from) * MOST, 1 / REST], [to, 1]] : [[from, 0], [to, 1]];
+  const whole = (v) => Math.round(v * 100);
+  for (const [part, put] of PARTS) {
+    const e = $(part);
+    e.getAnimations().forEach((old) => old.cancel());
+    // The number goes from one whole percent to the next.
+    const easing = (i) => part === ".say b i" && way[i + 1] ? `steps(${Math.max(1, whole(way[i + 1][0]) - whole(way[i][0]))})` : "linear";
+    e.animate(way.map(([v, offset], i) => ({ transform: put(v), offset, easing: easing(i) })), { duration: takes, fill: "forwards" });
+  }
+  $(".load").setAttribute("aria-valuenow", whole(to));
+  cancelAnimationFrame(painting);
+  (function paint() {
+    brush.progress(reached());
+    if (reached() < to) painting = requestAnimationFrame(paint);
+  })();
 }
+
+/// Resolves once what was set by `progress` has been handed to the browser.
+export const moving = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 
 /// Fills the bar, lets the brush finish and fades away. Stays long enough to be seen.
 /// `under` puts the next screen in place while this one still covers everything.
 export async function done(under) {
   const mine = turn;
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  progress(1);
+  progress(1, Math.max(300, 900 * (1 - reached())));
+  while (reached() < 1) await wait(30);
   if (!broken) await Promise.race([brush.finish(), wait(4000)]);
   await wait(Math.max(450, 1400 - (performance.now() - since)));
   await under?.();

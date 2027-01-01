@@ -12,6 +12,7 @@
 
 use crate::math::V2;
 use crate::quest::Step;
+use crate::talk::Topic;
 use serde::{Deserialize, Serialize};
 
 pub const HEALER_SIZE: f32 = 0.5;
@@ -27,7 +28,7 @@ const ADVICE: [[&str; 2]; 4] = [
         "A meal goes on healing through any blow. Eat while they are on you.",
     ],
     [
-        "Raise your guard in time and it stops a blow from behind you, too.",
+        "Raise your guard {guard} in time and it stops a blow from behind you, too.",
         "A guard only stops what you are facing. Never let one get behind you.",
     ],
     [
@@ -143,12 +144,17 @@ pub struct Talk {
     pub line: usize,
     /// Answers to pick from, once the last line is said, and what they are about.
     pub asks: Vec<&'static str>,
+    /// Which of them were said before. Empty if that does not matter.
+    pub old: Vec<bool>,
+    /// What each is about, when one simply talks, and which few of all topics these are.
+    pub topics: Vec<Topic>,
+    pub page: usize,
     pub step: Option<Step>,
 }
 
 impl Talk {
     pub fn new(who: Speaker, words: Vec<&'static str>) -> Talk {
-        Talk { who, words, line: 0, asks: vec![], step: None }
+        Talk { who, words, line: 0, asks: vec![], old: vec![], topics: vec![], page: 0, step: None }
     }
     pub fn now(&self) -> &'static str {
         self.heard().1

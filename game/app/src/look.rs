@@ -7,10 +7,10 @@ use bevy::image::{
     ImageSamplerDescriptor, ImageType,
 };
 use bevy::pbr::{ExtendedMaterial, MaterialExtension};
-use bevy::platform::collections::HashMap;
+use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 use bevy::render::render_resource::*;
-use bevy::shader::ShaderRef;
+use bevy::shader::{ShaderRef, load_shader_library};
 use rpg_core::land::Land;
 use rpg_core::math::Rng;
 
@@ -33,9 +33,12 @@ pub struct Blob {
     #[uniform(100)]
     pub town: Vec4,
     #[uniform(100)]
+    /// What shade multiplies with, and how far from the camera things begin to blur.
     pub shade: Vec4,
     #[uniform(100)]
     pub sun: Vec4,
+    #[uniform(100)]
+    pub walker: Vec4,
     #[texture(101)]
     #[sampler(102)]
     pub masks: Handle<Image>,
@@ -57,6 +60,29 @@ impl MaterialExtension for Blob {
     }
 }
 
+/// Things without a painted pattern: faces, glass, fire, rings and birds.
+pub type Plain = ExtendedMaterial<StandardMaterial, Bare>;
+
+#[derive(Asset, AsBindGroup, TypePath, Clone, Default)]
+pub struct Bare {}
+
+impl MaterialExtension for Bare {
+    fn fragment_shader() -> ShaderRef {
+        "embedded://rpg_app/plain.wesl".into()
+    }
+}
+
+/// Puts one of them down.
+pub trait Put {
+    fn put(&mut self, base: StandardMaterial) -> Handle<Plain>;
+}
+
+impl Put for Assets<Plain> {
+    fn put(&mut self, base: StandardMaterial) -> Handle<Plain> {
+        self.add(Plain { base, extension: Bare {} })
+    }
+}
+
 /// What the player can change about the picture while playing.
 #[derive(Resource, Clone, Copy, PartialEq, Debug)]
 pub struct Look {
@@ -72,12 +98,16 @@ pub struct Look {
     /// How strong the brush strokes and the saturating overlay are: 1 as designed.
     pub strokes: f32,
     pub rich: f32,
+    /// How much of a strong red is kept: 1 is all of it. Fires always keep theirs.
+    pub reds: f32,
     /// Multiplies every blur radius.
     pub blur: f32,
     pub contrast: bool,
     pub calm: bool,
     /// Shows enemy health as bars. Off unless the player asks for it.
     pub bars: bool,
+    /// Shows what stands far away in every place.
+    pub far: bool,
     /// Whether everything takes the colours of the place's map.
     pub mapped: bool,
     /// Where the view is heading, and where it is: 0 is 2.5D, 1 is 3D.
@@ -86,6 +116,10 @@ pub struct Look {
     /// The light of the place, and how far away the camera is.
     pub light: Light,
     pub away: f32,
+    /// Whether light and air are richer: bright edges, glowing leaves, haze and motes.
+    pub glow: bool,
+    /// How much detail distant things give up for speed, from 0 to 1. The page decides.
+    pub ease: f32,
     /// How far the colour has left the world: 1 while the player is a spirit.
     pub pale: f32,
 }
@@ -99,17 +133,35 @@ impl Default for Look {
             step: 0,
             strokes: 1.0,
             rich: 1.0,
+            reds: 1.0,
             blur: 1.0,
             contrast: false,
             calm: false,
             bars: false,
+            far: true,
             mapped: true,
             deep_goal: 0.0,
             deep: 0.0,
             light: MEADOW_LIGHT,
             away: 0.0,
+            glow: true,
+            ease: 0.0,
             pale: 0.0,
         }
+    }
+}
+
+impl Look {
+    /// How much air lies over what is far. The camera of 2.5D looks down on everything, so there
+    /// is less in between.
+    pub fn airy(&self) -> f32 {
+        if self.glow && !self.contrast { 0.5 + 0.5 * self.deep } else { 0.0 }
+    }
+
+    /// Metres from the camera to where the distance begins. The map has none.
+    pub fn blurs_from(&self) -> f32 {
+        let near = if self.deep_goal > 0.5 { 28.0 } else { 40.0 };
+        if self.flat_goal > 0.0 { 1e6 } else { near - 11.0 * self.ease }
     }
 }
 
@@ -128,6 +180,15 @@ impl Light {
         }
         Light { shade: land.drawn.shade.into(), sun: land.drawn.sun.into() }
     }
+
+    /// The same place by the light of the moon.
+    pub fn by_night(self) -> Light {
+        let blue = Vec3::new(0.16, 0.2, 0.42);
+        Light {
+            shade: (self.shade * 0.45).lerp(blue * 0.5, 0.5),
+            sun: (self.sun * 0.5).lerp(blue, 0.55),
+        }
+    }
 }
 
 pub const MEADOW_LIGHT: Light =
@@ -139,7 +200,7 @@ pub struct Paint {
     pub masks: Handle<Image>,
     strokes: Handle<Image>,
     dabs: Handle<Image>,
-    by_name: HashMap<&'static str, Handle<BlobMaterial>>,
+    pub by_name: HashMap<&'static str, Handle<BlobMaterial>>,
     /// What the place around the player is painted with.
     place: Vec<Handle<BlobMaterial>>,
     ground: Handle<BlobMaterial>,
@@ -209,7 +270,7 @@ fn mask_image(blur: f32) -> Image {
         mipmap_filter: ImageFilterMode::Linear,
         ..default()
     });
-    image
+    with_smaller(image)
 }
 
 /// Gradient maps in one picture, one row each.
@@ -274,7 +335,7 @@ fn with_smaller(mut image: Image) -> Image {
 }
 
 /// A painting the page has already read.
-fn sheet(wide: u32, pixels: Vec<u8>) -> Image {
+pub fn sheet(wide: u32, pixels: Vec<u8>) -> Image {
     let size =
         Extent3d { width: wide, height: pixels.len() as u32 / 4 / wide, depth_or_array_layers: 1 };
     let mut image = with_smaller(Image::new(
@@ -399,6 +460,7 @@ impl Paint {
             town: Vec4::new(town, r.flat as u32 as f32, 0.0, 0.0),
             shade: Vec4::ONE,
             sun: Vec4::ONE,
+            walker: Vec4::ONE,
             masks: self.masks.clone(),
             gradients: gradients.clone(),
             strokes: self.strokes.clone(),
@@ -450,13 +512,45 @@ fn follow_look(
             blob.look.w = (look.contrast && blob.more.x < 0.5) as u32 as f32 * 0.95;
             blob.tone.z = if *handle == spirit { 0.0 } else { look.pale };
             let light = if look.mapped { look.light } else { MEADOW_LIGHT };
-            blob.shade = light.shade.extend(1.0);
+            blob.shade = light.shade.extend(look.blurs_from());
             blob.sun = light.sun.extend(1.0);
-            // Only what stands hides the player. In 3D the camera comes closer instead.
-            let cuts = blob.town.x > 1.5 && blob.more.x < 1.5 && flat < 0.5 && look.deep < 0.5;
-            blob.town.z = if cuts { look.away } else { 0.0 };
+            blob.walker.w = if blob.tone.w > 0.35 { 1.0 } else { look.reds };
+            // Only what stands hides the player. In 3D the camera comes closer instead,
+            // and leaves give way.
+            blob.town.z = match blob.town.x > 1.5 && blob.more.x < 1.5 && flat < 0.5 {
+                true if look.deep < 0.5 => look.away,
+                true => -1.0,
+                false => 0.0,
+            };
+            blob.town.w = look.airy();
             blob.more.z = look.contrast as u32 as f32;
             blob.more.w = !look.calm as u32 as f32;
+        }
+    }
+}
+
+/// Everything the wind moves, and what gives way to the player's feet.
+#[derive(Component)]
+pub struct Grows;
+
+/// Tells leaves and grass where the player stands.
+fn tread(
+    game: Res<crate::Game>,
+    mut before: Local<Option<Vec3>>,
+    growing: Query<&MeshMaterial3d<BlobMaterial>, With<Grows>>,
+    fresh: Query<(), Added<Grows>>,
+    mut materials: ResMut<Assets<BlobMaterial>>,
+) {
+    let now = crate::stage::ground(game.rules.body.at);
+    if fresh.is_empty() && before.is_some_and(|b| b.distance(now) < 0.03) {
+        return;
+    }
+    *before = Some(now);
+    let all: HashSet<_> = growing.iter().map(|m| m.0.id()).collect();
+    for id in all {
+        if let Some(mut m) = materials.get_mut(id) {
+            let blob = &mut m.extension;
+            blob.walker = now.extend(blob.walker.w);
         }
     }
 }
@@ -469,10 +563,16 @@ pub struct LookPlugin;
 
 impl Plugin for LookPlugin {
     fn build(&self, app: &mut App) {
+        load_shader_library!(app, "sun.wesl");
         embedded_asset!(app, "blob.wesl");
+        embedded_asset!(app, "plain.wesl");
         app.init_resource::<Look>()
-            .add_plugins(MaterialPlugin::<BlobMaterial>::default())
+            .add_plugins((
+                MaterialPlugin::<BlobMaterial>::default(),
+                MaterialPlugin::<Plain>::default(),
+            ))
             .add_systems(PostStartup, follow_look)
-            .add_systems(PreUpdate, follow_look);
+            .add_systems(PreUpdate, follow_look)
+            .add_systems(Update, tread);
     }
 }

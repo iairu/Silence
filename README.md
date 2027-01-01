@@ -12,6 +12,7 @@ heavy attack lets every stored echo out in the shape of the attack it came from.
 | --- | --- |
 | `game/core` | The rules: fighting, items, skills, saving. No graphics, fully tested. |
 | `game/app` | The picture: draws the rules with Bevy and WebGL 2. |
+| `game/desktop` | The Windows program: the finished game in a window of its own, and its installer. |
 | `web` | The page: bars, menus, settings, input, sound, offline copy. |
 | `tests` | Plays the finished game in a real browser. |
 | `scripts` | Builds the game. |
@@ -29,6 +30,7 @@ Where to change something:
 - Spirit healers, what they say, their hidden price and their deaths: `game/core/src/healer.rs`
 - What the page shows, and when health is felt: `web/main.js`, `web/style.css`
 - The seven abilities: `game/core/src/abilities.rs`; their keys: `web/settings.js`
+- Nights in a town, and the white tower: `game/core/src/night.rs`, `game/core/src/tower.rs`; what they look like in the files of the same name in `game/app/src`
 - Weapons and echoes: `game/core/src/combat.rs`
 - Gradient maps, patterns and blend modes of each thing: `game/app/src/recipes.rs`
 - Things built out of strokes, edges included: `game/app/src/brushwork.rs`
@@ -38,6 +40,7 @@ Where to change something:
 - The character choice and introductions, taken over as drawn by `scripts/screens.sh`: `web/ui/choice`, `web/ui/intro`
 - The twelve characters: what they carry in `game/core/src/who.rs`, what they wear in `game/app/src/dress.rs`
 - The menu screens: `web/menu.js`, `web/menu.css`; the drawn look of everything else: `web/drawn.css`; all drawings in `web/ui` come from `scripts/interface.py`
+- How few corners each 3D model needs to look the same: `scripts/models.py` measures it, `game/app/data/models.json` keeps it, `game/app/src/detail.rs` uses it, and gives far things fewer strokes
 - Brush strokes cut from Ondrej's art: `scripts/strokes.py` (sheets) and `scripts/dabs.py` (single ones)
 - Colour curves, blurred layers and their gradient maps over the whole picture: `web/debug.js` (debug panel, F2), `game/app/src/filter.rs`
 - Blur masks and how they are drawn: `game/app/src/look.rs`, `game/app/src/blob.wesl`
@@ -52,3 +55,6 @@ python3 -m http.server -d dist 8000                          # open http://local
 
 Tests: `cargo test -p rpg-core` for the rules, and after a build `node tests/browser.mjs`
 for the browser (needs `npm install --no-save playwright`).
+
+Windows installer: the workflow "Windows installer" makes an MSI with WiX, installs it, opens the
+game and removes it again. The zip is at the bottom of the run's page.

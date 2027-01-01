@@ -5,7 +5,9 @@
 //! the shape of the attack it came from. Which enemies you parry, and in what
 //! order, decides what your heavy attack does.
 
+use crate::items::Kind;
 use crate::math::V2;
+use crate::weapons::weapon;
 use serde::{Deserialize, Serialize};
 
 /// The three shapes an enemy attack can have. Each one is also an echo.
@@ -40,6 +42,12 @@ pub const FLOW: u8 = 4;
 /// Blows in a row that the whole picture feels.
 pub const MILESTONES: [u32; 4] = [10, 25, 50, 100];
 pub const DODGE_TIME: f32 = 0.38;
+/// How fast a raised guard sets off, and the breath that takes.
+pub const GLIDE: f32 = 20.0;
+pub const GLIDE_COST: f32 = 12.0;
+/// Seconds in the air, and how high.
+pub const JUMP_TIME: f32 = 0.6;
+pub const JUMP_HIGH: f32 = 1.25;
 /// Part of the dodge, from its start, in which nothing can hit you.
 pub const DODGE_SAFE: f32 = 0.28;
 pub const SLAM_RADIUS: f32 = 3.0;
@@ -70,6 +78,14 @@ impl Zone {
     }
 }
 
+/// Whether something thrown comes back to the player's hand.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Home {
+    Never,
+    Later,
+    Now,
+}
+
 /// Something flying through the air.
 #[derive(Clone, Debug)]
 pub struct Shot {
@@ -84,12 +100,14 @@ pub struct Shot {
     pub seek: bool,
     /// How many more enemies it jumps to.
     pub bounces: u8,
+    pub home: Home,
     /// `None` for a plain arrow.
     pub shape: Option<Shape>,
     pub already_hit: Vec<u32>,
 }
 
 /// How a weapon behaves, apart from its power.
+#[derive(Clone, Copy, Debug, Deserialize)]
 pub struct Moves {
     pub light_time: f32,
     pub light_reach: f32,
@@ -104,49 +122,13 @@ pub struct Moves {
     pub blocks: bool,
 }
 
-use crate::items::Kind;
-
 pub fn moves(kind: Kind) -> Moves {
-    match kind {
-        Kind::Greatsword => Moves {
-            light_time: 0.44,
-            light_reach: 2.6,
-            light_mult: 1.0,
-            heavy_reach: 3.3,
-            heavy_mult: 2.8,
-            charge_time: 0.9,
-            arc: 1.2,
-            ranged: false,
-            blocks: false,
-        },
-        Kind::Bow => Moves {
-            light_time: 0.36,
-            light_reach: 11.0,
-            light_mult: 1.0,
-            heavy_reach: 15.0,
-            heavy_mult: 2.4,
-            charge_time: 0.7,
-            arc: 0.0,
-            ranged: true,
-            blocks: false,
-        },
-        _ => Moves {
-            light_time: 0.28,
-            light_reach: 2.0,
-            light_mult: 1.0,
-            heavy_reach: 2.5,
-            heavy_mult: 2.2,
-            charge_time: 0.65,
-            arc: 1.0,
-            ranged: false,
-            blocks: true,
-        },
-    }
+    weapon(kind).moves
 }
 
 /// Whether `target` (with its own size) is inside a swing.
 pub fn in_arc(from: V2, facing: V2, reach: f32, arc: f32, target: V2, size: f32) -> bool {
     let to = target - from;
     let d = to.len();
-    d <= reach + size && (d < size + 0.3 || to.norm().dot(facing) >= arc.cos())
+    d <= reach + size && (d < size + 0.3 || to.norm().dot(facing) >= arc.cos() - 1e-4)
 }

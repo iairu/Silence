@@ -2,7 +2,7 @@
 //! something that only this character can. Everything about that is in this file.
 
 use crate::STEP;
-use crate::combat::{Moves, Shape, Shot};
+use crate::combat::{Home, Moves, Shape, Shot};
 use crate::enemy::{Foe, Mood};
 use crate::math::V2;
 use crate::who::Who;
@@ -47,19 +47,35 @@ impl Who {
     pub fn third_goal(self) -> &'static str {
         match self {
             Who::Fighter => {
-                "Attack three times in a row. Your shield throws one enemy into the others"
+                "Attack {attack} three times in a row. Your shield throws one enemy into the others"
             }
-            Who::Helper => "Attack three times in a row. Then stand in the ring your staff leaves",
-            Who::Traveller => "Attack three times in a row. You kick, and roll back",
-            Who::Warden => "Attack three times in a row. The third blow lands three times",
-            Who::Linkbearer => "Attack three times in a row. Your chain pulls them together",
-            Who::Reckoner => "Attack three times in a row. The third counts every blow before it",
-            Who::Smith => "Attack three times in a row. Then strike the anvil you drop",
-            Who::Mender => "Attack three times in a row. The third heals you for each one it hits",
-            Who::Hearthkeeper => "Attack three times in a row. Your lid jumps from one to the next",
-            Who::Bellringer => "Attack three times in a row. Your bell staggers everything near",
-            Who::Storyteller => "Attack three times in a row. The third copies their last attack",
-            Who::Courier => "Attack three times in a row. The third arrow goes through everybody",
+            Who::Helper => {
+                "Attack {attack} three times in a row. Then stand in the ring your staff leaves"
+            }
+            Who::Traveller => "Attack {attack} three times in a row. You kick, and roll back",
+            Who::Warden => "Attack {attack} three times in a row. The third blow lands three times",
+            Who::Linkbearer => {
+                "Attack {attack} three times in a row. Your chain pulls them together"
+            }
+            Who::Reckoner => {
+                "Attack {attack} three times in a row. The third counts every blow before it"
+            }
+            Who::Smith => "Attack {attack} three times in a row. Then strike the anvil you drop",
+            Who::Mender => {
+                "Attack {attack} three times in a row. The third heals you for each one it hits"
+            }
+            Who::Hearthkeeper => {
+                "Attack {attack} three times in a row. Your lid jumps from one to the next"
+            }
+            Who::Bellringer => {
+                "Attack {attack} three times in a row. Your bell staggers everything near"
+            }
+            Who::Storyteller => {
+                "Attack {attack} three times in a row. The third copies their last attack"
+            }
+            Who::Courier => {
+                "Attack {attack} three times in a row. The third arrow goes through everybody"
+            }
         }
     }
 }
@@ -176,6 +192,7 @@ impl World {
             pierce: true,
             seek: false,
             bounces: 0,
+            home: Home::Never,
             shape: None,
             already_hit: vec![],
         });
@@ -194,6 +211,7 @@ impl World {
             pierce: false,
             seek: true,
             bounces: 3,
+            home: Home::Never,
             shape: None,
             already_hit: vec![],
         });

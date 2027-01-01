@@ -1,0 +1,41 @@
+{
+ "fish": [
+  {"id": "sprat", "name": "Small change", "look": "A tiny silver fish. They only come in dozens.", "pulls": 0, "meals": 1, "long": 7},
+  {"id": "reedback", "name": "Reedback", "look": "Green and striped, and stands on its tail in the reeds.", "pulls": 3, "meals": 1, "long": 35},
+  {"id": "mudwhisker", "name": "Mudwhisker", "look": "Fat, brown, with a moustache like a mayor.", "pulls": 4, "meals": 2, "long": 45},
+  {"id": "duskperch", "name": "Dusk perch", "look": "Dark blue with orange fins.", "pulls": 5, "meals": 2, "long": 30},
+  {"id": "leaper", "name": "Rapids leaper", "look": "Long and furious. Jumps three times before it gives in.", "pulls": 7, "meals": 3, "long": 55},
+  {"id": "glasseel", "name": "Glass eel", "look": "You can see the pebbles through it.", "pulls": 3, "meals": 0, "long": 30},
+  {"id": "lanternfish", "name": "Lantern fish", "look": "Glows, and looks worried about it.", "pulls": 5, "meals": 0, "long": 25, "shy": true},
+  {"id": "bellcarp", "name": "Bell carp", "look": "Huge, bronze, older than the town. Hums when you lift it.", "pulls": 9, "meals": 0, "long": 70, "shy": true},
+  {"id": "frog", "name": "Crag frog", "look": "As big as a loaf, and deeply offended.", "pulls": 2, "meals": 0, "long": 30}
+ ],
+ "junk": [
+  "A boot. The other one is never found",
+  "A hat. It fits",
+  "A plate with “Sold” on it",
+  "Half a letter",
+  "A very good spoon",
+  "A toy boat"
+ ],
+ "spots": [
+  {"town": "highbrook", "place": "river", "tool": "Rod", "fish": ["mudwhisker"], "line": "Nothing yet. Nothing yesterday either."},
+  {"town": "lowbrook", "place": "stream", "tool": "Net", "fish": ["sprat", "glasseel"], "line": "I put them back. They have people waiting."},
+  {"town": "lowbrook", "place": "moorings", "tool": "Rod", "fish": ["reedback", "duskperch"], "line": "You can sit on the red one. It’s dry. Mostly."},
+  {"town": "tenley", "place": "stream", "tool": "Net", "fish": ["sprat", "frog"], "line": "Ankle deep. If it gets to your knees, you’ve gone wrong."},
+  {"town": "mendwell", "place": "rapids", "tool": "Pole", "fish": ["leaper"], "line": "Small ones today. I put them back, so they’ll be big for somebody."},
+  {"town": "marrowby", "place": "river", "tool": "Rod", "fish": ["mudwhisker", "duskperch"], "line": "There’s always somebody out there. Cast, and wave."},
+  {"town": "ashmere", "place": "reeds", "tool": "Rod", "fish": ["reedback", "duskperch", "lanternfish"], "line": "Hear that? Reeds. They say the same thing every time."},
+  {"town": "plumb", "place": "lake", "tool": "Rod", "fish": ["reedback", "bellcarp"], "line": "The ducks get the first one. That’s the rule. There’s no form for it."},
+  {"town": "quayle", "place": "quay", "tool": "Rod", "fish": ["mudwhisker", "glasseel"], "line": "Whatever you catch has been sold already. Haggle."},
+  {"town": "tangle", "place": "lake", "tool": "Rod", "fish": ["lanternfish", "mudwhisker"], "line": "Fish there. Not there. That’s where I listen."},
+  {"town": "sevenbridge", "place": "hall", "tool": "Rod", "fish": ["duskperch", "glasseel"], "line": "Please don’t mention what you catch."},
+  {"town": "highcrown", "place": "moat", "tool": "Net", "fish": ["frog"], "line": "Don’t fish. ADMIRE. All right, one."}
+ ],
+ "noFishing": [
+  {"town": "cupfall", "place": "thread", "line": "There’s nothing in it that’s bigger than your thumb."},
+  {"town": "larkspire", "place": "court", "line": "You may wait here. Please don’t touch the water."},
+  {"town": "mirrim", "place": "well", "line": "It’s a well. People drink from that."},
+  {"town": "kingsrest", "place": "pond", "line": "She LIVES in there."}
+ ]
+}

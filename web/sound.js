@@ -3,8 +3,17 @@ import { settings, onChange } from "./settings.js";
 import { TUNES } from "./music-list.js";
 
 let ctx;
+/// The pause menu stops every sound where it is, and lets it go on from there.
+let quiet = false;
+export function silence(on) {
+  quiet = on;
+  if (on) ctx?.suspend();
+  else ctx?.resume();
+}
+
 export function wake() {
   ctx ??= new AudioContext();
+  if (quiet) return;
   if (ctx.state === "suspended") ctx.resume();
   tune();
 }
@@ -76,22 +85,44 @@ function tone(type, from, to, time, loud, wait = 0) {
   o.stop(t + time);
 }
 
+/// Water: noise that closes like a hand.
+function splash(time, loud) {
+  const t = ctx.currentTime;
+  const noise = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * time), ctx.sampleRate);
+  noise.getChannelData(0).forEach((_, i, all) => { all[i] = Math.random() * 2 - 1; });
+  const [s, f, g] = [ctx.createBufferSource(), ctx.createBiquadFilter(), ctx.createGain()];
+  s.buffer = noise;
+  f.type = "lowpass";
+  f.frequency.setValueAtTime(1600, t);
+  f.frequency.exponentialRampToValueAtTime(260, t + time);
+  g.gain.setValueAtTime(loud * settings.volume, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + time);
+  s.connect(f).connect(g).connect(ctx.destination);
+  s.start(t);
+}
+
 const sounds = {
   swing: () => tone("sine", 420, 180, 0.09, 0.12),
   heavy: () => tone("sine", 300, 80, 0.2, 0.3),
   round: () => tone("sine", 260, 620, 0.16, 0.22),
+  jump: () => tone("sine", 240, 430, 0.13, 0.12),
+  land: () => tone("sine", 130, 70, 0.08, 0.16),
   dash: () => tone("sine", 700, 160, 0.16, 0.2),
   flow: () => [660, 880, 1320].forEach((f, i) => tone("sine", f, f, 0.16, 0.14, i * 0.05)),
   crash: () => { tone("square", 120, 45, 0.2, 0.25); tone("triangle", 90, 40, 0.3, 0.4); },
   toll: () => { tone("sine", 196, 190, 1.4, 0.22); tone("sine", 523, 515, 0.9, 0.07); },
   caw: () => { tone("sawtooth", 620, 430, 0.12, 0.1); tone("sawtooth", 600, 400, 0.14, 0.1, 0.16); },
   stole: () => tone("sawtooth", 500, 900, 0.18, 0.12),
+  struck: () => { tone("triangle", 190, 70, 0.16, 0.4); tone("sine", 520, 300, 0.2, 0.08, 0.05); },
   hit: () => tone("triangle", 220, 90, 0.1, 0.35),
   hurt: () => tone("sawtooth", 160, 60, 0.22, 0.25),
   block: () => tone("square", 180, 140, 0.08, 0.12),
   parry: () => { tone("triangle", 1250, 1900, 0.25, 0.3); tone("sine", 620, 950, 0.35, 0.3); },
   release: () => { tone("sine", 140, 720, 0.3, 0.4); tone("triangle", 280, 1100, 0.35, 0.2, 0.04); },
   slam: () => tone("sine", 110, 35, 0.35, 0.5),
+  burst: () => { tone("triangle", 260, 620, 0.1, 0.25); tone("square", 900, 300, 0.06, 0.06, 0.03); },
+  clue: () => [440, 587].forEach((f, i) => tone("sine", f, f, 0.35, 0.13, i * 0.12)),
+  late: () => [330, 262].forEach((f, i) => tone("sine", f, f * 0.97, 0.4, 0.16, i * 0.16)),
   died: () => tone("triangle", 300, 70, 0.3, 0.25),
   got: () => tone("sine", 700, 1050, 0.1, 0.2),
   eat: () => tone("sine", 400, 520, 0.15, 0.2),
@@ -107,6 +138,20 @@ const sounds = {
   over: () => [220, 165, 110].forEach((f, i) => tone("sine", f, f * 0.94, 1.4, 0.3, i * 0.4)),
   learned: () => [523, 784].forEach((f, i) => tone("sine", f, f, 0.4, 0.16, i * 0.14)),
   began: () => [330, 440].forEach((f, i) => tone("sine", f, f, 0.6, 0.18, i * 0.15)),
+  wade: () => splash(0.25, 0.12),
+  deep: () => splash(0.6, 0.3),
+  nailed: () => [0, 0.16, 0.32].forEach((t) => { tone("square", 1900, 700, 0.03, 0.1, t); tone("sine", 210, 120, 0.1, 0.22, t); }),
+  torn: () => { tone("sawtooth", 2600, 900, 0.16, 0.05); tone("sawtooth", 1500, 500, 0.2, 0.04, 0.05); },
+  law: () => tone("triangle", 392, 330, 0.3, 0.1),
+  obeyed: () => { tone("triangle", 587, 440, 0.14, 0.14); },
+  fishCast: () => { tone("sine", 900, 300, 0.25, 0.05); splash(0.25, 0.1); },
+  fishNod: () => tone("sine", 520, 430, 0.07, 0.08),
+  fishBite: () => { splash(0.35, 0.22); tone("sine", 330, 160, 0.16, 0.25); },
+  fishTug: () => splash(0.3, 0.12),
+  fishRight: () => tone("triangle", 440, 620, 0.12, 0.16),
+  fishSnapped: () => { tone("square", 1400, 500, 0.05, 0.12); tone("sine", 260, 120, 0.3, 0.12, 0.05); },
+  fishGone: () => tone("sine", 300, 180, 0.25, 0.12),
+  fishLanded: () => { splash(0.5, 0.25); [523, 659, 784].forEach((f, i) => tone("sine", f, f, 0.25, 0.16, 0.1 + i * 0.09)); },
   fell: () => tone("sine", 300, 50, 0.8, 0.4),
 };
 

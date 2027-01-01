@@ -1,0 +1,1530 @@
+{
+ "honeyfold": {
+  "under": "The Greenmantle",
+  "parts": [
+   {
+    "id": "tables",
+    "name": "The Long Tables",
+    "before": "Tables, and more tables",
+    "x": -0.5,
+    "y": 2.9,
+    "r": 13.0
+   },
+   {
+    "id": "orchard",
+    "name": "The Orchards",
+    "before": "Trees full of apples",
+    "x": 47.0,
+    "y": 24.3,
+    "r": 15.0
+   },
+   {
+    "id": "storehouse",
+    "name": "The Storehouse",
+    "before": "A barn with its doors open",
+    "x": 35.5,
+    "y": -17.9,
+    "r": 9.0
+   },
+   {
+    "id": "gardens",
+    "name": "Kitchen Gardens",
+    "before": "Beds of beans and cabbage",
+    "x": -52.0,
+    "y": 27.1,
+    "r": 14.0
+   },
+   {
+    "id": "well",
+    "name": "The Well",
+    "before": "A well in the middle of everything",
+    "x": 20.2,
+    "y": 4.3,
+    "r": 4.5
+   },
+   {
+    "id": "hayfield",
+    "name": "The Hay Field",
+    "before": "Cut grass, and somebody in it",
+    "x": 51.0,
+    "y": -41.4,
+    "r": 13.0
+   }
+  ]
+ },
+ "noonstead": {
+  "under": "The Evenlands",
+  "parts": [
+   {
+    "id": "tower",
+    "name": "The Noon Tower",
+    "before": "A tower with a clock that says noon",
+    "x": 0.0,
+    "y": -7.1,
+    "r": 8.0
+   },
+   {
+    "id": "square",
+    "name": "The Square",
+    "before": "An open square, swept clean",
+    "x": 0.0,
+    "y": 10.0,
+    "r": 12.0
+   },
+   {
+    "id": "east",
+    "name": "East Row",
+    "before": "A row of houses in the east",
+    "x": 29.0,
+    "y": 7.1,
+    "r": 12.0
+   },
+   {
+    "id": "west",
+    "name": "West Row",
+    "before": "A row of houses in the west",
+    "x": -29.0,
+    "y": 7.1,
+    "r": 12.0
+   },
+   {
+    "id": "fields",
+    "name": "Furrow Fields",
+    "before": "Long, straight furrows",
+    "x": 22.5,
+    "y": -50.7,
+    "r": 16.0
+   }
+  ]
+ },
+ "highbrook": {
+  "under": "The Broadwater",
+  "parts": [
+   {
+    "id": "mills",
+    "name": "The White Mills",
+    "before": "White wheels, turning",
+    "x": 8.0,
+    "y": -21.4,
+    "r": 19.0
+   },
+   {
+    "id": "race",
+    "name": "The Mill Race",
+    "before": "Fast water between two walls",
+    "x": -30.0,
+    "y": -14.3,
+    "r": 8.0
+   },
+   {
+    "id": "street",
+    "name": "Main Street",
+    "before": "A street with a very new wall",
+    "x": -0.4,
+    "y": 12.9,
+    "r": 13.0
+   },
+   {
+    "id": "river",
+    "name": "The Broadwater",
+    "before": "A wide brown river",
+    "x": 18.0,
+    "y": -42.9,
+    "r": 15.0
+   },
+   {
+    "id": "granary",
+    "name": "Lower Houses",
+    "before": "Small houses, close to the ground",
+    "x": 0.0,
+    "y": 41.4,
+    "r": 11.0
+   }
+  ]
+ },
+ "lowbrook": {
+  "under": "The Broadwater",
+  "parts": [
+   {
+    "id": "moorings",
+    "name": "The Moorings",
+    "before": "Boats, all tied up",
+    "x": 8.0,
+    "y": 38.6,
+    "r": 19.0
+   },
+   {
+    "id": "green",
+    "name": "Ferry Green",
+    "before": "A green with a bench facing the water",
+    "x": -0.4,
+    "y": 4.3,
+    "r": 11.0
+   },
+   {
+    "id": "farbank",
+    "name": "The Far Bank",
+    "before": "The other side",
+    "x": 8.0,
+    "y": 60.0,
+    "r": 8.0
+   },
+   {
+    "id": "cliff",
+    "name": "Under the Cliff",
+    "before": "Houses in the shadow of a cliff",
+    "x": -2.0,
+    "y": -35.7,
+    "r": 15.0
+   },
+   {
+    "id": "stream",
+    "name": "The Little Stream",
+    "before": "Water you could step over",
+    "x": 58.0,
+    "y": -14.3,
+    "r": 9.0
+   }
+  ]
+ },
+ "tenley": {
+  "under": "The Hushwood",
+  "parts": [
+   {
+    "id": "ring",
+    "name": "The Lantern Ring",
+    "before": "Nine lights in a circle",
+    "x": 0.0,
+    "y": 0.0,
+    "r": 16.0
+   },
+   {
+    "id": "fire",
+    "name": "The Shared Fire",
+    "before": "A fire, and a place beside it",
+    "x": 0.0,
+    "y": 0.3,
+    "r": 5.0
+   },
+   {
+    "id": "cottages",
+    "name": "Forest Cottages",
+    "before": "Cottages between the trunks",
+    "x": 24.0,
+    "y": -7.1,
+    "r": 11.0
+   },
+   {
+    "id": "stream",
+    "name": "The Ford",
+    "before": "Stones just under the water",
+    "x": -52.5,
+    "y": 21.4,
+    "r": 8.0
+   },
+   {
+    "id": "old",
+    "name": "The Old Trees",
+    "before": "Trees older than the village",
+    "x": -30.0,
+    "y": -21.4,
+    "r": 9.0
+   }
+  ]
+ },
+ "marrowby": {
+  "under": "The Palewood",
+  "parts": [
+   {
+    "id": "table",
+    "name": "The Laid Tables",
+    "before": "Tables laid for somebody",
+    "x": 0.5,
+    "y": 0.7,
+    "r": 12.0
+   },
+   {
+    "id": "gate",
+    "name": "The Open Gate",
+    "before": "A gate that stands open",
+    "x": -8.0,
+    "y": -38.6,
+    "r": 7.0
+   },
+   {
+    "id": "warm",
+    "name": "Warm Windows",
+    "before": "Lit windows",
+    "x": 20.0,
+    "y": -14.3,
+    "r": 11.0
+   },
+   {
+    "id": "pale",
+    "name": "Pale Trees",
+    "before": "Trees as white as paper",
+    "x": 46.0,
+    "y": 27.1,
+    "r": 15.0
+   },
+   {
+    "id": "river",
+    "name": "The Broadwater",
+    "before": "A wide river, going slowly",
+    "x": -61.0,
+    "y": -14.3,
+    "r": 10.0
+   }
+  ]
+ },
+ "ashmere": {
+  "under": "The Greenmantle",
+  "parts": [
+   {
+    "id": "library",
+    "name": "The Library",
+    "before": "A house full of whispers",
+    "x": -0.4,
+    "y": -30.0,
+    "r": 12.0
+   },
+   {
+    "id": "walk",
+    "name": "The Lamp Walk",
+    "before": "Lamps along a path",
+    "x": 28.0,
+    "y": -27.1,
+    "r": 10.0
+   },
+   {
+    "id": "green",
+    "name": "The Green",
+    "before": "Grass, sheep, and no sound",
+    "x": -0.5,
+    "y": 2.9,
+    "r": 10.0
+   },
+   {
+    "id": "reeds",
+    "name": "Reed Bank",
+    "before": "Reeds, taller than you",
+    "x": 45.0,
+    "y": 24.3,
+    "r": 11.0
+   },
+   {
+    "id": "low",
+    "name": "The Low Houses",
+    "before": "Houses with their heads down",
+    "x": -26.0,
+    "y": 11.4,
+    "r": 12.0
+   }
+  ]
+ },
+ "plumb": {
+  "under": "The Evenlands",
+  "parts": [
+   {
+    "id": "street",
+    "name": "The Forty Doors",
+    "before": "Forty doors, all the same",
+    "x": 6.0,
+    "y": 2.9,
+    "r": 24.0
+   },
+   {
+    "id": "bend",
+    "name": "The Straight",
+    "before": "A very straight road",
+    "x": -3.0,
+    "y": -42.9,
+    "r": 6.0
+   },
+   {
+    "id": "bridge",
+    "name": "Petition Bridge",
+    "before": "A bridge with a desk on it",
+    "x": -63.6,
+    "y": 2.3,
+    "r": 7.0
+   },
+   {
+    "id": "fields",
+    "name": "Even Fields",
+    "before": "Fields, ruled like paper",
+    "x": 22.5,
+    "y": 45.7,
+    "r": 15.0
+   },
+   {
+    "id": "lake",
+    "name": "Lake Shore",
+    "before": "The edge of a lake",
+    "x": 61.0,
+    "y": 52.9,
+    "r": 11.0
+   }
+  ]
+ },
+ "quayle": {
+  "under": "The Broadwater",
+  "parts": [
+   {
+    "id": "boats",
+    "name": "The Packed River",
+    "before": "A river you could cross on boats",
+    "x": -16.0,
+    "y": 7.1,
+    "r": 17.0
+   },
+   {
+    "id": "quay",
+    "name": "Long Quay",
+    "before": "A quay without an end",
+    "x": 11.0,
+    "y": -1.4,
+    "r": 12.0
+   },
+   {
+    "id": "market",
+    "name": "Fish Market",
+    "before": "Fish, shouting, and more fish",
+    "x": 35.0,
+    "y": -17.1,
+    "r": 8.0
+   },
+   {
+    "id": "bridge",
+    "name": "Whisper Bridge",
+    "before": "A bridge where people stand close together",
+    "x": -24.0,
+    "y": 2.9,
+    "r": 9.0
+   },
+   {
+    "id": "far",
+    "name": "The Far Side",
+    "before": "A quiet bank",
+    "x": -42.0,
+    "y": 41.4,
+    "r": 11.0
+   }
+  ]
+ },
+ "mirrim": {
+  "under": "The Saltglass",
+  "parts": [
+   {
+    "id": "mirror",
+    "name": "The Great Mirror",
+    "before": "Something very bright",
+    "x": 13.0,
+    "y": 4.3,
+    "r": 9.0
+   },
+   {
+    "id": "well",
+    "name": "The Well",
+    "before": "A well, and a crowd of jars",
+    "x": -2.0,
+    "y": 10.0,
+    "r": 6.0
+   },
+   {
+    "id": "tents",
+    "name": "The Three Tents",
+    "before": "Three tents",
+    "x": -3.0,
+    "y": -8.6,
+    "r": 12.0
+   },
+   {
+    "id": "dunes",
+    "name": "The Saltglass",
+    "before": "White ground, cracked like glass",
+    "x": 47.0,
+    "y": 24.3,
+    "r": 17.0
+   },
+   {
+    "id": "roots",
+    "name": "Rootsand Edge",
+    "before": "Where the sand meets the roots",
+    "x": -39.0,
+    "y": 38.6,
+    "r": 15.0
+   }
+  ]
+ },
+ "sift": {
+  "under": "The Saltglass",
+  "parts": [
+   {
+    "id": "sledges",
+    "name": "The Sledge Houses",
+    "before": "Houses on runners",
+    "x": 0.0,
+    "y": -4.3,
+    "r": 16.0
+   },
+   {
+    "id": "roofs",
+    "name": "Older Roofs",
+    "before": "Roofs that stick out of the sand",
+    "x": 51.0,
+    "y": -17.1,
+    "r": 13.0
+   },
+   {
+    "id": "tracks",
+    "name": "Sledge Tracks",
+    "before": "Grooves that lead away",
+    "x": 39.0,
+    "y": -4.3,
+    "r": 7.0
+   },
+   {
+    "id": "steps",
+    "name": "The Cliff Steps",
+    "before": "Steps in the cliff",
+    "x": 3.0,
+    "y": 41.4,
+    "r": 15.0
+   },
+   {
+    "id": "dunes",
+    "name": "Singing Dunes",
+    "before": "Dunes that hum",
+    "x": -32.0,
+    "y": -38.6,
+    "r": 13.0
+   }
+  ]
+ },
+ "ochrelle": {
+  "under": "The Thrum",
+  "parts": [
+   {
+    "id": "ground",
+    "name": "The Dancing Ground",
+    "before": "A floor worn smooth by feet",
+    "x": 0.5,
+    "y": 1.4,
+    "r": 16.0
+   },
+   {
+    "id": "bigdrum",
+    "name": "The Great Drum",
+    "before": "A drum as big as a house",
+    "x": 0.5,
+    "y": 2.9,
+    "r": 4.5
+   },
+   {
+    "id": "huts",
+    "name": "Painted Huts",
+    "before": "Huts in every colour but one",
+    "x": 27.0,
+    "y": -21.4,
+    "r": 11.0
+   },
+   {
+    "id": "stones",
+    "name": "Mossy Stones",
+    "before": "Stones with moss on them",
+    "x": 51.0,
+    "y": 4.3,
+    "r": 15.0
+   },
+   {
+    "id": "cliff",
+    "name": "The Ledge",
+    "before": "A ledge over the whole valley",
+    "x": -52.0,
+    "y": 47.1,
+    "r": 12.0
+   }
+  ]
+ },
+ "tangle": {
+  "under": "The Thrum",
+  "parts": [
+   {
+    "id": "ropes",
+    "name": "The Vine Ropes",
+    "before": "Ropes, and somebody on them",
+    "x": 1.5,
+    "y": 0.0,
+    "r": 11.0
+   },
+   {
+    "id": "houses",
+    "name": "Houses on Legs",
+    "before": "Houses that stand on legs",
+    "x": 24.0,
+    "y": -4.3,
+    "r": 12.0
+   },
+   {
+    "id": "plank",
+    "name": "Plank Landing",
+    "before": "Planks, a raft and a pole",
+    "x": -47.0,
+    "y": 10.0,
+    "r": 9.0
+   },
+   {
+    "id": "canopy",
+    "name": "Great Canopy",
+    "before": "A roof of leaves",
+    "x": -16.0,
+    "y": -40.0,
+    "r": 10.0
+   },
+   {
+    "id": "lake",
+    "name": "Lake Shore",
+    "before": "The edge of a lake",
+    "x": -60.0,
+    "y": -7.1,
+    "r": 12.0
+   }
+  ]
+ },
+ "merrin": {
+  "under": "The realm of Halden",
+  "parts": [
+   {
+    "id": "street",
+    "name": "Flower Street",
+    "before": "A street of flowers",
+    "x": 26.0,
+    "y": 0.0,
+    "r": 14.0
+   },
+   {
+    "id": "tower",
+    "name": "The Round Tower",
+    "before": "A round tower with a white horn",
+    "x": -0.5,
+    "y": -38.6,
+    "r": 8.0
+   },
+   {
+    "id": "court",
+    "name": "The Court",
+    "before": "A house with soft chairs",
+    "x": -0.5,
+    "y": 1.4,
+    "r": 8.0
+   },
+   {
+    "id": "gardens",
+    "name": "Flower Gardens",
+    "before": "Flowers, cut to one height",
+    "x": 24.5,
+    "y": 34.3,
+    "r": 12.0
+   },
+   {
+    "id": "north",
+    "name": "North Gardens",
+    "before": "Flowers that somebody planted alone",
+    "x": -27.5,
+    "y": -29.3,
+    "r": 11.0
+   }
+  ]
+ },
+ "kingsrest": {
+  "under": "The realm of Veyra",
+  "parts": [
+   {
+    "id": "castle",
+    "name": "The Castle",
+    "before": "A castle, dripping",
+    "x": -2.0,
+    "y": -21.4,
+    "r": 15.0
+   },
+   {
+    "id": "orders",
+    "name": "The Nailed Orders",
+    "before": "A wall made of paper",
+    "x": -2.0,
+    "y": -2.1,
+    "r": 9.0
+   },
+   {
+    "id": "queue",
+    "name": "The Queue",
+    "before": "A line of people",
+    "x": 28.0,
+    "y": 7.1,
+    "r": 13.0
+   },
+   {
+    "id": "town",
+    "name": "Patched Houses",
+    "before": "Houses with more patches than roof",
+    "x": 46.0,
+    "y": -7.1,
+    "r": 12.0
+   },
+   {
+    "id": "pond",
+    "name": "Leak Pond",
+    "before": "A pond that nobody dug",
+    "x": -12.0,
+    "y": 31.4,
+    "r": 7.0
+   }
+  ]
+ },
+ "twain": {
+  "under": "The Seam",
+  "parts": [
+   {
+    "id": "line",
+    "name": "The Chalk Line",
+    "before": "A white line on the ground",
+    "x": 18.0,
+    "y": -42.9,
+    "r": 9.0
+   },
+   {
+    "id": "inn",
+    "name": "The Inn",
+    "before": "A house with two doors",
+    "x": 6.0,
+    "y": -17.1,
+    "r": 7.0
+   },
+   {
+    "id": "kitchen",
+    "name": "The Shared Kitchen",
+    "before": "A kitchen cut in half",
+    "x": -6.5,
+    "y": 15.0,
+    "r": 6.0
+   },
+   {
+    "id": "west",
+    "name": "The Halden Side",
+    "before": "The blue side",
+    "x": -28.0,
+    "y": 1.4,
+    "r": 12.0
+   },
+   {
+    "id": "east",
+    "name": "The Veyra Side",
+    "before": "The red side",
+    "x": 28.0,
+    "y": 10.0,
+    "r": 12.0
+   }
+  ]
+ },
+ "oldthanks": {
+  "under": "The Tired Hills",
+  "parts": [
+   {
+    "id": "heroes",
+    "name": "The Nine Heroes",
+    "before": "Nine big men made of stone",
+    "x": 0.5,
+    "y": -17.1,
+    "r": 13.0
+   },
+   {
+    "id": "washing",
+    "name": "The Washing Lines",
+    "before": "Shirts, waving",
+    "x": 0.5,
+    "y": 0.7,
+    "r": 9.0
+   },
+   {
+    "id": "hills",
+    "name": "The Tired Hills",
+    "before": "Hills that look like they’re lying down",
+    "x": 48.0,
+    "y": -38.6,
+    "r": 17.0
+   },
+   {
+    "id": "steps",
+    "name": "Goodbye Steps",
+    "before": "A long way down, in steps",
+    "x": -7.5,
+    "y": 51.4,
+    "r": 8.0
+   },
+   {
+    "id": "houses",
+    "name": "The Lower Houses",
+    "before": "Houses with their doors stuck",
+    "x": -27.0,
+    "y": 15.7,
+    "r": 12.0
+   }
+  ]
+ },
+ "goldmere": {
+  "under": "The High Terraces",
+  "parts": [
+   {
+    "id": "hall",
+    "name": "The Glass Hall",
+    "before": "A hall you can see through",
+    "x": 0.5,
+    "y": -22.9,
+    "r": 10.0
+   },
+   {
+    "id": "book",
+    "name": "The Open Book",
+    "before": "A book as wide as a bed",
+    "x": 0.5,
+    "y": 0.0,
+    "r": 6.0
+   },
+   {
+    "id": "houses",
+    "name": "Glass Houses",
+    "before": "Houses without secrets",
+    "x": 24.0,
+    "y": 15.7,
+    "r": 12.0
+   },
+   {
+    "id": "stair",
+    "name": "Cloud Stair",
+    "before": "Steps that go up into the cloud",
+    "x": -18.0,
+    "y": 47.1,
+    "r": 9.0
+   },
+   {
+    "id": "peaks",
+    "name": "The High Peaks",
+    "before": "Snow",
+    "x": 32.0,
+    "y": -47.1,
+    "r": 15.0
+   }
+  ]
+ },
+ "larkspire": {
+  "under": "The High Terraces",
+  "parts": [
+   {
+    "id": "towers",
+    "name": "The Tall Towers",
+    "before": "Towers, and blue silk",
+    "x": 0.5,
+    "y": -27.1,
+    "r": 14.0
+   },
+   {
+    "id": "court",
+    "name": "Silk Court",
+    "before": "A courtyard with a fountain",
+    "x": 0.0,
+    "y": 0.7,
+    "r": 11.0
+   },
+   {
+    "id": "bridge",
+    "name": "The Polished Bridge",
+    "before": "A bridge you can see your face in",
+    "x": -62.0,
+    "y": -17.1,
+    "r": 9.0
+   },
+   {
+    "id": "mansions",
+    "name": "The Mansions",
+    "before": "Houses with drawn curtains",
+    "x": 33.0,
+    "y": 5.7,
+    "r": 10.0
+   },
+   {
+    "id": "cliff",
+    "name": "Under the Terraces",
+    "before": "Ferns, and it’s cool behind them",
+    "x": 38.0,
+    "y": -35.7,
+    "r": 15.0
+   }
+  ]
+ },
+ "mendwell": {
+  "under": "The Patchwork",
+  "parts": [
+   {
+    "id": "pot",
+    "name": "The Soup Pot",
+    "before": "The smell of soup",
+    "x": 0.5,
+    "y": 0.7,
+    "r": 9.0
+   },
+   {
+    "id": "quilts",
+    "name": "Quilt Lines",
+    "before": "Blankets on long lines",
+    "x": 13.0,
+    "y": -7.1,
+    "r": 9.0
+   },
+   {
+    "id": "steps",
+    "name": "The Steps Up",
+    "before": "Steps, and no end to them",
+    "x": -2.0,
+    "y": -44.3,
+    "r": 9.0
+   },
+   {
+    "id": "roofs",
+    "name": "Patched Roofs",
+    "before": "Roofs made of other roofs",
+    "x": -22.0,
+    "y": -2.9,
+    "r": 12.0
+   },
+   {
+    "id": "rapids",
+    "name": "The Rapids",
+    "before": "White water",
+    "x": -39.0,
+    "y": 24.3,
+    "r": 11.0
+   }
+  ]
+ },
+ "cupfall": {
+  "under": "The Thread",
+  "parts": [
+   {
+    "id": "cup",
+    "name": "The Cup",
+    "before": "A bowl of stone, and one cup",
+    "x": -12.5,
+    "y": -1.4,
+    "r": 7.0
+   },
+   {
+    "id": "thread",
+    "name": "The Thread",
+    "before": "A stream as wide as a hand",
+    "x": 18.0,
+    "y": 30.0,
+    "r": 12.0
+   },
+   {
+    "id": "round",
+    "name": "Round Houses",
+    "before": "Houses without corners",
+    "x": 18.0,
+    "y": -14.3,
+    "r": 12.0
+   },
+   {
+    "id": "hay",
+    "name": "Hay Field",
+    "before": "Hay, and somebody asleep",
+    "x": 47.0,
+    "y": -32.9,
+    "r": 11.0
+   },
+   {
+    "id": "bridge",
+    "name": "Barrel Bridge",
+    "before": "A bridge of barrels",
+    "x": -5.5,
+    "y": 15.7,
+    "r": 6.0
+   }
+  ]
+ },
+ "rootover": {
+  "under": "The Windthrow",
+  "parts": [
+   {
+    "id": "hall",
+    "name": "The Song Hall",
+    "before": "A hall, and somebody singing",
+    "x": 0.5,
+    "y": 1.4,
+    "r": 9.0
+   },
+   {
+    "id": "roots",
+    "name": "Root Houses",
+    "before": "Doors in the roots",
+    "x": -16.0,
+    "y": -18.6,
+    "r": 9.0
+   },
+   {
+    "id": "trunks",
+    "name": "The Fallen Trees",
+    "before": "Trees, all lying the same way",
+    "x": 40.0,
+    "y": -40.0,
+    "r": 15.0
+   },
+   {
+    "id": "fence",
+    "name": "Stump Gardens",
+    "before": "Beans growing out of stumps",
+    "x": 24.0,
+    "y": 24.3,
+    "r": 12.0
+   },
+   {
+    "id": "drop",
+    "name": "The Drop",
+    "before": "The ground just stops",
+    "x": -54.0,
+    "y": 35.7,
+    "r": 11.0
+   }
+  ]
+ },
+ "highcrown": {
+  "under": "The Hushwood",
+  "parts": [
+   {
+    "id": "keep",
+    "name": "The White Keep",
+    "before": "White walls, very high",
+    "x": 0.5,
+    "y": -28.6,
+    "r": 11.0
+   },
+   {
+    "id": "wall",
+    "name": "The North Wall",
+    "before": "A wall that looks north",
+    "x": 0.5,
+    "y": -33.6,
+    "r": 12.0
+   },
+   {
+    "id": "gate",
+    "name": "The Gate",
+    "before": "A gate with a very big lock",
+    "x": 0.5,
+    "y": 11.4,
+    "r": 6.0
+   },
+   {
+    "id": "crag",
+    "name": "The Crag",
+    "before": "Bare rock",
+    "x": 0.5,
+    "y": 32.9,
+    "r": 13.0
+   },
+   {
+    "id": "moat",
+    "name": "Crag Water",
+    "before": "Green water, and frogs",
+    "x": -39.0,
+    "y": 34.3,
+    "r": 10.0
+   }
+  ]
+ },
+ "sevenbridge": {
+  "under": "The Broadwater",
+  "parts": [
+   {
+    "id": "hall",
+    "name": "Middle Island",
+    "before": "The island where all the bridges meet",
+    "x": -0.5,
+    "y": -4.3,
+    "r": 13.0
+   },
+   {
+    "id": "light",
+    "name": "The Level Light",
+    "before": "A light that never flickers",
+    "x": 57.0,
+    "y": 32.9,
+    "r": 8.0
+   },
+   {
+    "id": "west",
+    "name": "The King's Landing",
+    "before": "A landing with one ferry",
+    "x": -42.0,
+    "y": 5.7,
+    "r": 11.0
+   },
+   {
+    "id": "east",
+    "name": "Plank Island",
+    "before": "An island of new wood",
+    "x": 40.0,
+    "y": 2.1,
+    "r": 11.0
+   },
+   {
+    "id": "north",
+    "name": "North Islands",
+    "before": "Islands full of berries",
+    "x": 2.0,
+    "y": -41.4,
+    "r": 11.0
+   },
+   {
+    "id": "south",
+    "name": "South Islands",
+    "before": "Islands with very small signs",
+    "x": 0.0,
+    "y": 41.4,
+    "r": 15.0
+   }
+  ]
+ },
+ "eavesdeep": {
+  "under": "The Owlsmother",
+  "parts": [
+   {
+    "id": "clearing",
+    "name": "The Clearing",
+    "before": "A gap in the trees",
+    "x": 0.5,
+    "y": 0.7,
+    "r": 12.0
+   },
+   {
+    "id": "eyes",
+    "name": "The Watching Trees",
+    "before": "Trees with eyes",
+    "x": -32.0,
+    "y": -28.6,
+    "r": 15.0
+   },
+   {
+    "id": "houses",
+    "name": "Lit Windows",
+    "before": "Windows, glowing between the trunks",
+    "x": 18.0,
+    "y": -2.9,
+    "r": 10.0
+   },
+   {
+    "id": "echo",
+    "name": "Echo Edge",
+    "before": "A cliff that answers",
+    "x": 46.0,
+    "y": 38.6,
+    "r": 13.0
+   },
+   {
+    "id": "deep",
+    "name": "Deep Eaves",
+    "before": "Where the roof of leaves closes",
+    "x": 38.0,
+    "y": -32.9,
+    "r": 15.0
+   }
+  ]
+ },
+ "ashmere-marrowby": {
+  "under": "People walk here to pay their respects",
+  "a": "ashmere",
+  "along": [
+   "Nineteen Lamps",
+   "The Wax Bench",
+   "First Window"
+  ]
+ },
+ "ashmere-noonstead": {
+  "under": "",
+  "a": "ashmere",
+  "along": [
+   "Felt Gate",
+   "The Worn Lines",
+   "Noon’s End"
+  ]
+ },
+ "ashmere-quayle": {
+  "under": "",
+  "a": "ashmere",
+  "along": [
+   "Inkside",
+   "The Wet Pages",
+   "Fishside"
+  ]
+ },
+ "ashmere-tangle": {
+  "under": "Dangerous",
+  "a": "ashmere",
+  "along": [
+   "The Crossed-out Signpost",
+   "Once Again",
+   "The Same Signpost"
+  ]
+ },
+ "cupfall-marrowby": {
+  "under": "Dangerous",
+  "a": "cupfall",
+  "along": [
+   "The Last Plank",
+   "The Crust",
+   "Old Riverbank"
+  ]
+ },
+ "cupfall-mirrim": {
+  "under": "You’ve been asked not to",
+  "a": "cupfall",
+  "along": [
+   "Hood’s End",
+   "Noon Flats",
+   "The Glare"
+  ]
+ },
+ "cupfall-quayle": {
+  "under": "",
+  "a": "cupfall",
+  "along": [
+   "Full Barrels",
+   "The Three Bends",
+   "Also Full Barrels"
+  ]
+ },
+ "cupfall-sift": {
+  "under": "Dangerous",
+  "a": "cupfall",
+  "along": [
+   "The Good Well",
+   "Six Covers",
+   "The Bucket Post"
+  ]
+ },
+ "eavesdeep-larkspire": {
+  "under": "You’ve been asked not to",
+  "a": "eavesdeep",
+  "along": [
+   "The Repeating Trees",
+   "Turned Carriages",
+   "The Swept Part"
+  ]
+ },
+ "eavesdeep-rootover": {
+  "under": "Dangerous",
+  "a": "eavesdeep",
+  "along": [
+   "Wax Corner",
+   "The Hollow Trunks",
+   "Knock Twice"
+  ]
+ },
+ "eavesdeep-tenley": {
+  "under": "You’ve been asked not to",
+  "a": "eavesdeep",
+  "along": [
+   "The Tidy Bow",
+   "Say Nothing",
+   "The Last Lantern"
+  ]
+ },
+ "goldmere-larkspire": {
+  "under": "",
+  "a": "goldmere",
+  "along": [
+   "The Upper Landing",
+   "Snowmelt",
+   "The Lower Landing"
+  ]
+ },
+ "goldmere-merrin": {
+  "under": "",
+  "a": "goldmere",
+  "along": [
+   "The Half-Full Inn",
+   "Nine Posts",
+   "The Emptier Inn"
+  ]
+ },
+ "highbrook-honeyfold": {
+  "under": "",
+  "a": "highbrook",
+  "along": [
+   "The Missing Stone",
+   "Four Thousand",
+   "The First Entry"
+  ]
+ },
+ "highbrook-lowbrook": {
+  "under": "You’ve been asked not to",
+  "a": "highbrook",
+  "along": [
+   "Old Cuts",
+   "Mid-river",
+   "New Cuts"
+  ]
+ },
+ "highbrook-mendwell": {
+  "under": "",
+  "a": "highbrook",
+  "along": [
+   "The White Landing",
+   "Split Sack Step",
+   "The Swept Landing"
+  ]
+ },
+ "highbrook-noonstead": {
+  "under": "People walk here to pay their respects",
+  "a": "highbrook",
+  "along": [
+   "The Deep Ruts",
+   "The Halfway Stone",
+   "Hats Off"
+  ]
+ },
+ "honeyfold-mendwell": {
+  "under": "",
+  "a": "honeyfold",
+  "along": [
+   "Apple End",
+   "The Swap",
+   "Willow End"
+  ]
+ },
+ "honeyfold-merrin": {
+  "under": "People walk here to pay their respects",
+  "a": "honeyfold",
+  "along": [
+   "The First Ribbon",
+   "Forty Trees",
+   "The Black Ribbons"
+  ]
+ },
+ "honeyfold-noonstead": {
+  "under": "Dangerous",
+  "a": "honeyfold",
+  "along": [
+   "The Last Good Tree",
+   "The Lost Carts",
+   "The Hives"
+  ]
+ },
+ "honeyfold-plumb": {
+  "under": "",
+  "a": "honeyfold",
+  "along": [
+   "The String",
+   "The Bend",
+   "The Other End of the String"
+  ]
+ },
+ "honeyfold-twain": {
+  "under": "",
+  "a": "honeyfold",
+  "along": [
+   "First Toll",
+   "Goat Gap",
+   "Second Toll"
+  ]
+ },
+ "kingsrest-plumb": {
+  "under": "",
+  "a": "kingsrest",
+  "along": [
+   "Number 400",
+   "Number 212",
+   "Nearly There"
+  ]
+ },
+ "kingsrest-sevenbridge": {
+  "under": "People walk here to pay their respects",
+  "a": "kingsrest",
+  "along": [
+   "The Stable Gate",
+   "The Stone Hooves",
+   "He Turned Here"
+  ]
+ },
+ "sevenbridge-tangle": {
+  "under": "",
+  "a": "sevenbridge",
+  "along": [
+   "Plank One",
+   "The Green Fish",
+   "Plank 206"
+  ]
+ },
+ "larkspire-highcrown": {
+  "under": "",
+  "a": "larkspire",
+  "along": [
+   "The First Box",
+   "Heads or Tails",
+   "The Full Tower"
+  ]
+ },
+ "kingsrest-twain": {
+  "under": "You’ve been asked not to",
+  "a": "kingsrest",
+  "along": [
+   "The Upper Mud",
+   "The Lower Mud",
+   "No Flags"
+  ]
+ },
+ "larkspire-mendwell": {
+  "under": "People walk here to pay their respects",
+  "a": "larkspire",
+  "along": [
+   "The Top Name",
+   "The Resting Step",
+   "Step One"
+  ]
+ },
+ "lowbrook-mendwell": {
+  "under": "Dangerous",
+  "a": "lowbrook",
+  "along": [
+   "The New Rope",
+   "Don’t Look",
+   "The Older Rope"
+  ]
+ },
+ "lowbrook-tenley": {
+  "under": "",
+  "a": "lowbrook",
+  "along": [
+   "Hook One",
+   "Firefly Bend",
+   "The Tenth Hook"
+  ]
+ },
+ "marrowby-rootover": {
+  "under": "Dangerous",
+  "a": "marrowby",
+  "along": [
+   "The Saw Trunk",
+   "The Roll",
+   "The Pinned Cart"
+  ]
+ },
+ "marrowby-tenley": {
+  "under": "People walk here to pay their respects",
+  "a": "marrowby",
+  "along": [
+   "The Propped Gate",
+   "Her Short Cut",
+   "The Night Gate"
+  ]
+ },
+ "merrin-twain": {
+  "under": "You’ve been asked not to",
+  "a": "merrin",
+  "along": [
+   "The First Smile",
+   "Picnic Lawn",
+   "The Last Smile"
+  ]
+ },
+ "mirrim-ochrelle": {
+  "under": "Dangerous",
+  "a": "mirrim",
+  "along": [
+   "The Borrowed Floor",
+   "Warm Sand",
+   "Boot Branch"
+  ]
+ },
+ "mirrim-sift": {
+  "under": "Dangerous",
+  "a": "mirrim",
+  "along": [
+   "Here Yesterday",
+   "The Same Dune",
+   "Here Tomorrow"
+  ]
+ },
+ "noonstead-plumb": {
+  "under": "",
+  "a": "noonstead",
+  "along": [
+   "Long Shadows",
+   "The Starting Line",
+   "The Blue Spot"
+  ]
+ },
+ "ochrelle-quayle": {
+  "under": "",
+  "a": "ochrelle",
+  "along": [
+   "Two Short",
+   "The Wet Drums",
+   "One Long"
+  ]
+ },
+ "ochrelle-tangle": {
+  "under": "You’ve been asked not to",
+  "a": "ochrelle",
+  "along": [
+   "The Lantern Pole",
+   "The Swallowed Path",
+   "The Cut Vines"
+  ]
+ },
+ "oldthanks-rootover": {
+  "under": "People walk here to pay their respects",
+  "a": "oldthanks",
+  "along": [
+   "The Wreath",
+   "The Ninth Grave",
+   "Facing Home"
+  ]
+ },
+ "oldthanks-sift": {
+  "under": "Dangerous",
+  "a": "oldthanks",
+  "along": [
+   "The Last Look Back",
+   "The Waving Place",
+   "The Letter Stones"
+  ]
+ },
+ "quayle-tangle": {
+  "under": "",
+  "a": "quayle",
+  "along": [
+   "The Good Chairs",
+   "Halfway Through the Story",
+   "The Front Row"
+  ]
+ },
+ "rootover-sift": {
+  "under": "You’ve been asked not to",
+  "a": "rootover",
+  "along": [
+   "The Shell",
+   "The Long Ribs",
+   "The Keel Shade"
+  ]
+ },
+ "rootover-tenley": {
+  "under": "People walk here to pay their respects",
+  "a": "rootover",
+  "along": [
+   "Ten Footprints",
+   "The Cairn",
+   "The Way Back"
+  ]
+ }
+}

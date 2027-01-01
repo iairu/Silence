@@ -1,8 +1,13 @@
 use crate::combat::{Moves, Shape, moves};
+use crate::fish::Caught;
 use crate::items::{FIRST, Item, Rarity, Slot, Trait};
+use crate::laws::{Bound, Must, Whoever};
 use crate::math::{V2, v2};
+use crate::past::{Past, Story};
+use crate::seeds::Seed;
 use crate::who::Who;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// What the player keeps between visits.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -23,6 +28,27 @@ pub struct Hero {
     /// Abilities somebody taught, before their level.
     #[serde(default)]
     pub taught: Vec<usize>,
+    /// Seeds in the bag, which of them comes to hand, and what was eaten before the last sleep.
+    #[serde(default)]
+    pub seeds: BTreeMap<Seed, u32>,
+    #[serde(default)]
+    pub hand: Option<Seed>,
+    #[serde(default)]
+    pub supper: Option<Seed>,
+    /// Small things people gave away.
+    #[serde(default)]
+    pub pockets: Vec<String>,
+    /// For fishing, held instead of the weapon.
+    #[serde(default)]
+    pub tool: Option<Item>,
+    /// What is in the basket, and how often something came out of the water.
+    #[serde(default)]
+    pub catch: Vec<Caught>,
+    #[serde(default)]
+    pub fished: u32,
+    /// Two slips put together, ready to be nailed up.
+    #[serde(default)]
+    pub law: Option<(Whoever, Must)>,
 }
 
 impl Hero {
@@ -41,12 +67,21 @@ impl Hero {
                 power,
                 special: None,
                 junk: false,
+                past: None,
             },
             armor: None,
             charm: None,
             scrap: [0; 4],
             meals: 3,
             taught: vec![],
+            seeds: BTreeMap::new(),
+            hand: None,
+            supper: None,
+            pockets: vec![],
+            tool: None,
+            catch: vec![],
+            fished: 0,
+            law: None,
         }
     }
 
@@ -70,6 +105,10 @@ impl Hero {
         if self.knows("quick_draw") {
             m.charge_time *= 0.75;
         }
+        if self.weapon.past.as_ref().is_some_and(|p| p.story == Story::Cut && p.told()) {
+            m.light_time *= 0.85;
+            (m.light_reach, m.heavy_reach) = (m.light_reach * 0.88, m.heavy_reach * 0.88);
+        }
         m
     }
     /// Damage of a plain light attack.
@@ -84,7 +123,7 @@ impl Hero {
     }
     pub fn max_health(&self) -> f32 {
         let hardy = if self.knows("hardy") { 25.0 } else { 0.0 };
-        100.0 + 4.0 * (self.level - 1) as f32 + hardy
+        100.0 + 2.0 * (self.level - 1) as f32 + hardy
     }
     pub fn max_meals(&self) -> u32 {
         if self.knows("forager") { 5 } else { 3 }
@@ -102,8 +141,12 @@ impl Hero {
             Slot::Weapon => Some(std::mem::replace(&mut self.weapon, new)),
             Slot::Armor => self.armor.replace(new),
             Slot::Charm => self.charm.replace(new),
+            Slot::Tool => self.tool.replace(new),
         };
-        self.bag.extend(old);
+        self.bag.extend(old.map(|mut i| {
+            i.past.iter_mut().for_each(Past::put_away);
+            i
+        }));
         true
     }
 }
@@ -213,14 +256,21 @@ pub struct Body {
     pub last: Option<Move>,
     /// Blows landed in a row. It ends with the flow.
     pub combo: u32,
+    /// The next blow comes this much quicker, and how many of them still burn.
+    pub haste: f32,
+    pub hot: u8,
     /// Blows landed since the last third one.
     pub tally: u32,
+    /// What a law has done to the player.
+    pub bound: Bound,
     /// Leftover push from one's own kick.
     pub push: V2,
     /// Seconds of quicker movement after a landed blow. It starts with a tiny drag.
     pub pace: f32,
     /// The blow that plays now counts double.
     pub finisher: bool,
+    /// How long the third blow has been held back.
+    pub late: f32,
     pub echoes: Vec<Echo>,
     pub primed: f32,
     pub parry_rest: f32,
@@ -229,13 +279,29 @@ pub struct Body {
     pub fight: f32,
     /// Fallen, and walking the meadow unseen until someone or the fire helps.
     pub spirit: bool,
+    /// Seconds since falling on a road.
+    pub gone: f32,
     /// Seconds until each ability is ready again.
     pub rests: [f32; crate::abilities::COUNT],
     /// Seconds in which the next blow is parried by itself.
     pub ward: f32,
+    /// Seconds under water.
+    pub sunk: f32,
+    /// Seconds since the feet left the ground, or 0 on it.
+    pub air: f32,
+    /// Seconds left in a net.
+    pub netted: f32,
+    /// The notebook has already learned something in this fight.
+    pub wrote: bool,
 }
 
 impl Body {
+    /// How high the feet are in a jump.
+    pub fn high(&self) -> f32 {
+        let k = self.air / crate::combat::JUMP_TIME;
+        crate::combat::JUMP_HIGH * 4.0 * k * (1.0 - k)
+    }
+
     /// A blow never stops the player: it slows them a little, then speeds them up.
     pub fn tempo(&self) -> f32 {
         match self.pace {
@@ -266,17 +332,26 @@ impl Body {
             last: None,
             combo: 0,
             tally: 0,
+            bound: Bound::default(),
+            netted: 0.0,
+            wrote: false,
+            haste: 1.0,
+            hot: 0,
             push: V2::default(),
             pace: 0.0,
             finisher: false,
+            late: 0.0,
             echoes: vec![],
             primed: 0.0,
             parry_rest: 0.0,
             healing: 0.0,
             fight: 0.0,
             spirit: false,
+            gone: 0.0,
             rests: [0.0; crate::abilities::COUNT],
             ward: 0.0,
+            sunk: 0.0,
+            air: 0.0,
         }
     }
 }

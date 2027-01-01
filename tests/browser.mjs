@@ -122,6 +122,29 @@ try {
   await page.locator("#menu:not([open])").waitFor({ state: "attached" });
   await page.waitForTimeout(300);
 
+  // Escape pauses in the middle of the screen, and everything stops, sound too.
+  const pause = page.locator("#pause[open]");
+  await page.keyboard.press("Escape");
+  await pause.waitFor();
+  await page.locator(".still").waitFor({ state: "attached" });
+  await picture("paused");
+  assert.equal(await page.locator("#cross i").isVisible(), false);
+  // A page opened from there leads back there.
+  await pause.getByRole("button", { name: "Settings" }).click();
+  await page.locator("#menu[open]").waitFor();
+  await page.keyboard.press("Escape");
+  await pause.waitFor();
+  await page.keyboard.press("Escape");
+  await page.locator("#pause:not([open])").waitFor({ state: "attached" });
+  await page.locator("#cross i").waitFor();
+
+  // Enter opens the chat and closes it. It kept what the game said.
+  await page.keyboard.press("Enter");
+  await page.locator("#chat[open]", { hasText: "A new journey begins" }).waitFor();
+  await picture("chat");
+  await page.keyboard.press("Enter");
+  await page.locator("#chat:not([open])").waitFor({ state: "attached" });
+
   // 3D and back, and in 3D forward is where the view looks.
   const spot = () => page.evaluate(async () => JSON.parse((await import("./game.js")).view()).at);
   await page.keyboard.press("v");
@@ -168,6 +191,7 @@ try {
   // Taking all red out with a curve takes it out of the picture; saving keeps it.
   await page.keyboard.press("F2");
   await page.locator("#debug button", { hasText: "Reset all curves" }).click();
+  await page.getByRole("slider", { name: "Curves opacity" }).fill("1");
   await page.locator("#debug [data-line=r]").click();
   await page.locator("#debug circle").last().focus();
   for (let i = 0; i < 26; i++) await page.keyboard.press("Shift+ArrowDown");
@@ -175,7 +199,7 @@ try {
   const reddest = async () => page.evaluate(async (png) => {
     const image = await createImageBitmap(await (await fetch("data:image/png;base64," + png)).blob());
     const c = new OffscreenCanvas(80, 80).getContext("2d");
-    c.drawImage(image, 0, 60, 60, 80, 0, 0, 60, 80);
+    c.drawImage(image, 0, 200, 60, 80, 0, 0, 60, 80);
     return Math.max(...c.getImageData(0, 0, 60, 80).data.filter((_, i) => i % 4 === 0));
   }, (await page.screenshot()).toString("base64"));
   let red;
@@ -290,9 +314,10 @@ try {
   await page.waitForFunction(() => Number(document.querySelector("#low").style.getPropertyValue("--low")) > 0, null, { timeout: 240_000 });
   await page.keyboard.up("d");
   await picture("low-health");
+  // Coming back saves the journey, a moment after one is there. Only then may the save be changed.
+  await page.evaluate(() => localStorage.removeItem("untitled-rpg.save"));
   await level("Back to my journey");
-  // Coming back saves the journey, so the save may only be changed after that.
-  await page.waitForFunction(async () => !JSON.parse((await import("./game.js")).view()).demo);
+  await page.waitForFunction(() => localStorage.getItem("untitled-rpg.save"));
 
   // Falling with no healer left ends the game; F starts a new one.
   await page.evaluate(() => {
@@ -303,7 +328,7 @@ try {
   });
   await page.reload();
   await start();
-  await page.locator("#over").waitFor();
+  await page.locator("#over").waitFor({ timeout: 90_000 });
   await page.locator("#near", { hasText: "Start a new game" }).waitFor({ timeout: 90_000 });
   await picture("game-over");
   await page.keyboard.press("f");
@@ -312,8 +337,7 @@ try {
 
   // Leaving shows the place while it saves, then the title. Coming back shows it again.
   await page.locator("#menuButton").click();
-  await page.locator("#tab-Settings").click();
-  await page.locator("#page button", { hasText: "Save and leave" }).click();
+  await page.locator("#pause button", { hasText: "Save and leave" }).click();
   await page.locator("#place h2", { hasText: "Noonstead" }).waitFor();
   await picture("leave");
   await title();

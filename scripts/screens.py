@@ -25,9 +25,12 @@ TOWN = dict(
     larkspire=(0.0, 0.22, 0.40), lowbrook=(0.3, 0.8, 0.22), mendwell=(0.0, 1.0, 0.18), mirrim=(0.0, 0.5, 0.36), oldthanks=(0.0, 1.0, 0.12),
     plumb=(0.0, 1.0, 0.30), quayle=(0.0, 1.0, 0.26), rootover=(0.0, 0.2, 0.40), sevenbridge=(0.0, 0.45, 0.28), sift=(0.0, 0.25, 0.30),
 )
+# Lands with a painting of their own. Their plain roads show it, and where a land has none, its overgrown ones.
+OWN = dict(evenlands="passable", patchwork="passable", thread="passable", owlsmother="overgrown", saltglass="overgrown")
+OWN["tired-hills"] = "overgrown"
 # Towns painted from indoors or under trees take the sky of their land.
-LAND = dict(ashmere="greenmantle", eavesdeep="owlsmother", goldmere="terraces", kingsrest="hushwood", marrowby="palewood", merrin="greenmantle",
-            ochrelle="saltglass", tangle="thrum", tenley="hushwood", twain="seam")
+LAND = dict(ashmere="greenmantle", eavesdeep="road-owlsmother-overgrown", goldmere="terraces", kingsrest="hushwood", marrowby="palewood", merrin="greenmantle",
+            ochrelle="road-saltglass-overgrown", tangle="thrum", tenley="hushwood", twain="seam")
 
 
 def sky(picture, part, to):
@@ -58,15 +61,18 @@ for i, (name, _) in enumerate(towns.places()):
     painting = road["painting"] if road else name
     art = GIVEN["paintings"][painting]
     picture = Image.open(f"{FROM}/{art['file']}").convert("RGB")
+    look = ("overgrown" if road["look"] == "passable" and road["overgrown"] else road["look"]) if road else None
     if road:
         part = OPEN[road["land"]]
+        if OWN.get(road["land"]) == look:
+            art = GIVEN["paintings"][road["land"]]
     elif name in TOWN:
         part = TOWN[name]
     else:
-        picture, part = Image.open(f"{FROM}/paintings/{LAND[name]}.webp").convert("RGB"), OPEN[LAND[name]]
+        picture, part = Image.open(f"{FROM}/{GIVEN['paintings'][LAND[name]]['file']}").convert("RGB"), OPEN[LAND[name].split("-")[1 if LAND[name].startswith("road") else 0]]
     sky(picture, part, f"{WEB}/ui/land/{i + 1:02}-sky.webp")
     rows.append([name, road["name"] if road else names[name], keep(art["file"], "p", 1600, 78), keep(art["concept"], "c", 1440, 66), keep(art["strokes"], "s", 1024, 72), art["focus"],
-                 *(art[k].split(",")[1] for k in ("tiny", "tinyColour"))] + (["overgrown" if road["look"] == "passable" and road["overgrown"] else road["look"]] if road else []))
+                 *(art[k].split(",")[1] for k in ("tiny", "tinyColour"))] + ([look] if road else []))
 with open(f"{WEB}/places-list.js", "w") as f:
     f.write("// Written by scripts/screens.py. Each place in the order of the game: its key, its name,\n// its painting, drawing and brush strokes in ui/places, and the part of it to keep on narrow screens,\n// then tiny copies of the drawing and the painting for the first moment. Roads also say what they look like.\n")
     f.write("export const LIST = [\n" + "".join("  " + json.dumps(r, ensure_ascii=False) + ",\n" for r in rows) + "];\n")

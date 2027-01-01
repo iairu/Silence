@@ -5,7 +5,7 @@ const CACHE = "untitled-rpg-__VERSION__";
 const PLACES = "untitled-rpg-places-__PLACES__";
 const isPlace = (url) => /\/ui\/(land|places)\/|\/music\//.test(url.pathname);
 const FILES = [
-  "./", "style.css", "menu.css", "drawn.css", "places.css", "places.js", "places-list.js", "draw-in.js", "title.css", "title.js", "main.js", "settings.js", "input.js", "menu.js", "debug.js", "sound.js",
+  "./", "style.css", "menu.css", "drawn.css", "places.css", "places.js", "zones.js", "places-list.js", "draw-in.js", "title.css", "title.js", "main.js", "warm.js", "settings.js", "input.js", "menu.js", "debug.js", "tones.js", "sound.js",
   "game.js", "game_bg.wasm", "music-list.js", "manifest.webmanifest",
   "icons/icon.svg", "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png",
   __DRAWINGS__

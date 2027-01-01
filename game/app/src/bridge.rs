@@ -19,13 +19,22 @@ pub struct Bridge {
     pub filter: Option<Filter>,
     pub speed: f32,
     pub paused: bool,
+    /// How much detail the distance gives up, from 0 to 1.
+    pub ease: f32,
     /// Something covers the whole world, so it need not be drawn.
     pub covered: bool,
+    /// A menu is open: nothing at all moves, not even the leaves.
+    pub still: bool,
     pub start_from: Option<Save>,
     /// The paintings of a place, as the page read them: width and pixels.
     pub sheets: Vec<(u32, Vec<u8>)>,
+    /// What one sees through the gateways: the number of the place each leads to, width
+    /// and pixels.
+    pub gates: Vec<(usize, u32, Vec<u8>)>,
     /// Where the 3D camera looks: around, and down.
     pub turn: (f32, f32),
+    /// How much further away the camera stands than usual, less one.
+    pub zoom: f32,
     pub view: String,
     pub notes: Vec<String>,
     pub save: String,
@@ -52,6 +61,8 @@ const INTERACT: u32 = 16;
 const EAT: u32 = 32;
 /// The first of seven bits, one per ability.
 const ABILITY: u32 = 64;
+const THROW: u32 = ABILITY << 7;
+const JUMP: u32 = ABILITY << 8;
 
 /// `pressed` holds buttons that went down since the last call; they stay set
 /// until the rules have seen them, so a quick tap is never lost.
@@ -67,8 +78,10 @@ pub fn set_input(mx: f32, my: f32, aim_x: f32, aim_y: f32, held: u32, pressed: u
         i.guard = (held | pressed) & GUARD != 0;
         i.sprint = held & SPRINT != 0;
         i.dodge |= pressed & DODGE != 0;
+        i.jump |= pressed & JUMP != 0;
         i.interact |= pressed & INTERACT != 0;
         i.eat |= pressed & EAT != 0;
+        i.throw |= pressed & THROW != 0;
         i.ability =
             (0..rpg_core::abilities::COUNT).find(|n| pressed & (ABILITY << n) != 0).or(i.ability);
     });
@@ -89,12 +102,15 @@ pub fn set_look(
     step: u32,
     strokes: f32,
     rich: f32,
+    reds: f32,
     blur: f32,
     contrast: bool,
     calm: bool,
     bars: bool,
     mapped: bool,
     deep: bool,
+    far: bool,
+    glow: bool,
 ) {
     let near = |v: f32, low: f32, high: f32| if v.is_finite() { v.clamp(low, high) } else { 1.0 };
     with(|b| {
@@ -105,10 +121,13 @@ pub fn set_look(
             step: step.min(2),
             strokes: near(strokes, 0.0, 2.0),
             rich: near(rich, 0.0, 2.0),
+            reds: near(reds, 0.0, 1.0),
             blur: near(blur, 0.3, 3.0),
             contrast,
             calm,
             bars,
+            far,
+            glow,
             mapped,
             deep_goal: deep as u32 as f32,
             ..Look::default()
@@ -121,6 +140,22 @@ pub fn set_look(
 pub fn add_sheet(wide: u32, pixels: Vec<u8>) {
     if wide > 0 && !pixels.is_empty() && pixels.len().is_multiple_of(wide as usize * 4) {
         with(|b| b.sheets.push((wide, pixels)));
+    }
+}
+
+/// The view through a gateway to the place with this number.
+#[wasm_bindgen]
+pub fn add_gate(place: usize, wide: u32, pixels: Vec<u8>) {
+    if wide > 0 && !pixels.is_empty() && pixels.len().is_multiple_of(wide as usize * 4) {
+        with(|b| b.gates.push((place, wide, pixels)));
+    }
+}
+
+/// How far the camera stands away: 1 is the usual distance.
+#[wasm_bindgen]
+pub fn set_zoom(far: f32) {
+    if far.is_finite() {
+        with(|b| b.zoom = far.clamp(0.7, 2.4) - 1.0);
     }
 }
 
@@ -144,12 +179,19 @@ pub fn set_filter(table: &[f32], layers: &[f32]) {
 }
 
 #[wasm_bindgen]
-pub fn set_pace(speed: f32, paused: bool, covered: bool) {
+pub fn set_pace(speed: f32, paused: bool, covered: bool, still: bool) {
     with(|b| {
         b.speed = if speed.is_finite() { speed.clamp(0.3, 1.0) } else { 1.0 };
         b.paused = paused;
         b.covered = covered;
+        b.still = still;
     });
+}
+
+/// How much detail distant things give up, so that a slower device keeps up.
+#[wasm_bindgen]
+pub fn set_ease(ease: f32) {
+    with(|b| b.ease = if ease.is_finite() { ease.clamp(0.0, 1.0) } else { 0.0 });
 }
 
 #[wasm_bindgen]

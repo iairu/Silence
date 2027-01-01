@@ -22,6 +22,21 @@ pub enum Who {
     Courier,
 }
 
+pub const ALL: [Who; 12] = [
+    Who::Fighter,
+    Who::Helper,
+    Who::Traveller,
+    Who::Warden,
+    Who::Linkbearer,
+    Who::Reckoner,
+    Who::Smith,
+    Who::Mender,
+    Who::Hearthkeeper,
+    Who::Bellringer,
+    Who::Storyteller,
+    Who::Courier,
+];
+
 impl Who {
     pub fn name(self) -> String {
         format!("{self:?}")
@@ -32,16 +47,16 @@ impl Who {
         use Who::*;
         match self {
             Fighter => ("Sword and shield", Kind::Blade, 8),
-            Helper => ("Staff", Kind::Blade, 8),
+            Helper => ("Staff", Kind::Staff, 8),
             Traveller => ("Bow and tools", Kind::Bow, 7),
             Warden => ("Greatsword", Kind::Greatsword, 13),
-            Linkbearer => ("Chain", Kind::Greatsword, 13),
-            Reckoner => ("Hammer", Kind::Greatsword, 13),
-            Smith => ("Smith's hammer", Kind::Blade, 8),
-            Mender => ("Staff", Kind::Blade, 8),
-            Hearthkeeper => ("Iron pot and lid", Kind::Blade, 8),
-            Bellringer => ("Great bell", Kind::Greatsword, 13),
-            Storyteller => ("Masks", Kind::Blade, 8),
+            Linkbearer => ("Chain", Kind::Chain, 9),
+            Reckoner => ("Hammer", Kind::Hammer, 15),
+            Smith => ("Smith's hammer", Kind::Smith, 8),
+            Mender => ("Staff", Kind::Staff, 8),
+            Hearthkeeper => ("Iron pot and lid", Kind::Pot, 8),
+            Bellringer => ("Great bell", Kind::Bell, 13),
+            Storyteller => ("Masks", Kind::Masks, 8),
             Courier => ("Bow", Kind::Bow, 7),
         }
     }

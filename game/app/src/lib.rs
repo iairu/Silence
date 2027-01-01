@@ -2,23 +2,41 @@
 #![recursion_limit = "256"]
 
 mod actors;
+mod air;
 mod bridge;
 mod brushwork;
+mod detail;
 mod dress;
+mod edges;
+mod face;
+mod far;
 mod filter;
+mod fishing;
+mod flame;
+mod garden;
+mod hunter;
 mod look;
+mod loot;
+mod night;
+mod papers;
 mod places;
+mod props;
 mod recipes;
+mod ripples;
+mod sky;
 mod stage;
+mod tower;
 
 use bevy::prelude::*;
 use bevy::window::WindowResolution;
 use bridge::with;
 use look::{Look, smooth};
 use rpg_core::abilities::{ABILITIES, LEVELS};
-use rpg_core::items::{FIRST, KINDS, RARITIES};
+use rpg_core::hunter::HABITS;
+use rpg_core::items::{FIRST, RARITIES};
 use rpg_core::math::V2;
 use rpg_core::skills::{SKILLS, open};
+use rpg_core::weapons::weapon;
 use rpg_core::who::Who;
 use rpg_core::{Event, STEP, World as Rules};
 use serde_json::{Value, json};
@@ -54,10 +72,24 @@ fn run() {
         }))
         .add_plugins((
             look::LookPlugin,
+            detail::DetailPlugin,
             filter::FilterPlugin,
             stage::StagePlugin,
             places::PlacesPlugin,
-            actors::ActorsPlugin,
+            edges::EdgesPlugin,
+            flame::FlamePlugin,
+            sky::SkyPlugin,
+            air::AirPlugin,
+            far::FarPlugin,
+            ripples::RipplesPlugin,
+            (
+                actors::ActorsPlugin,
+                fishing::FishingPlugin,
+                hunter::HunterPlugin,
+                night::NightPlugin,
+                tower::TowerPlugin,
+            ),
+            (garden::GardenPlugin, papers::PapersPlugin),
         ))
         .add_systems(PreUpdate, advance)
         .add_systems(Update, rest_eyes)
@@ -65,14 +97,21 @@ fn run() {
         .run();
 }
 
-fn advance(time: Res<Time>, mut game: ResMut<Game>, mut look: ResMut<Look>) {
+fn advance(mut time: ResMut<Time<Virtual>>, mut game: ResMut<Game>, mut look: ResMut<Look>) {
+    let still = with(|b| b.still);
+    if still != time.is_paused() {
+        if still { time.pause() } else { time.unpause() }
+    }
     let game = &mut *game;
     game.events.clear();
-    let (mut input, commands, new_look, speed, paused) =
-        with(|b| (b.input, std::mem::take(&mut b.commands), b.look.take(), b.speed, b.paused));
+    let (mut input, commands, new_look, ease) =
+        with(|b| (b.input, std::mem::take(&mut b.commands), b.look.take(), b.ease));
+    let (speed, paused) = with(|b| (b.speed, b.paused));
     if let Some(l) = new_look {
         let Look { flat, pale, deep, light, away, .. } = *look;
-        look.set_if_neq(Look { flat, pale, deep, light, away, ..l });
+        look.set_if_neq(Look { flat, pale, deep, light, away, ease, ..l });
+    } else if look.ease != ease {
+        look.ease = ease;
     }
     for c in commands {
         game.rules.command(c);
@@ -88,14 +127,12 @@ fn advance(time: Res<Time>, mut game: ResMut<Game>, mut look: ResMut<Look>) {
         while game.left_over >= STEP {
             game.left_over -= STEP;
             game.rules.step(input);
-            (input.dodge, input.interact, input.eat) = (false, false, false);
-            input.ability = None;
+            input.taken();
             stepped = true;
         }
         if stepped {
             with(|b| {
-                (b.input.dodge, b.input.interact, b.input.eat) = (false, false, false);
-                b.input.ability = None;
+                b.input.taken();
             });
         }
     }
@@ -119,6 +156,11 @@ fn note(event: &Event, screen: &dyn Fn(V2) -> Value) -> Option<Value> {
         Event::Swing { heavy, round } => {
             json!({"k": if *heavy { "heavy" } else if *round { "round" } else { "swing" }})
         }
+        Event::Struck { .. } => json!({"k": "struck"}),
+        Event::Splash { deep } => json!({"k": if *deep { "deep" } else { "wade" }}),
+        Event::Jumped => json!({"k": "jump"}),
+        Event::Landed => json!({"k": "land"}),
+        Event::Drowned => json!({"k": "drowned"}),
         Event::Dash => json!({"k": "dash"}),
         Event::Combo { count } => json!({"k": "combo", "n": count}),
         Event::Flow => json!({"k": "flow"}),
@@ -142,6 +184,13 @@ fn note(event: &Event, screen: &dyn Fn(V2) -> Value) -> Option<Value> {
         Event::LevelUp { level } => json!({"k": "level", "n": level}),
         Event::Got { text } => json!({"k": "got", "text": text}),
         Event::Rested => json!({"k": "rest"}),
+        Event::Yard => json!({"k": "yard"}),
+        Event::Fishing { sign, .. } => json!({"k": format!("fish{sign:?}")}),
+        Event::Caught { text, long } => json!({"k": "caught", "text": text, "long": long}),
+        Event::Nailed { .. } => json!({"k": "nailed"}),
+        Event::Torn { .. } => json!({"k": "torn"}),
+        Event::Law { words } => json!({"k": "law", "words": words}),
+        Event::Obeyed { at, words } => json!({"k": "obeyed", "at": screen(*at), "text": words}),
         Event::Lifted { .. } => json!({"k": "lifted"}),
         Event::Fell => json!({"k": "fell"}),
         Event::Over => json!({"k": "over"}),
@@ -154,6 +203,10 @@ fn note(event: &Event, screen: &dyn Fn(V2) -> Value) -> Option<Value> {
         Event::Ate => json!({"k": "eat"}),
         Event::Leave { place } => json!({"k": "leave", "n": place}),
         Event::Arrived => json!({"k": "arrived"}),
+        Event::Say { text } => json!({"k": "say", "text": text}),
+        Event::Burst { .. } => json!({"k": "burst"}),
+        Event::TooLate => json!({"k": "late"}),
+        Event::Clue { opens } => json!({"k": "clue", "n": *opens as u32}),
         Event::Learned => json!({"k": "learned"}),
         Event::Taught { ability } => json!({"k": "taught", "n": ability}),
         Event::Puff { .. } => json!({"k": "puff"}),
@@ -204,8 +257,54 @@ fn item(i: &rpg_core::items::Item, who: Who) -> Value {
         "kind": i.kind.name(),
         "rarity": i.rarity as usize,
         "junk": i.junk,
+        "sign": i.past.as_ref().map(|p| p.story.sign()),
+        "past": i.past.as_ref().filter(|p| p.told() && !p.story.large()).map(|p| p.story.name()),
         "power": i.power,
         "trait": i.special.map(|t| t.text()),
+        "moves": i.kind.fights().then(|| {
+            let w = weapon(i.kind);
+            json!({"idea": w.idea, "ways": [w.normal, w.charged, w.sprinting]})
+        }),
+    })
+}
+
+/// The training yard: who can stand there, how the fight goes, and what Bertil says.
+fn yard(w: &Rules, y: &rpg_core::yard::Yard) -> Value {
+    use rpg_core::yard::{ALL_BETS, Beat, STAKE};
+    let (coins, bets) = w.purse();
+    json!({
+        "on": y.on,
+        "said": y.said,
+        "met": w.met().iter().map(|f| json!({"id": f, "name": f.stats().name})).collect::<Vec<_>>(),
+        "shadow": y.shadow,
+        "time": y.time, "dealt": y.dealt.round(), "hits": y.hits,
+        "beat": y.beat.map(|b| match b {
+            Beat::Early(t) => format!("{t:.2} s too early"),
+            Beat::Right(t) => format!("right, {t:.2} s before the blow"),
+            Beat::Late(t) => format!("{t:.2} s too late"),
+        }),
+        "bet": y.bet.map(|b| json!({"id": b.0, "name": b.0.about().0, "stake": b.1})),
+        "limit": y.limit,
+        "coins": coins, "bets": bets, "most": STAKE,
+        "kinds": ALL_BETS.map(|b| json!({
+            "id": b, "name": b.about().0, "rule": b.about().1, "pays": b.about().2,
+        })),
+    })
+}
+
+/// The slips one has found, the law in hand, and what hangs here.
+fn laws(w: &Rules) -> Option<Value> {
+    use rpg_core::laws::{Slip, found};
+    let (who, must) = found(&w.heard.slips);
+    (!w.heard.slips.is_empty()).then(|| {
+        json!({
+            "who": who.iter().map(|x| json!([x, Slip::Who(*x).words()])).collect::<Vec<_>>(),
+            "must": must.iter().map(|x| json!([x, Slip::Must(*x).words()])).collect::<Vec<_>>(),
+            "hand": w.hero.law,
+            "up": w.laws().map(|n| n.words()).collect::<Vec<_>>(),
+            "nails": w.nails(),
+            "counts": w.lawful(),
+        })
     })
 }
 
@@ -221,6 +320,8 @@ fn picture(w: &Rules) -> Value {
         .map(|(foe, left)| json!({"name": foe.stats().name, "health": left}));
     json!({
         "at": [b.at.x, b.at.y],
+        // East and south, as on a map.
+        "facing": [(b.facing.x * 100.0).round() / 100.0, (b.facing.y * 100.0).round() / 100.0],
         "health": b.health.ceil(),
         "maxHealth": h.max_health(),
         "stamina": b.stamina,
@@ -238,14 +339,28 @@ fn picture(w: &Rules) -> Value {
         "talk": w.talk.as_ref().map(|t| t.now()),
         // Answers to pick from, once everything is said.
         "asks": w.talk.as_ref().filter(|t| t.last()).map(|t| &t.asks),
+        // Which of them were said before.
+        "old": w.talk.as_ref().filter(|t| t.last()).map(|t| &t.old),
         "speaker": w.speaker().map(|s| s.0),
         "place": w.land().index(),
+        "part": w.part(),
+        "under": rpg_core::zones::zone(&w.land().id).map_or("", |z| &z.under),
+        "pressed": w.pressed(),
         // Why one cannot go on here, and the numbers of the places one can reach from here.
         "notice": w.notice,
+        // Only a hint on how to fish, which stays out of the way.
+        "hint": w.hint(),
         "ways": w.ways(),
         "spirit": b.spirit,
         "over": w.over(),
         "demo": w.in_demo(),
+        "yard": w.yard.as_ref().map(|y| yard(w, y)),
+        "laws": laws(w),
+        // Only the test level shows what somebody has written down.
+        "hunt": w.hunter.as_ref().filter(|_| w.in_demo()).map(|h| json!({
+            "log": HABITS.map(|a| json!([a, w.heard.watched.iter().filter(|b| a == **b).count()])),
+            "brings": h.brings, "seen": h.seen,
+        })),
         "abilities": ABILITIES.iter().zip(b.rests).enumerate().map(|(i, (a, left))| json!({
             "can": w.can(i), "from": LEVELS[i],
             "keys": a.keys, "name": a.name, "text": a.text, "rest": a.rest, "left": left.ceil(),
@@ -256,11 +371,23 @@ fn picture(w: &Rules) -> Value {
         "weapon": item(&h.weapon),
         "armor": h.armor.as_ref().map(item),
         "charm": h.charm.as_ref().map(item),
+        "tool": h.tool.as_ref().map(item),
+        "catch": h.catch.iter().map(|c| json!({
+            "name": rpg_core::fish::fish(&c.id).map_or("", |f| &f.name), "long": c.long,
+        })).collect::<Vec<_>>(),
         "bag": h.bag.iter().map(item).collect::<Vec<_>>(),
         "scrap": h.scrap,
+        "hurry": w.hurry().map(f32::ceil),
+        "fire": w.by_the_fire(),
+        "seeds": h.seeds.iter().map(|(s, n)| json!({
+            "id": s, "name": s.name(), "count": n, "hand": h.hand == Some(*s),
+            "thrown": s.thrown(), "eaten": s.eaten(),
+        })).collect::<Vec<_>>(),
+        "pockets": h.pockets,
+        "supper": h.supper.and_then(|s| s.eaten()),
         "forgeCost": rpg_core::items::FORGE_COST,
         "rarities": RARITIES.map(|r| format!("{r:?}")),
-        "kinds": KINDS.map(|k| k.name()),
+        "kinds": ["Like yours", "Another weapon", "Armour", "Charm"],
         "skills": SKILLS.iter().enumerate().map(|(i, s)| json!({
             "id": s.id, "branch": s.branch, "name": s.name, "text": s.text,
             "known": h.knows(s.id), "open": open(i, &h.known),
