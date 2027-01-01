@@ -91,6 +91,7 @@ pub(crate) fn quests() -> impl Iterator<Item = Quest> {
             part: String::new(),
             seed: Some(e.seed),
             swift: e.swift,
+            side: false,
         }
     })
 }

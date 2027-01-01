@@ -64,8 +64,11 @@ fn thin(mesh: &Mesh) -> Option<(f32, [Mesh; LEVELS - 1])> {
         faces.chunks(3).filter(|f| cards[f[0]][2] < 0.5).flatten().map(|&i| i as u32).collect();
     let strokes: Vec<usize> =
         faces.chunks(6).filter(|f| cards[f[0]][2] > 0.5).map(|f| f[0]).collect();
+    // The few strokes of teal light come last. They stay until a thing is truly far.
+    let (glints, strokes): (Vec<usize>, Vec<usize>) =
+        strokes.into_iter().partition(|&i| cards[i][2] > 4.5);
     // A stroke is four corners in a row.
-    if strokes.len() < FEW || (faces.len() - body.len()) != strokes.len() * 6 {
+    if strokes.len() < FEW || (faces.len() - body.len()) != (strokes.len() + glints.len()) * 6 {
         return None;
     }
     let long = strokes.iter().map(|&i| cards[i][0].abs() * 2.0).sum::<f32>();
@@ -82,7 +85,9 @@ fn thin(mesh: &Mesh) -> Option<(f32, [Mesh; LEVELS - 1])> {
                 cards[c][1] *= grow;
             }
         }
-        let quads = kept.iter().flat_map(|&i| [0, 1, 2, 0, 2, 3].map(|k| i as u32 + k));
+        let light = glints.iter().filter(|_| every < 8);
+        let quads =
+            kept.iter().chain(light).flat_map(|&i| [0, 1, 2, 0, 2, 3].map(|k| i as u32 + k));
         pack(mesh, body.iter().copied().chain(quads).collect())
     });
     Some((long / strokes.len() as f32, less))

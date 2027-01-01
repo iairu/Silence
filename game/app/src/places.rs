@@ -60,7 +60,7 @@ impl Shapes {
         let mut add = |mesh: Mesh| meshes.add(mesh);
         Shapes {
             parts: [
-                add(brushwork::walls(Cuboid::new(1.0, 1.0, 1.0).into())),
+                add(brushwork::lit_box(brushwork::walls(Cuboid::new(1.0, 1.0, 1.0).into()))),
                 slab.clone(),
                 add(roof),
                 add(brushwork::hip()),

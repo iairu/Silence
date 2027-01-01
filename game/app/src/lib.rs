@@ -308,6 +308,7 @@ fn picture(w: &Rules) -> Value {
             "id": s, "name": s.name(), "count": n, "hand": h.hand == Some(*s),
             "thrown": s.thrown(), "eaten": s.eaten(),
         })).collect::<Vec<_>>(),
+        "pockets": h.pockets,
         "supper": h.supper.and_then(|s| s.eaten()),
         "forgeCost": rpg_core::items::FORGE_COST,
         "rarities": RARITIES.map(|r| format!("{r:?}")),

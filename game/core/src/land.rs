@@ -441,7 +441,7 @@ impl Land {
     }
 
     /// How far it is to water or a cliff. Negative inside them.
-    fn free(&self, p: V2) -> f32 {
+    pub(crate) fn free(&self, p: V2) -> f32 {
         self.water(p).min(self.cliff(p))
     }
 

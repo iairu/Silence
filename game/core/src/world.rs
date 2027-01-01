@@ -240,6 +240,8 @@ pub enum Loot {
     Scrap(Rarity),
     /// The coin of the Giftbearer with this number.
     Coin(u32),
+    /// Something a person said lies here, by the way in the talk that told of it.
+    Find(String),
 }
 
 #[derive(Clone, Debug)]
@@ -329,6 +331,14 @@ pub struct Heard {
     /// What the player brought up before, as "town/person/topic".
     #[serde(default)]
     pub said: BTreeSet<String>,
+    /// Forks in a talk that were taken since the player slept last, as "town/person/number".
+    #[serde(default)]
+    pub taken: BTreeSet<String>,
+    /// Ways that have brought something already, and what still lies about in each town.
+    #[serde(default)]
+    pub given: BTreeSet<String>,
+    #[serde(default)]
+    pub lying: BTreeMap<String, BTreeSet<String>>,
     /// Towns in which the player struck somebody.
     #[serde(default)]
     pub anger: BTreeMap<String, Anger>,
@@ -396,6 +406,8 @@ pub struct World {
     pub(crate) seen: Option<Shape>,
     /// The loudest thing the player did in this step: where, and how far it carries.
     pub(crate) noise: (V2, f32),
+    /// The last way taken in this talk brought nothing but a face.
+    pub(crate) cheered: bool,
     /// How long the attack is held beside somebody peaceful, and the last blow on one.
     pub(crate) hand: f32,
     pub(crate) blow: Option<Blow>,
@@ -464,6 +476,7 @@ impl World {
             again: vec![],
             seen: None,
             noise: (V2::default(), 0.0),
+            cheered: false,
             hand: 0.0,
             blow: None,
             gentle: false,
@@ -472,6 +485,7 @@ impl World {
             guard_was: false,
             attack_was: false,
         };
+        w.lay_out();
         w.fill();
         if let Some(at) = s.spirit.filter(|at| at.is_finite()) {
             // Older saves counted from somewhere else.
@@ -692,6 +706,9 @@ impl World {
         if self.sign().is_some() {
             return Some("Look closer");
         }
+        if let Some((_, spot)) = self.spot().filter(|s| !s.1.near.is_empty()) {
+            return Some(&spot.does);
+        }
         if self.person().is_some() {
             return Some("Talk");
         }
@@ -824,6 +841,7 @@ impl World {
         }
         (self.hand, self.blow) = (0.0, None);
         self.drops.clear();
+        self.lay_out();
         self.fill();
         self.events.push(Event::Arrived);
     }
@@ -1859,7 +1877,8 @@ impl World {
             self.look_closer(exit);
             return;
         }
-        if let Some(i) = self.person() {
+        let beside = self.spot().filter(|s| !s.1.near.is_empty());
+        if let Some(i) = self.person().filter(|_| beside.is_none()) {
             self.body.facing = (self.land().people[i].at - self.body.at).norm();
             self.talk = Some(self.greet(i));
             self.events.push(Event::Saved);
@@ -2560,6 +2579,7 @@ impl World {
                     self.got(format!("{r:?} scrap"));
                     self.hero.scrap[*r as usize] += 1;
                 }
+                Loot::Find(key) => self.found(key),
                 Loot::Coin(from) => {
                     self.got("a shining coin, worth one Rare scrap".into());
                     self.hero.scrap[Rarity::Rare as usize] += 1;

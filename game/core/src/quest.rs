@@ -59,12 +59,18 @@ pub struct Quest {
     pub seed: Option<Seed>,
     #[serde(default)]
     pub swift: bool,
+    /// One of the small ones. What leads onto a road waits until the player knows that road.
+    #[serde(default)]
+    pub side: bool,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct Spot {
     #[serde(flatten)]
     pub at: V2,
+    /// It is beside somebody, and comes before talking with them.
+    #[serde(default)]
+    pub near: String,
     pub does: String,
     pub says: Vec<String>,
 }
@@ -80,13 +86,15 @@ pub struct Choice {
     pub gets: Option<Gets>,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 pub enum Gets {
     Nothing,
     /// Uncommon scrap, the only coin there is so far.
     Scrap(u32),
     Meals(u32),
     Item(Kind, Rarity),
+    /// Something to keep in a pocket.
+    Thing(String),
 }
 
 /// How far the player is with one quest.
@@ -124,6 +132,27 @@ pub(crate) fn room(land: &Land, at: V2, size: f32) -> V2 {
         .unwrap_or(land.mid + at)
 }
 
+/// The same a few steps from somebody, with open ground between, and out of everybody's talk.
+fn beside(land: &Land, who: V2, at: V2) -> V2 {
+    let open = |p: V2| {
+        let steps = (p.dist(who) / 0.4) as usize;
+        let on = |i: usize| who + (p - who) * (i as f32 / steps.max(1) as f32);
+        let free = |q: V2| q.dist(who) < 1.4 || keep_out(q, 0.45).dist(q) < 0.01;
+        let dry = |q: V2| land.holds(q) && land.free(q) > 0.75 && free(q);
+        let far = |from: &V2, room: f32| from.dist(p) > room;
+        (0..=steps).map(on).all(dry)
+            && land.people.iter().all(|o| far(&o.at, 2.7))
+            && land.healers.iter().chain([&land.camp]).all(|o| far(o, 4.5))
+            && land.exits.iter().all(|e| far(&e.at, 7.0))
+            && land.chests.iter().all(|c| far(&c.0, 2.5))
+    };
+    (0..500)
+        .map(|i| at + V2::from_angle(i as f32 * 2.4) * (0.4 * (i as f32).sqrt()))
+        .map(|p| room(land, p, 0.7))
+        .find(|p| open(*p))
+        .unwrap_or_else(|| room(land, at, 0.7))
+}
+
 /// Something people have heard. It points at a big encounter and never says how to beat it.
 #[derive(Deserialize)]
 pub struct Rumour {
@@ -143,10 +172,27 @@ pub static QUESTS: LazyLock<Vec<Quest>> = LazyLock::new(|| {
     all.extend(errands::quests());
     for q in &mut all {
         let land = Land::named(&q.place).expect("every quest has a place");
-        q.spots.iter_mut().for_each(|s| s.at = room(land, s.at, 0.7));
+        for s in &mut q.spots {
+            if let Some(p) = land.people.iter().find(|p| p.who == s.near) {
+                // So far towards the middle of the town, and so far aside. Or right beside them.
+                let way = (land.camp - p.at).norm();
+                let (on, aside) = if s.at.x > 0.0 { (s.at.x, s.at.y) } else { (1.6, 0.0) };
+                s.at = p.at - land.mid + way * on + v2(-way.y, way.x) * aside;
+                if on > 2.5 {
+                    s.near.clear();
+                    s.at = beside(land, p.at, s.at);
+                    continue;
+                }
+            }
+            s.at = room(land, s.at, 0.7);
+        }
         for c in &mut q.cast {
             let at = room(land, v2(c.1, c.2), 0.7);
             (c.1, c.2) = (at.x, at.y);
+        }
+        // On a side quest they wait near the last thing.
+        if let Some(last) = q.spots.last().filter(|_| q.side).map(|s| s.at - land.mid) {
+            q.foes.iter_mut().for_each(|f| (f.1, f.2) = (f.1 + last.x, f.2 + last.y));
         }
         // Evens always come in threes, side by side.
         let placed = q.foes.iter().flat_map(|&(foe, x, y)| {
@@ -272,10 +318,20 @@ impl World {
         })
     }
 
+    /// What somebody asks for now: one thing at a time, and the last one once all is done.
+    fn asks_for(&self, who: &str) -> Option<(usize, &'static Quest)> {
+        let can = |q: &Quest| {
+            let road = q.side && Land::named(&q.place).is_some_and(|l| l.road);
+            q.giver == who && (!road || self.knows(&q.place))
+        };
+        let all = || self.quests_here().filter(|(_, q)| can(q));
+        let open = |(_, q): &(usize, &Quest)| self.progress(q).is_none_or(|p| p.said.is_none());
+        all().find(open).or_else(|| all().last())
+    }
+
     /// What this person says about their quest, if they have one.
     pub(crate) fn quest_talk(&self, person: usize) -> Option<Talk> {
-        let name = &self.land().people[person].who;
-        let (i, q) = self.quests_here().find(|(_, q)| q.giver == *name)?;
+        let (i, q) = self.asks_for(&self.land().people[person].who)?;
         let who = Speaker::Person(person);
         let say = |words: Vec<&'static str>, asks: Vec<&'static str>, step| {
             Some(Talk { asks, step, ..Talk::new(who, words) })
@@ -296,7 +352,7 @@ impl World {
 
     /// How one would bring up somebody's quest, and whether it is over.
     pub(crate) fn quest_topic(&self, who: &str) -> Option<(&'static str, bool)> {
-        let (_, q) = self.quests_here().find(|(_, q)| q.giver == who)?;
+        let (_, q) = self.asks_for(who)?;
         Some(match self.progress(q) {
             None => ("Is something going on here?", false),
             Some(p) if p.said.is_some() => ("How is it now?", true),
@@ -379,7 +435,7 @@ impl World {
 
     fn pay(&mut self, q: &'static Quest, said: usize) {
         let at = self.body.at + v2(0.0, 1.0);
-        match q.choices[said].gets {
+        match q.choices[said].gets.clone() {
             None if q.seed.is_some() => {}
             None => self.drop_item(at, q.gift, q.rarity),
             Some(Gets::Item(kind, rarity)) => self.drop_item(at, kind, rarity),
@@ -391,6 +447,7 @@ impl World {
                 self.hero.meals += n;
                 self.events.push(Event::Got { text: format!("{n} meals") });
             }
+            Some(Gets::Thing(what)) => self.pocket(&what),
             Some(Gets::Nothing) => {}
         }
         if let Some(seed) = q.seed {

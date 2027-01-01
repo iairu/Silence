@@ -1721,6 +1721,7 @@ fn draw_loot(
             Loot::Item(i) => (i.rarity, 0.3),
             Loot::Scrap(r) => (*r, 0.16),
             Loot::Coin(_) => (Rarity::Rare, 0.2),
+            Loot::Find(_) => (Rarity::Common, 0.14),
         };
         let tint = kit.rarity[rarity as usize].clone();
         let coin = matches!(d.loot, Loot::Coin(_));

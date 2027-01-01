@@ -182,6 +182,85 @@ fn brushed(mesh: Mesh, b: &Bristles) -> Mesh {
         .with_inserted_indices(Indices::U32(faces))
 }
 
+/// Ondrej's teal light: a few slim strokes of their own, which the shader shows only on the
+/// side towards the sun. `at` are their middles, with the way each runs and how it is done:
+/// just inside the outline, wherever that is from here, or along an edge, away from it.
+struct Glint {
+    at: Vec3,
+    normal: Vec3,
+    run: Vec3,
+    edge: bool,
+}
+
+fn glints(mut mesh: Mesh, all: &[Glint]) -> Mesh {
+    let first = mesh.count_vertices() as u32;
+    let mut rng = Rng::new(0x7EA1);
+    let mut names = vec![];
+    for g in all {
+        let kind = if g.edge { 7.0 } else { 5.0 } + rng.unit() * 0.99;
+        names.extend([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0f32)].map(|c| (g, kind, c)));
+    }
+    let push3 = |mesh: &mut Mesh, name, of: fn(&Glint) -> Vec3| {
+        if let Some(VertexAttributeValues::Float32x3(v)) = mesh.attribute_mut(name) {
+            v.extend(names.iter().map(|(g, ..)| of(g).to_array()));
+        }
+    };
+    push3(&mut mesh, Mesh::ATTRIBUTE_POSITION, |g| g.at);
+    push3(&mut mesh, Mesh::ATTRIBUTE_NORMAL, |g| g.normal);
+    for name in [Mesh::ATTRIBUTE_UV_0, Mesh::ATTRIBUTE_UV_1] {
+        if let Some(VertexAttributeValues::Float32x2(v)) = mesh.attribute_mut(name) {
+            v.extend(names.iter().map(|(_, _, c)| [c.0, c.1]));
+        }
+    }
+    if let Some(VertexAttributeValues::Float32x4(v)) = mesh.attribute_mut(Mesh::ATTRIBUTE_TANGENT) {
+        v.extend(names.iter().map(|(g, ..)| g.run.extend(1.0).to_array()));
+    }
+    if let Some(VertexAttributeValues::Float32x4(v)) = mesh.attribute_mut(Mesh::ATTRIBUTE_COLOR) {
+        v.extend(names.iter().map(|(_, kind, c)| [c.0 * 2.0 - 1.0, c.1, *kind, 1.0]));
+    }
+    if let Some(Indices::U32(faces)) = mesh.indices_mut() {
+        for i in 0..all.len() as u32 {
+            faces.extend([0, 1, 2, 0, 2, 3].map(|k| first + 4 * i + k));
+        }
+    }
+    mesh
+}
+
+/// Light on something round, or made of many small planes: `count` places all around it.
+fn lit_round(mesh: Mesh, count: usize) -> Mesh {
+    let cards = match mesh.attribute(Mesh::ATTRIBUTE_COLOR) {
+        Some(VertexAttributeValues::Float32x4(v)) => v.clone(),
+        _ => return mesh,
+    };
+    let (points, normals) =
+        (floats3(&mesh, Mesh::ATTRIBUTE_POSITION), floats3(&mesh, Mesh::ATTRIBUTE_NORMAL));
+    let strokes: Vec<usize> = (0..points.len()).filter(|&i| cards[i][2] > 0.5).step_by(4).collect();
+    let all: Vec<Glint> = (0..count.min(strokes.len()))
+        .map(|n| strokes[n * strokes.len() / count.min(strokes.len())])
+        .map(|i| Glint { at: points[i], normal: normals[i], run: Vec3::Y, edge: false })
+        .collect();
+    glints(mesh, &all)
+}
+
+/// Light on a box of one unit: along each edge, on both sides of it.
+pub fn lit_box(mesh: Mesh) -> Mesh {
+    let mut rng = Rng::new(0xB0E5);
+    let axes = [Vec3::X, Vec3::Y, Vec3::Z];
+    let mut all = vec![];
+    for a in 0..3 {
+        for (s, t) in [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0f32)] {
+            let (one, two) = (axes[(a + 1) % 3] * s, axes[(a + 2) % 3] * t);
+            let at = (one + two) * 0.5 + axes[a] * 0.5 * (rng.unit() - 0.5);
+            for (normal, out) in [(one, two), (two, one)] {
+                // The card lies to the left of the way it runs, which is away from the edge.
+                let run = if normal.cross(axes[a]).dot(out) < 0.0 { axes[a] } else { -axes[a] };
+                all.push(Glint { at, normal, run: run * 0.5, edge: true });
+            }
+        }
+    }
+    glints(mesh, &all)
+}
+
 /// A crown of leaves: many slim strokes.
 pub fn leaves() -> Mesh {
     let b = Bristles {
@@ -269,7 +348,7 @@ pub fn block() -> Mesh {
         width: 0.075,
         inset: Some(0.0),
     };
-    grows(paint_over(Cuboid::new(1.0, 1.0, 1.0).into(), b), FLAT)
+    lit_box(grows(paint_over(Cuboid::new(1.0, 1.0, 1.0).into(), b), FLAT))
 }
 
 /// A part of a body. Bodies are small on the screen, so their strokes are
@@ -283,7 +362,7 @@ pub fn limb() -> Mesh {
         width: 0.46,
         inset: Some(0.16),
     };
-    paint_over(Sphere::new(1.0).mesh().uv(14, 9), b)
+    lit_round(paint_over(Sphere::new(1.0).mesh().uv(14, 9), b), 12)
 }
 
 /// Hair: many fine strokes that run down from the crown.
@@ -296,7 +375,7 @@ pub fn locks() -> Mesh {
         width: 0.20,
         inset: Some(0.07),
     };
-    paint_over(Sphere::new(1.0).mesh().uv(16, 10), b)
+    lit_round(paint_over(Sphere::new(1.0).mesh().uv(16, 10), b), 14)
 }
 
 /// A long thing that stands up, such as a trunk, a leg or a log.
@@ -322,7 +401,7 @@ pub fn slab() -> Mesh {
         width: 0.3,
         inset: Some(0.05),
     };
-    paint_over(Cuboid::new(1.0, 1.0, 1.0).into(), b)
+    lit_box(paint_over(Cuboid::new(1.0, 1.0, 1.0).into(), b))
 }
 
 /// The shore of the pond.
@@ -473,18 +552,18 @@ pub fn board(cover: usize) -> Mesh {
 /// A beam, a chest, a shelf: a board with a few loose bristles.
 pub fn beam() -> Mesh {
     let b = planks(Flow::Forward, 56, 10, 0.21, 0.13);
-    built_solid(Cuboid::new(1.0, 1.0, 1.0).into(), b)
+    lit_box(built_solid(Cuboid::new(1.0, 1.0, 1.0).into(), b))
 }
 
 /// A post, and anything else that is round and stands up.
 pub fn post(mesh: Mesh) -> Mesh {
-    built_solid(mesh, planks(Flow::Up, 64, 8, 0.24, 0.1))
+    lit_round(built_solid(mesh, planks(Flow::Up, 64, 8, 0.24, 0.1)), 10)
 }
 
 /// Something round that was made by hand, such as a barrel or a pot.
 pub fn ball() -> Mesh {
     let mesh = Sphere::new(1.0).mesh().uv(16, 10);
-    built(mesh, &vec![], planks(Flow::Down, 120, 12, 0.22, 0.12))
+    lit_round(built(mesh, &vec![], planks(Flow::Down, 120, 12, 0.22, 0.12)), 14)
 }
 
 /// The walls of a house or a tower, one unit in size: planks and plaster.

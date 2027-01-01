@@ -91,6 +91,65 @@ for key, own in GAME.items():
         choices=[dict(say=c["say"], then=speaks(w, c["then"]), needs=k, gets=gets(c.get("gets"))) for c, w, k in zip(t["choices"], who, needs)],
         later=t["later"], gift=own["gift"], rarity=rarity, xp=xp, teaches=own.get("teaches"), part=own.get("part", ""),
     ))
+# Side quests: where each thing is looked at. Somebody's name means beside them, an id means
+# that part of the town, and with a road everything lies along it. Enemies wait by the last thing.
+SIDE = {
+    "side-hay": "hayfield hayfield hayfield", "side-regatta": "race race mills", "side-tug": "granary granary granary", "side-late": "lake lake lake",
+    "side-comma": "green walk low", "side-plates": "table table Lamplighter", "side-soon": "river river river", "side-bag": ["marrowby-rootover"],
+    "side-wave": "farbank farbank farbank", "side-goat": ["lowbrook-mendwell"], "side-crossing": "green moorings moorings", "side-thief": "cottages cottages old",
+    "side-tale": "fire fire fire", "side-dark": ["eavesdeep-tenley"], "side-fish": "rapids rapids rapids", "side-ladder": "roofs roofs roofs",
+    "side-sleep": "west east inn", "side-stamps": "east east east", "side-sad": "Flower seller|Herald|Official", "side-roses": "gardens gardens gardens",
+    "side-leak": "castle castle castle", "side-goose": "queue pond pond", "side-soup": "queue queue queue", "side-plate": "Fishwife|Porter|far",
+    "side-word": "far far far", "side-bird": "canopy canopy canopy", "side-race": "ropes houses plank", "side-beat": "bigdrum ground ground",
+    "side-paint": "stones stones huts", "side-lamp": "light light light", "side-jam": "north north north", "side-signs": "east hall west",
+    "side-hundred": "Glass polisher|Star watcher|Camel driver", "side-sister": "dunes dunes dunes", "side-comb": "dunes dunes dunes", "side-sack": ["mirrim-sift"],
+    "side-frog": "cup cup cup", "side-barrel": "Cart greaser|round|hay", "side-verse": "hall roots hall", "side-doors": "roots trunks trunks",
+    "side-knock": "Owl feeder|Quiet woman|Shouting boy", "side-owl": "eyes eyes eyes", "side-tenth": "Washerman|Goat herder|Traveller", "side-kite": ["oldthanks-sift"],
+    "side-curtain": "houses houses houses", "side-snow": "peaks peaks peaks", "side-stain": "Fountain keeper|court|court", "side-bench": "mansions mansions towers",
+    "side-fern": "cliff cliff cliff", "side-general": "crag crag crag", "side-cake": "keep keep wall",
+}
+STANDS_IN = {"Furrow Boar": ["Boar"], "Boar": ["Boar"], "Evens": ["Even"], "Later": ["Spitter"], "Gleaners": ["Crow", "Crow"], "Say-again": ["Crow"], "Pretenders": ["Even"],
+             "Shimmer": ["Flourling"], "Cartbees": ["Cart"], "Flourling": ["Flourling"], "Giftbearer": ["Giftbearer"], "Listener": ["Listener"]}
+NUMBERS = dict(one=1, two=2, three=3, four=4, six=6, ten=10)
+KINDS = ["Charm", "Armor", "Blade"]
+def side_gets(q, c):
+    what = c.get("gets")
+    if not what:
+        return {"Meals": 1} if q["reward"] == "A travel meal" else None
+    n = NUMBERS.get(what.split()[0].lower(), 1)
+    return ({"Scrap": n} if "coins" in what else {"Scrap": 25} if what.startswith("Gold") else {"Meals": n if "meals" in what else 3} if re.search("meals|Soup", what)
+            else {"Thing": what})
+ZONE = json.load(open(f"{sys.argv[1]}/concept-art/town-maps/town-maps.json"))["towns"]
+ZONE = ZONE if isinstance(ZONE, dict) else {t["id"]: t for t in ZONE}
+for n, q in enumerate(json.load(open(f"{sys.argv[1]}/game-design/side-quests/side-quests.json"))["towns"]):
+    told, town = SIDE[q["id"]], q["town"]
+    people, parts = set(PEOPLE["talk"][town]), {p["id"]: p for p in ZONE[town]["places"]}
+    place = told[0] if isinstance(told, list) else town
+    where = ["road"] * 3 if place != town else told.split("|") if "|" in told else told.split()
+    spots = []
+    for i, (w, f) in enumerate(zip(where, q["find"])):
+        spot = dict(x=0, y=0, does=f["does"], says=[f["finds"]])
+        if w == "road":
+            spot |= dict(x=[-18, 6, 30][i], y=0)
+        elif w in parts:
+            # Near whoever knows that part: so far towards the middle of the town, and so far aside.
+            spot |= dict(near=parts[w]["toldBy"], x=[5, 7.5, 4.5][i], y=[-4, 0.5, 4.5][i])
+            if q["id"] == "side-lamp":  # little room between the banks
+                spot |= dict(x=[2.6, 3.4, 2.6][i], y=[-1.8, 0, 1.8][i])
+        else:
+            assert w in people, (q["id"], w)
+            spot["near"] = w
+        spots.append(spot)
+    last = spots[-1]
+    foes = [] if place != town or not last["x"] else [f for e in q["enemies"] if e in STANDS_IN for f in STANDS_IN[e]]
+    rarity = {"A rare item": "Rare", "An uncommon item": "Uncommon"}.get(q["reward"], "Common")
+    out.append(dict(
+        id=q["id"], town=town, place=place, giver=q["giver"], begin=q["begin"], no=q["no"], task=q["task"], home=f"Go back to the {q['giver'].lower()}", cast=[],
+        spots=spots, back=q["back"], here=False, hunt=None, nightly=False, foes=[(f, 3 + 2 * i, 2) for i, f in enumerate(foes)],
+        choices=[dict(say=c["say"], then=c["then"], needs=0, gets=side_gets(q, c)) for c in q["choices"]],
+        later=q["later"], gift=KINDS[n % 3] if rarity != "Common" else "Charm", rarity=rarity, xp=RANK[q["where"]][1], teaches=None,
+        part=where[0] if q["reward"].startswith("The name") else "", side=True,
+    ))
 json.dump(out, open(f"{sys.argv[2]}/quests.json", "w"), ensure_ascii=False, indent=1)
 rumours = [dict(town=town, who=p["role"], about=p["rumour"]["about"], line=p["rumour"]["line"]) for town, t in TOWNS.items() for p in t["people"] if "rumour" in p]
 json.dump(rumours, open(f"{sys.argv[2]}/rumours.json", "w"), ensure_ascii=False, indent=1)
@@ -126,6 +185,22 @@ for town, e in EDGES["towns"].items():
     line = e.get("line")
     if line and line["role"] in talks.get(town, {}):
         talks[town][line["role"]]["edge"] = line["says"]
+# After some answers there are two ways on, and only one of them can be taken. What is
+# eaten goes to the meals, what grows to the seeds. Everything else is kept in a pocket.
+EATEN = {"Travel loaf": 1, "Turnip pie": 1, "Pan of dumplings": 2, "Apples": 1, "Old cheese": 1, "Eggs": 1, "Fried fish": 1, "Big fish": 2,
+         "Jam": 1, "Soup for three days": 3, "Dumpling": 1, "Pretty mushroom": 1}
+SEEDS = {"Pepperpods": "Pepperpod", "Drum beans": "DrumBean", "Glass thistles": "GlassThistle"}
+PIECE = dict(sign="Sign", need="Need", direction="Direction", name="Name")
+def brings(g):
+    kind, what = g["kind"], g.get("item")
+    return ({"Coins": g["coins"]} if kind == "coins" else {"Road": [next(f"{r['a']}-{r['b']}" for r in ALL_ROADS if r["name"] == g["road"]), PIECE[g["piece"]]]} if kind == "road"
+            else {"Find": [g["what"], g["part"]]} if kind == "find" else "Mood" if kind == "mood" else "Word" if kind != "item"
+            else {"Food": [what, EATEN[what]]} if what in EATEN else {"Seed": SEEDS[what]} if what in SEEDS else {"Thing": what})
+ALL_ROADS = json.load(open(f"{sys.argv[1]}/game-design/roads/roads.json"))["roads"]
+for town, folk in json.load(open(f"{sys.argv[1]}/game-design/people/routes/routes.json")).items():
+    for role, forks in folk.items():
+        for n, ways in forks.items():
+            talks[town][role]["says"][int(n) - 1]["ways"] = [dict(say=w["say"], then=w["then"], gets=brings(w["gets"])) for w in ways]
 json.dump(talks, open(f"{sys.argv[2]}/talks.json", "w"), ensure_ascii=False, separators=(",", ":"))
 print(len(out), "quests,", len(rumours), "rumours,", sum(map(len, talks.values())), "people to talk with")
 

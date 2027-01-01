@@ -267,22 +267,21 @@ fn shafts(p: vec3<f32>) -> f32 {
     return smoothstep(0.5, 0.62, m);
 }
 
-// How much of the teal light this dot of an edge stroke gets. It starts quickly and thins
-// out slowly, and is thinner where the form turns away from the sun.
-fn teal(normal: vec3<f32>, dab: vec2<f32>, name: f32, loose: bool) -> f32 {
-    let luck = fract(sin(name * vec2(127.1, 311.7)) * 437.585);
-    let sun = lights.directional_lights[0].direction_to_light.xyz;
-    // The side towards the sun as the picture shows it, which is the upper one when it stands ahead.
-    let back = direction_view_to_world(vec3(0.0, 0.0, 1.0));
-    let way = vec3(sun.x, 0.55, sun.z);
-    let side = smoothstep(0.15, 0.7, dot(normalize(normal), normalize(way - back * dot(way, back) + vec3(0.0, 0.01, 0.0))));
-    if luck.x > select(0.45, 0.72, loose) || side < 0.05 { return 0.0; }
-    let inside = fract(dab * vec2(2.0, 8.0));
-    let along = select(inside.x, 1.0 - inside.x, luck.y > 0.5);
-    let wide = (0.34 + 0.20 * luck.y) * select(0.5, 1.0, loose) * side * smoothstep(0.08, 0.25, along) * pow(1.0 - along, 0.6);
-    let off = abs(inside.y - 0.5 - 0.10 * (along - 0.5));
-    let soft = max(fwidth(dab.y) * 8.0, 0.02);
-    return 1.0 - smoothstep(wide - soft, wide + soft, off);
+// The teal light: one tapered stroke drawn by hand, or nothing where its card is empty. It
+// starts quickly and thins out slowly. About every third has a thin second one further in.
+fn teal(at: vec2<f32>, name: f32) -> f32 {
+    let luck = fract(sin(name * vec3(127.1, 311.7, 74.7)) * 437.585);
+    let along = select(at.x, 1.0 - at.x, luck.y > 0.5);
+    let bow = 0.22 * (at.x * 2.0 - 1.0) * (at.x * 2.0 - 1.0) * (0.4 + luck.x);
+    let worn = 0.05 * sin(at.x * 23.0 + luck.x * 40.0) * sin(at.x * 9.0 + luck.z * 17.0);
+    let wide = (0.16 + 0.05 * luck.x + worn) * smoothstep(0.0, 0.14, along) * pow(max(1.0 - along, 0.0), 0.55);
+    let soft = clamp(fwidth(at.y), 0.01, 0.2);
+    var ink = 1.0 - smoothstep(wide - soft, wide + soft, abs(at.y - 0.24 - bow));
+    if luck.z < 0.34 {
+        let thin = 0.06 * smoothstep(0.22, 0.32, along) * smoothstep(0.78, 0.6, along);
+        ink = max(ink, step(0.001, thin) * (1.0 - smoothstep(thin - soft, thin + soft, abs(at.y - 0.66 - bow))));
+    }
+    return ink;
 }
 
 @vertex
@@ -301,7 +300,37 @@ fn vertex(given: Vertex) -> VertexOutput {
 @if(VERTEX_COLORS) {
     out.uv_b = v.uv_b;
     out.color = v.color;
-    if v.color.z > 0.5 {
+    if v.color.z > 4.5 {
+        // A stroke of teal light, lying where the light comes from as the picture shows it.
+        let to_eye = direction_view_to_world(vec3(0.0, 0.0, 1.0));
+        let way = vec3(-0.765, 0.62, 0.57);
+        let light = normalize(way - to_eye * dot(way, to_eye));
+        let normal = normalize(out.world_normal);
+        let facing = dot(normal, to_eye);
+        let edge = v.color.z > 6.5;
+        // Copies of one shape in a town are not all lit alike.
+        var name = fract(v.color.z);
+        if blob.more.x > 0.5 { name = fract(name + dot(floor(shape[3].xyz * 4.0), vec3(0.137, 0.71, 0.319))); }
+        let luck = fract(sin(name * 269.5 + 1.7) * 437.585);
+        var run = (shape * vec4(v.tangent.xyz, 0.0)).xyz;
+        var long = 0.55 * length(run);
+        var inward = cross(normal, normalize(run));
+        var here = smoothstep(0.05, 0.25, facing);
+        if !edge {
+            run = normalize(cross(to_eye, normal));
+            inward = cross(to_eye, run);
+            long = 0.55 * length(vec3(dot(shape[0].xyz, run), dot(shape[1].xyz, run), dot(shape[2].xyz, run)));
+            here = smoothstep(0.02, 0.14, facing) * (1.0 - smoothstep(0.42, 0.56, facing));
+        }
+        here *= smoothstep(0.05, 0.3, -dot(inward, light)) * step(luck, select(0.9, 0.75, edge));
+        // Nothing tiny, nothing that glows, nothing on a flat map or to a spirit.
+        if long < 0.05 || blob.tone.w > 0.1 || blob.look.z > 0.5 || blob.tone.z > 0.5 { here = 0.0; }
+        long = min(long, select(0.75, 1.1, edge)) * (0.8 + 0.5 * luck);
+        let wide = clamp(0.6 * long, 0.07, 0.24);
+        corner += (normalize(run) * long * v.color.x + inward * wide * v.color.y) * here;
+        corner += to_eye * select(0.16, 0.07, edge) * step(0.001, here);
+        out.color.z = 5.0 + 0.99 * name;
+    } else if v.color.z > 0.5 {
         if blob.town.y > 0.5 || v.color.w > 3.5 {
             // On a flat wall, roof or stone strokes lie flat, as paint does.
             let run = (shape * vec4(v.tangent.xyz, 0.0)).xyz;
@@ -400,10 +429,15 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     var kind = 0.0;
     var streak = 0.5;
     var cover = 1.0;
+    var light_here = 0.0;
 @if(VERTEX_COLORS) {
     kind = in.color.z;
     let dab = textureSample(dabs, masks_sampler, in.uv_b);
-    if kind > 0.5 {
+    if kind > 4.5 {
+        light_here = teal(in.uv_b, fract(kind));
+        if light_here < 0.5 { discard; }
+        kind = 0.0;
+    } else if kind > 0.5 {
         if dab.r < 0.2 { discard; }
         cover = smoothstep(0.2, 0.7, dab.r);
         streak = dab.g;
@@ -612,16 +646,11 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     // A dark rim keeps characters readable against any ground.
     let rim = 1.0 - abs(dot(normalize(pbr.world_normal), pbr.V));
     color *= 1.0 - blob.look.w * smoothstep(0.62, 0.72, rim);
-@if(VERTEX_COLORS) {
-    // Ondrej's teal light: here and there one tapered stroke by hand, only on the side
-    // towards the sun. Trees and bushes stay without it.
-    // On somebody it may be any stroke where the form turns away, on things a loose one at an edge.
-    let turned = 1.0 - smoothstep(0.3, 0.55, abs(dot(normalize(in.world_normal), pbr.V)));
-    let may = select(step(2.5, kind) * step(3.5, in.color.w), step(0.5, kind) * turned, blob.more.x < 0.5);
-    if may > 0.02 && flat < 0.5 {
-        color = mix(color, vec3(0.125, 0.791, 0.527) * (0.55 + 0.45 * open), 0.9 * may * teal(in.world_normal, in.uv_b, fract(kind), kind > 2.5) * (1.0 - blob.tone.z));
+    // Ondrej's teal light is the same colour wherever it lies. Only the distance takes it back.
+    if light_here > 0.0 {
+        let near = 1.0 - smoothstep(14.0, 60.0, distance(view.world_position, in.world_position.xyz));
+        color = mix(color, vec3(0.125, 0.791, 0.527), 0.9 * near);
     }
-}
 
     out.color = main_pass_post_lighting_processing(pbr, vec4(color, cover));
     // The distance is left in the last few steps of the alpha, for the filter to blur.

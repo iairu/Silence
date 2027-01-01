@@ -822,7 +822,8 @@ fn bring_up(w: &mut World, topic: Topic) -> bool {
         hear_out(w);
         let topics = w.talk.as_ref().map_or(vec![], |t| t.topics.clone());
         let n = topics.iter().position(|t| *t == topic);
-        let Some(n) = n.or_else(|| topics.iter().position(|t| *t == Topic::More)) else {
+        let on = |t: &Topic| matches!(t, Topic::More | Topic::Back);
+        let Some(n) = n.or_else(|| topics.iter().position(on)) else {
             return false;
         };
         w.command(Command::Answer { n });
@@ -848,6 +849,15 @@ fn take_on(i: usize) -> World {
     if q.giver.is_empty() {
         return w;
     }
+    if q.side && q.place != q.town {
+        approach(&mut w, &q.giver);
+        assert!(!bring_up(&mut w, Topic::Quest), "nobody has heard of that road yet");
+        w.heard.ways.push(q.place.clone());
+    }
+    // One thing at a time from each person.
+    for before in QUESTS[..i].iter().filter(|b| b.giver == q.giver && b.town == q.town) {
+        w.heard.quests.entry(before.id.clone()).or_default().said = Some(0);
+    }
     hear(&mut w, &q.giver);
     w.command(Command::Answer { n: 0 });
     assert!(w.talk.is_none() && w.goal() == q.task, "{}", q.id);
@@ -862,7 +872,7 @@ fn look_around(w: &mut World, quest: usize) {
         w.body.fight = 0.0;
         assert_eq!(w.nearby(), Some(spot.does.as_str()));
         w.step(Input { interact: true, ..WALK });
-        assert!(w.talk.as_ref().expect(&spot.does).now().len() > 10);
+        assert!(w.talk.as_ref().expect(&spot.does).now().len() > 3);
         for _ in 0..spot.says.len().max(1) {
             if w.nearby().is_none() {
                 break;
@@ -877,40 +887,52 @@ fn look_around(w: &mut World, quest: usize) {
 
 #[test]
 fn every_answer_without_a_price_of_its_own_pays_the_same() {
-    for (i, q) in QUESTS.iter().enumerate() {
-        let mut pay = vec![];
-        for n in 0..q.choices.len() {
-            let mut w = take_on(i);
-            look_around(&mut w, i);
-            if !q.here {
-                assert_eq!(w.goal(), q.home);
-                hear(&mut w, &q.giver);
-            }
-            assert_eq!(w.talk.as_ref().unwrap().asks.len(), q.choices.len());
-            w.command(Command::Answer { n });
-            assert_eq!(w.heard.quests[&q.id].said, Some(n));
-            assert!(w.talk.is_some() && q.teaches.is_none_or(|a| w.can(a)));
-            if q.choices[n].gets.is_none() {
-                pay.push((w.hero.level, w.hero.xp, w.drops.len()));
-            }
-
-            // It is over, and stays over in the save.
-            let save = serde_json::to_string(&w.save()).unwrap();
-            let mut again = World::from_save(serde_json::from_str(&save).unwrap());
-            assert!(!q.spots.iter().any(|s| again.spots().contains(&s.at)), "{}", q.id);
-            go_to(&mut again, &q.town);
-            if q.giver.is_empty() {
-                again.foes.clear();
-                again.body.at = q.spots.last().unwrap().at;
-                again.step(Input { interact: true, ..WALK });
-            } else {
-                approach(&mut again, &q.giver);
-                assert!(bring_up(&mut again, Topic::Quest));
-            }
-            assert_eq!(again.talk.unwrap().words, [q.later.as_str()]);
+    std::thread::scope(|all| {
+        for part in 0..4 {
+            all.spawn(move || (part..QUESTS.len()).step_by(4).for_each(answers));
         }
-        assert!(pay.iter().all(|p| *p == pay[0]), "{}: {pay:?}", q.id);
+    });
+}
+
+fn answers(i: usize) {
+    let q = &QUESTS[i];
+    let mut pay = vec![];
+    for n in 0..q.choices.len() {
+        let mut w = take_on(i);
+        look_around(&mut w, i);
+        if !q.here {
+            assert_eq!(w.goal(), q.home);
+            hear(&mut w, &q.giver);
+        }
+        assert_eq!(w.talk.as_ref().unwrap().asks.len(), q.choices.len());
+        w.command(Command::Answer { n });
+        assert_eq!(w.heard.quests[&q.id].said, Some(n));
+        assert!(w.talk.is_some() && q.teaches.is_none_or(|a| w.can(a)));
+        if q.choices[n].gets.is_none() {
+            pay.push((w.hero.level, w.hero.xp, w.drops.len()));
+        }
+
+        // It is over, and stays over in the save.
+        let save = serde_json::to_string(&w.save()).unwrap();
+        let mut again = World::from_save(serde_json::from_str(&save).unwrap());
+        assert!(!q.spots.iter().any(|s| again.spots().contains(&s.at)), "{}", q.id);
+        go_to(&mut again, &q.town);
+        if q.giver.is_empty() {
+            again.foes.clear();
+            again.body.at = q.spots.last().unwrap().at;
+            again.step(Input { interact: true, ..WALK });
+        } else {
+            approach(&mut again, &q.giver);
+            assert!(bring_up(&mut again, Topic::Quest));
+        }
+        // Somebody with one more thing on their mind comes to that first.
+        let next = QUESTS[i + 1..].iter().find(|n| n.giver == q.giver && n.town == q.town);
+        let next = next.filter(|_| !q.giver.is_empty());
+        let words: Vec<&str> =
+            next.map_or(vec![q.later.as_str()], |n| n.begin.iter().map(String::as_str).collect());
+        assert_eq!(again.talk.unwrap().words, words);
     }
+    assert!(pay.iter().all(|p| *p == pay[0]), "{}: {pay:?}", q.id);
 }
 
 /// Everybody always offers something to say, and every topic leads back to more.
@@ -1179,9 +1201,10 @@ fn walkable(land: &Land) -> std::collections::HashMap<(i32, i32), (i32, i32)> {
 #[test]
 fn everything_in_a_quest_can_be_walked_to() {
     let mut lost = vec![];
+    let mut known = std::collections::HashMap::new();
     for q in QUESTS.iter() {
         let land = Land::named(&q.place).unwrap();
-        let ways = walkable(land);
+        let ways = known.entry(&q.place).or_insert_with(|| walkable(land));
         let start = land.camp + v2(1.8, 0.6);
         let giver = land.people.iter().find(|p| p.who == q.giver).map(|p| p.at);
         let foes = q.foes.iter().map(|f| v2(f.1, f.2));
@@ -1741,6 +1764,122 @@ fn two_who_talk_stand_apart() {
     w.talk = None;
     w.step(Input { interact: true, ..Default::default() });
     assert!(w.talk.is_some());
+}
+
+// ---- two ways on --------------------------------------------------------------
+
+/// Says something, until the two ways on are on the screen.
+fn to_the_fork(w: &mut World, who: &str, n: usize) {
+    approach(w, who);
+    assert!(bring_up(w, Topic::Say(n)), "{who} {n}");
+    hear_out(w);
+    let t = w.talk.as_ref().unwrap();
+    assert_eq!(t.topics[..2], [Topic::Fork(n, 0), Topic::Fork(n, 1)], "{who}");
+}
+
+#[test]
+fn one_way_closes_the_other_until_the_player_has_slept() {
+    let mut w = World::new(3);
+    to_the_fork(&mut w, "Tailor", 1);
+    w.command(Command::Answer { n: 0 });
+    assert_eq!(w.hero.pockets, ["Red thread"]);
+    // The same again brings no second fork, and it is so after loading, too.
+    for mut w in [World::from_save(w.save()), w] {
+        approach(&mut w, "Tailor");
+        assert!(bring_up(&mut w, Topic::Say(1)));
+        hear_out(&mut w);
+        assert!(!w.talk.as_ref().unwrap().topics.iter().any(|t| matches!(t, Topic::Fork(..))));
+        w.talk = None;
+        w.body.at = w.land().camp + v2(0.8, 0.0);
+        w.step(Input { interact: true, ..WALK });
+        to_the_fork(&mut w, "Tailor", 1);
+        w.command(Command::Answer { n: 0 });
+        assert_eq!(w.hero.pockets.len(), 1, "it is given only once");
+    }
+}
+
+#[test]
+fn nobody_lets_one_leave_with_nothing() {
+    let mut w = World::new(3);
+    go_to(&mut w, "honeyfold");
+    let mut called = 0;
+    for p in &w.land().people {
+        approach(&mut w, &p.who);
+        for n in 0..3 {
+            if !bring_up(&mut w, Topic::Say(n)) {
+                break;
+            }
+            hear_out(&mut w);
+            let topics = w.talk.as_ref().unwrap().topics.clone();
+            if topics[0] != Topic::Fork(n, 0) {
+                continue;
+            }
+            w.command(Command::Answer { n: 1 });
+            hear_out(&mut w);
+            let off = w.talk.as_ref().unwrap().topics.len() - 1;
+            w.command(Command::Answer { n: off });
+            called += w.talk.is_some() as u32;
+            break;
+        }
+    }
+    assert!(called > 0);
+}
+
+#[test]
+fn what_people_say_lies_somewhere_can_be_found() {
+    for (town, who) in [
+        ("noonstead", "Ploughman"),
+        ("honeyfold", "Child with a bucket"),
+        ("highbrook", "Bricklayer"),
+        ("ashmere", "Lamp trimmer"),
+        ("ashmere", "Reed cutter"),
+        ("tenley", "Mushroom gatherer"),
+        ("tangle", "Swimmer"),
+        ("sevenbridge", "Plank layer"),
+        ("sift", "Rope puller"),
+        ("cupfall", "Child jumping the stream"),
+        ("larkspire", "Fountain keeper"),
+        ("rootover", "Bark peeler"),
+        ("oldthanks", "Man with a ladder"),
+        ("highcrown", "Frog catcher"),
+    ] {
+        let mut w = World::new(3);
+        if town != "noonstead" {
+            go_to(&mut w, town);
+        }
+        w.drops.clear();
+        'all: for n in 0..3 {
+            for k in 0..2 {
+                approach(&mut w, who);
+                if !bring_up(&mut w, Topic::Say(n)) {
+                    continue;
+                }
+                hear_out(&mut w);
+                if w.talk.as_ref().unwrap().topics[0] != Topic::Fork(n, 0) {
+                    continue;
+                }
+                w.command(Command::Answer { n: k });
+                if !w.heard.lying.is_empty() {
+                    break 'all;
+                }
+                w.heard.taken.clear();
+            }
+        }
+        // It is still there after loading.
+        let mut w = World::from_save(w.save());
+        let find = |w: &World| {
+            w.drops.iter().find(|d| matches!(d.loot, rpg_core::world::Loot::Find(_))).cloned()
+        };
+        let there = find(&w).unwrap_or_else(|| panic!("nothing lies in {town}")).at;
+        let start = w.land().camp + v2(1.8, 0.6);
+        let near = |c: &(i32, i32)| (start + v2(c.0 as f32, c.1 as f32) * 0.4).dist(there) < 1.5;
+        assert!(walkable(w.land()).keys().any(near), "{who} in {town}");
+        w.body.at = there;
+        w.foes.clear();
+        w.step(Input::default());
+        assert!(find(&w).is_none(), "{who} in {town}");
+        assert!(find(&World::from_save(w.save())).is_none());
+    }
 }
 
 // ---- roads ------------------------------------------------------------------

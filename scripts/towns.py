@@ -56,7 +56,7 @@ except FileNotFoundError:
     QUESTS = []
 SPOTS = {}
 for quest in QUESTS:
-    SPOTS.setdefault(quest["place"], []).extend([*quest["spots"], *(dict(x=c[1], y=c[2]) for c in quest["cast"]), *(dict(x=f[1], y=f[2]) for f in quest["foes"])])
+    SPOTS.setdefault(quest["place"], []).extend([*(s for s in quest["spots"] if "near" not in s), *(dict(x=c[1], y=c[2]) for c in quest["cast"]), *(dict(x=f[1], y=f[2]) for f in quest["foes"] if not quest.get("side"))])
 
 # What only one town has: people, prey and prizes, and things no map shows.
 OWN = {
@@ -974,6 +974,28 @@ class Place(Houses, Crafts):
             if p["toldBy"].lower() in hello:
                 talk.insert(0, hello[p["toldBy"].lower()])
             out.append(dict(who=p["toldBy"], at=spot(plan(*at)), talk=talk, **(dict(road=road_id(self.name, p["to"])) if way else dict(part=p["id"]))))
+        # Everybody else one can talk to. They know no road and no name, or do not say so.
+        here, calm = {p["who"] for p in out}, random.Random(self.name + " others")
+        for p in FOLK.get(self.name, {}).get("people", []):
+            if p["role"] in here:
+                continue
+            part = next((t for t in told["places"] if p["where"].startswith(t["name"])), None)
+            goal = (part["x"] * 1440, part["y"] * 900) if part else (720 + calm.uniform(-260, 260), 455 + calm.uniform(-170, 170))
+            best, at = 1e9, None
+            for _ in range(3000):
+                x, y = goal[0] + calm.gauss(0, 90), goal[1] + calm.gauss(0, 65)
+                if not (30 < x < 1410 and 24 < y < 876) or not self.reach[int(y / 2), int(x / 2)] or not self.clear(x, y, 0.9) or self.free[int(y), int(x)] < 1.2:
+                    continue
+                if any(math.hypot((x - q[0]) / 10, (y - q[1]) / 7) < 4.5 for q in taken):
+                    continue
+                d = abs(math.hypot((x - goal[0]) / 10, (y - goal[1]) / 7) - 6)
+                if d < best:
+                    best, at = d, (x, y)
+            if at is None:
+                print(f"  {self.name}: no room for the {p['role']}")
+                continue
+            taken.append(at)
+            out.append(dict(who=p["role"], at=spot(plan(*at)), talk=[p["greeting"]]))
         return out
 
     def edge_trees(self, exits):
@@ -1014,7 +1036,8 @@ class Place(Houses, Crafts):
         return dict(
             id=self.name, hops=self.hops, road=bool(self.road), fire=not self.road,
             shade=[round(0.35 + 0.65 * v, 2) for v in (r, g, b)], sun=[round(float(v), 2) for v in light],
-            camp=at(camp), # One spirit healer is enough for a town. Everybody else still leaves room for the other.
+            camp=at(camp),
+            # One spirit healer is enough for a town. Everybody else still leaves room for the other.
             healers=[at(h) for h in healers[:1]], people=folk, foes=[[f[0], *at(f[1:3]).values()] for f in foes],
             packs=[f[3] for f in foes] if danger else [], danger=danger,
             chests=[[at(c), k, rarity] for c, k in zip(chests, kinds)], props=[[p[0], *at(p[1:3]).values(), p[3]] for p in props],

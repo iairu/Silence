@@ -119,6 +119,8 @@ function gear() {
         s.hand ? null : button("To hand", () => send({ do: "hold", seed: s.id }), { "aria-label": "Take to hand: " + s.name }),
         s.eaten ? button("Eat", () => send({ do: "taste", seed: s.id }), { disabled: !v.fire, "aria-label": "Eat " + s.name }) : null,
         button("Plant", () => send({ do: "plant", seed: s.id }), { "aria-label": "Plant " + s.name }))))),
+    v.pockets.length ? el("h2", {}, "Pockets") : null,
+    v.pockets.length ? el("p", {}, v.pockets.join(", ")) : null,
     el("h2", {}, "Forge"),
     el("p", {}, `${v.forgeCost} scrap of one rarity make a new item of that rarity. Salvaged gear sometimes gives better scrap than it was.`),
     ...v.rarities.map((name, r) => el("div", { className: "setting" },

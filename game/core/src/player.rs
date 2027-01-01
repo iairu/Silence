@@ -32,6 +32,9 @@ pub struct Hero {
     pub hand: Option<Seed>,
     #[serde(default)]
     pub supper: Option<Seed>,
+    /// Small things people gave away.
+    #[serde(default)]
+    pub pockets: Vec<String>,
 }
 
 impl Hero {
@@ -59,6 +62,7 @@ impl Hero {
             seeds: BTreeMap::new(),
             hand: None,
             supper: None,
+            pockets: vec![],
         }
     }
 

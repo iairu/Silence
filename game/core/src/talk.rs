@@ -4,6 +4,7 @@
 //! said here is a duty: one can ask, tease, refuse or walk off, and no way through
 //! the game depends on being liked. `scripts/quests.py` writes `data/talks.json`.
 
+use crate::forks::Way;
 use crate::healer::{Speaker, Talk};
 use crate::land::Person;
 use crate::leaving::{Clue, PATIENCE};
@@ -43,6 +44,9 @@ struct Chatter {
 struct Say {
     say: String,
     then: Vec<String>,
+    /// Two ways on after that.
+    #[serde(default)]
+    ways: Vec<Way>,
 }
 
 /// A direction by the compass, and the road it is about, if it is about one.
@@ -61,14 +65,17 @@ pub enum Topic {
     Quest,
     Way,
     Say(usize),
+    /// After what was said first, one of the two ways on.
+    Fork(usize, usize),
     Where,
     Others,
     Points,
     Rumour,
     Arch,
     Edge,
-    /// The next few topics.
+    /// The next few topics, or back to them from a fork.
     More,
+    Back,
     Off,
 }
 
@@ -200,9 +207,52 @@ impl World {
         }
     }
 
+    fn fork(&self, i: usize, n: usize) -> String {
+        format!("{}/{n}", self.key(&self.someone(i).who))
+    }
+
+    /// The way with this name, as `take_way` writes it.
+    pub(crate) fn way(&self, key: &str) -> Option<&'static Way> {
+        let all: &'static BTreeMap<_, BTreeMap<String, Chatter>> = &TALKS;
+        let mut parts = key.split('/');
+        let who = all.get(parts.next()?)?.get(parts.next()?)?;
+        let n: usize = parts.next()?.parse().ok()?;
+        who.says.get(n)?.ways.get(parts.next()?.parse::<usize>().ok()?)
+    }
+
+    /// Two things one can say now, and only one of them.
+    fn at_a_fork(&self, i: usize, n: usize, words: Vec<&'static str>, page: usize) -> Talk {
+        let ways = self.chatter(i).map_or(&[][..], |c| &c.says[n].ways);
+        let mut asks: Vec<&str> = ways.iter().map(|w| w.say.as_str()).collect();
+        let mut topics: Vec<_> = (0..ways.len()).map(|k| Topic::Fork(n, k)).collect();
+        let mut old: Vec<bool> =
+            topics.iter().map(|t| self.heard.said.contains(&self.said(i, *t))).collect();
+        asks.extend(["Something else.", "I’m off."]);
+        topics.extend([Topic::Back, Topic::Off]);
+        old.extend([false, false]);
+        let step = Some(Step::Chat(i));
+        Talk { asks, old, topics, page, step, ..Talk::new(Speaker::Person(i), words) }
+    }
+
+    /// Nobody lets one leave with nothing. Whoever gave only a face, or keeps away from the
+    /// player, still calls something useful after them.
+    fn parting(&mut self, i: usize) -> Option<Talk> {
+        let only = std::mem::take(&mut self.cheered);
+        if !only && !self.wary(&self.someone(i).who) {
+            return None;
+        }
+        let c = self.chatter(i)?;
+        let points = c.points.as_ref().filter(|p| p.road.is_empty()).map(|p| p.line.as_str());
+        let turn = self.heard.said.len();
+        let other = c.others.get(turn % c.others.len().max(1)).map(String::as_str);
+        let line = other.or(points).or(c.here.as_deref()).or(c.arch.as_deref())?;
+        Some(Talk::new(Speaker::Person(i), vec!["(They call after you.)", line]))
+    }
+
     /// The player walks up to somebody.
     pub(crate) fn greet(&mut self, i: usize) -> Talk {
         let p = self.someone(i);
+        self.cheered = false;
         let nights = self.anger().and_then(|a| a.struck.get(&p.who)).copied().unwrap_or(0);
         if nights > 0 {
             let fresh = self.blow.is_some_and(|b| b.who == i && b.t < SORRY);
@@ -240,7 +290,14 @@ impl World {
         let p = self.someone(i);
         let c = self.chatter(i);
         let words = match topic {
-            Topic::Off => return,
+            Topic::Off => {
+                self.talk = self.parting(i);
+                return;
+            }
+            Topic::Back => {
+                self.talk = Some(self.chat(i, vec!["What else?"], page));
+                return;
+            }
             Topic::More => {
                 // The last words stay on the screen.
                 self.talk = Some(self.chat(i, vec!["What else?"], page + 1));
@@ -265,7 +322,22 @@ impl World {
                     vec![p.talk[told].as_str()]
                 }
             }
-            Topic::Say(n) => c.map_or(vec![], |c| lines(&c.says[n].then)),
+            Topic::Say(n) => {
+                let Some(say) = c.map(|c| &c.says[n]) else { return };
+                self.heard.said.insert(self.said(i, topic));
+                let words = lines(&say.then);
+                let fork = self.fork(i, n);
+                if !say.ways.is_empty() && self.forks(&fork) {
+                    self.talk = Some(self.at_a_fork(i, n, words, page));
+                    return;
+                }
+                words
+            }
+            Topic::Fork(n, k) => {
+                let Some(way) = c.and_then(|c| c.says[n].ways.get(k)) else { return };
+                self.take_way(&self.fork(i, n), k, way);
+                lines(&way.then)
+            }
             Topic::Where => c.and_then(|c| c.here.as_deref()).into_iter().collect(),
             Topic::Others => c.map_or(vec![], |c| lines(&c.others)),
             Topic::Rumour => self.rumour(&p.who).into_iter().collect(),
@@ -401,6 +473,7 @@ impl World {
 
     /// A night has passed.
     pub(crate) fn sleep_on_it(&mut self) {
+        self.heard.taken.clear();
         for a in self.heard.anger.values_mut() {
             a.struck.retain(|_, nights| {
                 *nights -= 1;
