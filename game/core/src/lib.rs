@@ -8,7 +8,6 @@ pub mod healer;
 pub mod items;
 pub mod land;
 pub mod math;
-pub mod noonstead;
 pub mod player;
 pub mod skills;
 pub mod tuning;

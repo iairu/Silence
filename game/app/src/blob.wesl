@@ -292,13 +292,23 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     // The other end of the same gradient, laid over the first shape.
     color = mix(color, blend(6, color, gradient(1.0 - shown)), blob.tone.y * shape * quiet);
     // Colour comes alive in the sun and drains away in the shade.
-    let open = smoothstep(0.3, 0.85, light);
+    // What glows needs no sun.
+    let open = select(smoothstep(0.3, 0.85, light), 1.0, blob.tone.w > 0.1);
     // Scenery is nearly grey until a sunbeam reaches it.
     let full = select(1.0, 0.6, blob.more.x > 0.5);
     var life = full * mix(0.35, 1.0, open) + 0.45 * sun * open;
     // A town shows the colours of its map as they are.
     if blob.town.x > 0.5 { life = 1.0; }
-    if is_picture { color = painted_map; }
+    if is_picture {
+        color = painted_map;
+        // Where the ground is sunk the map shows water: pale strokes of light run over it.
+        let deep = smoothstep(-0.35, -0.6, in.world_position.y) * (1.0 - flat);
+        let run = globals.time * 0.012 * blob.more.w;
+        let a = textureSample(masks, masks_sampler, uv * vec2(2.2, 5.0) + vec2(run, run * 0.4)).b;
+        let b = textureSample(masks, masks_sampler, uv * vec2(2.6, 6.1) - vec2(run * 0.7, 0.3)).b;
+        let gleam = 1.0 - smoothstep(0.0, 0.05, abs(a - b));
+        color = mix(color, min(color * 1.25 + 0.10, vec3(1.0)), gleam * deep * 0.6);
+    }
     color = max(mix(vec3(grey(color)), color, life), vec3(0.0));
     // Overlay: a purer version of the colour over itself, in soft pools of light.
     let pure = clamp(mix(vec3(grey(color)), color, 1.9), vec3(0.0), vec3(1.0));
@@ -320,7 +330,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 
     // Unfolded as a map, the sheet ends where the town ends.
     if is_picture {
-        let over = abs(in.uv - 0.5) * 6.0 + (p.middle - 0.5) * 0.06;
+        let over = abs(in.uv - 0.5) * 2.0 + (p.middle - 0.5) * 0.06;
         color *= 1.0 - 0.85 * flat * smoothstep(0.98, 1.02, max(over.x, over.y));
     }
 

@@ -124,10 +124,17 @@ impl Unseen {
     }
 }
 
+/// One of the healers or people of this place, by number.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Speaker {
+    Healer(usize),
+    Person(usize),
+}
+
 /// A conversation that is open right now.
 #[derive(Clone, Debug)]
 pub struct Talk {
-    pub who: usize,
+    pub who: Speaker,
     pub words: Vec<&'static str>,
     pub line: usize,
 }

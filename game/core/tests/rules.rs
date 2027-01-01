@@ -657,3 +657,108 @@ fn blows_in_a_row_are_counted_and_never_stop_the_player() {
     }
     assert_eq!(w.body.combo, 0, "it ends soon after the last blow");
 }
+
+const WALK: Input = Input {
+    mv: v2(0.0, 0.0),
+    aim: None,
+    attack: false,
+    guard: false,
+    sprint: false,
+    dodge: false,
+    interact: false,
+    eat: false,
+    ability: None,
+};
+
+/// Puts the player near an end of this place and walks them to it.
+fn walk_out(w: &mut World, exit: usize) -> Option<usize> {
+    w.foes.clear();
+    let e = &w.land().exits[exit];
+    w.body.at = e.come;
+    w.events.clear();
+    for _ in 0..240 {
+        w.step(Input { mv: (e.at - w.body.at).norm(), ..WALK });
+    }
+    w.events.iter().find_map(|e| if let Event::Leave { place } = e { Some(*place) } else { None })
+}
+
+#[test]
+fn a_way_opens_once_somebody_has_told_it() {
+    let mut w = World::new(1);
+    assert_eq!(walk_out(&mut w, 0), None);
+    assert!(w.notice.unwrap().contains("try asking around"));
+
+    let town = w.land();
+    let road = town.exits[0].to.clone();
+    let i = town.people.iter().position(|p| p.road == road).unwrap();
+    w.body.at = town.people[i].at + v2(0.0, 1.2);
+    for (talk, said) in town.people[i].talk.iter().enumerate() {
+        assert!(!w.knows(&road), "not after {talk} talks");
+        w.step(Input { interact: true, ..WALK });
+        assert_eq!(&w.talk.as_ref().unwrap().now(), said);
+        w.step(Input { interact: true, ..WALK });
+    }
+    assert!(w.knows(&road) && w.events.contains(&Event::Learned));
+
+    w.unseen.wounds = [1.0, 0.5];
+    w.goals.chests[0] = true;
+    let place = walk_out(&mut w, 0).expect("the way is known");
+    w.command(Command::Arrive);
+    assert!(w.land().road && w.land().index() == place && w.events.contains(&Event::Arrived));
+
+    // A save on the road begins again at the end one came in by.
+    let save = serde_json::to_string(&w.save()).unwrap();
+    let again = World::from_save(serde_json::from_str(&save).unwrap());
+    assert_eq!(again.body.at, w.body.at);
+
+    // The far end always leads on, and the town left behind stays as it was.
+    let (back, on) = (w.side, 1 - w.side);
+    walk_out(&mut w, on).unwrap();
+    w.command(Command::Arrive);
+    assert!(w.land().id != town.id && w.unseen.wounds == [0.0; 2] && !w.goals.chests[0]);
+    w.command(Command::Go { place });
+    w.command(Command::Arrive);
+    w.side = on;
+    walk_out(&mut w, back).unwrap();
+    w.command(Command::Arrive);
+    assert!(w.land().id == town.id && w.unseen.wounds == [1.0, 0.5] && w.goals.chests[0]);
+}
+
+#[test]
+fn one_can_run_back_only_in_the_first_third_of_a_road() {
+    for far in [0.2, 0.5] {
+        let mut w = World::new(1);
+        let road = rpg_core::land::lands().iter().position(|l| l.id == "ashmere-noonstead");
+        w.command(Command::Go { place: road.unwrap() });
+        w.command(Command::Arrive);
+        let (e, half) = (&w.land().exits[0], w.land().half.x);
+        w.foes.clear();
+        for _ in 0..10 {
+            w.step(WALK);
+        }
+        w.body.at.x = e.at.x + 2.0 * half * far;
+        w.step(WALK);
+        assert_eq!(w.deep, far > 0.4);
+        w.body.at = e.come;
+        w.step(WALK);
+        let held = w.walked() > 0.3;
+        assert_eq!(held, far > 0.4, "{far}");
+        assert_eq!(w.notice.is_some(), held);
+    }
+}
+
+#[test]
+fn a_spirit_on_a_road_walks_on_to_a_healer() {
+    let mut w = World::new(1);
+    w.command(Command::KnowAll);
+    w.unseen.wounds = [1.0; 2];
+    walk_out(&mut w, 0).unwrap();
+    w.command(Command::Arrive);
+    (w.body.spirit, w.body.health) = (true, 0.0);
+    assert!(!w.over());
+    let back = w.side;
+    assert_eq!(walk_out(&mut w, back), None, "nobody is left there");
+    walk_out(&mut w, 1 - back).unwrap();
+    w.command(Command::Arrive);
+    assert!(w.body.spirit && !w.over() && !w.land().road);
+}

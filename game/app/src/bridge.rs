@@ -22,7 +22,7 @@ pub struct Bridge {
     /// Something covers the whole world, so it need not be drawn.
     pub covered: bool,
     pub start_from: Option<Save>,
-    /// The paintings of the town, as the page read them: width and pixels.
+    /// The paintings of a place, as the page read them: width and pixels.
     pub sheets: Vec<(u32, Vec<u8>)>,
     /// Where the 3D camera looks: around, and down.
     pub turn: (f32, f32),
@@ -116,7 +116,7 @@ pub fn set_look(
     });
 }
 
-/// One painting of the town, as plain pixels: first the ground, then the sky.
+/// One painting of the next place, as plain pixels: first the ground, then the sky.
 #[wasm_bindgen]
 pub fn add_sheet(wide: u32, pixels: Vec<u8>) {
     if wide > 0 && !pixels.is_empty() && pixels.len().is_multiple_of(wide as usize * 4) {
@@ -133,8 +133,8 @@ pub fn set_turn(around: f32, down: f32) {
 }
 
 /// Colour curves for the whole picture: red, green and blue for each step from
-/// black to white. Then its two layers, blurred up and down and left and right:
-/// channel, size, opacity, saturation, strength of the gradient map and the
+/// black to white. Then its three layers, blurred up and down, left and right, and
+/// up and down again: channel, size, opacity, saturation, strength of the gradient map and the
 /// map's dark, middle and light colour. Anything else is ignored.
 #[wasm_bindgen]
 pub fn set_filter(table: &[f32], layers: &[f32]) {

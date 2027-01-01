@@ -6,6 +6,7 @@ mod brushwork;
 mod dress;
 mod filter;
 mod look;
+mod places;
 mod recipes;
 mod stage;
 
@@ -54,6 +55,7 @@ fn run() {
             look::LookPlugin,
             filter::FilterPlugin,
             stage::StagePlugin,
+            places::PlacesPlugin,
             actors::ActorsPlugin,
         ))
         .add_systems(PreUpdate, advance)
@@ -148,6 +150,9 @@ fn note(event: &Event, screen: &dyn Fn(V2) -> Value) -> Option<Value> {
             json!({"k": "wait", "n": ability, "left": left.ceil()})
         }
         Event::Ate => json!({"k": "eat"}),
+        Event::Leave { place } => json!({"k": "leave", "n": place}),
+        Event::Arrived => json!({"k": "arrived"}),
+        Event::Learned => json!({"k": "learned"}),
         Event::Saved => return None,
     })
 }
@@ -222,8 +227,13 @@ fn picture(w: &Rules) -> Value {
         "primed": b.primed > 0.0,
         "goal": w.goal(),
         "near": w.nearby(),
-        // What the healer says. The price is never sent to the page.
+        // What somebody says. The price is never sent to the page.
         "talk": w.talk.as_ref().map(|t| t.now()),
+        "speaker": w.speaker().map(|s| s.0),
+        "place": w.land().index(),
+        // Why one cannot go on here, and the numbers of the places one can reach from here.
+        "notice": w.notice,
+        "ways": w.ways(),
         "spirit": b.spirit,
         "over": w.over(),
         "demo": w.in_demo(),

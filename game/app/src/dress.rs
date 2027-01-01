@@ -98,9 +98,52 @@ fn dress(who: Who) -> Dress {
     }
 }
 
+/// Somebody who lives in a town. The same number always gives the same person.
+pub fn townsfolk(p: &mut ChildSpawnerCommands, kit: &Kit, n: usize) {
+    const CLOTH: [&str; 8] =
+        ["cream", "navy", "crimson", "green", "violet", "teal", "gold", "brown"];
+    const HAIR: [&str; 4] = ["brown", "dark", "ginger", "silver"];
+    let pick = |of: &[&'static str], step: usize| of[(n * step + n / 3) % of.len()];
+    let extra = pick(&CLOTH, 5);
+    let hat = [Hat::None, Hat::Brim, Hat::None, Hat::Hood, Hat::None][n % 5];
+    let d = Dress {
+        top: pick(&CLOTH, 3),
+        skirt: pick(&CLOTH, 1),
+        skin: pick(&["skin", "tan"], 1),
+        hair: pick(&HAIR, 1),
+        long: n % 2 == 1,
+        hat: (hat, extra),
+        scarf: n.is_multiple_of(3).then_some(extra),
+        cape: None,
+    };
+    figure(p, kit, d, false);
+    if n % 4 == 2 {
+        p.spawn(kit.part("slab", "cream", [0.0, 0.7, 0.3], [0.4, 0.62, 0.08]));
+    }
+}
+
 /// The body without weapon. A spirit is the same person, all in one paint.
 pub fn clothes(p: &mut ChildSpawnerCommands, kit: &Kit, who: Who, spirit: bool) {
-    let d = dress(who);
+    figure(p, kit, dress(who), spirit);
+    let paint = |name: &'static str| if spirit { "spirit" } else { name };
+    let mut put = |mesh, name, at, size| {
+        p.spawn(kit.part(mesh, paint(name), at, size));
+    };
+    match who {
+        Who::Warden => {
+            for x in [-0.33, 0.33] {
+                put("ball", "steel", [x, 1.02, 0.0], [0.17, 0.14, 0.17]);
+            }
+        }
+        // Aprons, and the courier's feather.
+        Who::Smith => put("slab", "brown", [0.0, 0.72, 0.29], [0.4, 0.62, 0.08]),
+        Who::Hearthkeeper => put("slab", "gold", [0.0, 0.66, 0.31], [0.36, 0.6, 0.08]),
+        Who::Courier => put("ball", "teal", [0.3, 1.94, -0.12], [0.07, 0.24, 0.1]),
+        _ => {}
+    }
+}
+
+fn figure(p: &mut ChildSpawnerCommands, kit: &Kit, d: Dress, spirit: bool) {
     let paint = |name: &'static str| if spirit { "spirit" } else { name };
     let mut put = |mesh, name, at, size| {
         p.spawn(kit.part(mesh, paint(name), at, size));
@@ -138,18 +181,6 @@ pub fn clothes(p: &mut ChildSpawnerCommands, kit: &Kit, who: Who, spirit: bool) 
             put("ball", hat, [0.0, 1.75, -0.14], [0.52, 0.06, 0.45]);
             put("cone", hat, [0.0, 2.06, -0.17], [0.5, 0.66, 0.48]);
         }
-    }
-    match who {
-        Who::Warden => {
-            for x in [-0.33, 0.33] {
-                put("ball", "steel", [x, 1.02, 0.0], [0.17, 0.14, 0.17]);
-            }
-        }
-        // Aprons, and the courier's feather.
-        Who::Smith => put("slab", "brown", [0.0, 0.72, 0.29], [0.4, 0.62, 0.08]),
-        Who::Hearthkeeper => put("slab", "gold", [0.0, 0.66, 0.31], [0.36, 0.6, 0.08]),
-        Who::Courier => put("ball", "teal", [0.3, 1.94, -0.12], [0.07, 0.24, 0.1]),
-        _ => {}
     }
     for x in [-0.12, 0.12] {
         // Tall eyes with a narrow pupil, as Ondrej draws them.

@@ -18,13 +18,14 @@ const TYPES = {
 // copy fetches them too, but not as pictures.
 let late = null;
 const server = createServer(async (req, res) => {
-  if (["image", "font"].includes(req.headers["sec-fetch-dest"])) late?.push(req.url);
+  if (["image", "font"].includes(req.headers["sec-fetch-dest"]) && !req.url.startsWith("/ui/places/")) late?.push(req.url);
   const path = normalize(new URL(req.url, "http://x").pathname);
   try {
     const file = join("dist", path.endsWith("/") ? path + "index.html" : path);
     const body = await readFile(file);
     res.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream",
-      "cache-control": "max-age=600" /* as on GitHub Pages */ }).end(body);
+      // As on GitHub Pages. The game itself is too large for the store of some test machines.
+      "cache-control": path.endsWith(".wasm") ? "no-store" : "max-age=600" }).end(body);
   } catch {
     res.writeHead(404).end();
   }
@@ -184,7 +185,7 @@ try {
   await picture("curves");
   await page.locator("#debug button", { hasText: "Reset all curves" }).click();
   // Each blur keeps its own channel.
-  await page.getByRole("button", { name: "Vertical blur: Green" }).click();
+  await page.getByRole("button", { name: "Vertical blur: Green", exact: true }).click();
   await page.getByRole("slider", { name: "Horizontal blur size" }).fill("10");
   // A full gradient map from black to green leaves no red.
   const across = (name) => page.locator(`#debug [aria-label="Horizontal blur ${name}"]`);
@@ -204,6 +205,7 @@ try {
     {
       down: { channel: "g", size: 20.5, opacity: 0.95, saturation: 1, map: 0, colors: ["#1d1430", "#b68c2f", "#ffe3a8"] },
       across: { channel: "r", size: 10, opacity: 1, saturation: 0.5, map: 1, colors: ["#000000", "#008000", "#00ff00"] },
+      tall: { channel: "b", size: 50, opacity: 0.25, saturation: 1, map: 0, colors: ["#1d1430", "#b68c2f", "#ffe3a8"] },
     });
 
   // B opens the inventory, switches to it from another page, and closes it.
@@ -224,6 +226,22 @@ try {
   await page.keyboard.up("d");
   await picture("fight");
 
+  // A road shows its own painting on the way, and is there to walk on after it.
+  const go = async (name) => {
+    await page.keyboard.press("F2");
+    await page.getByRole("combobox", { name: "Go to a place" }).selectOption({ label: name });
+  };
+  const at = (n) => page.waitForFunction(async (n) => JSON.parse((await import("./game.js")).view()).place === n
+    && !document.querySelector("#place.on"), n, { timeout: 90_000 });
+  await go("Noon Road");
+  await page.locator("#place.on h2", { hasText: "Noon Road" }).waitFor();
+  await at(61);
+  await picture("road");
+  await go("Noonstead");
+  await page.locator("#place.on .say", { hasText: "Arriving in Noonstead" }).waitFor();
+  await at(1);
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem("untitled-rpg.save")).place === "noonstead");
+
   // The player has fallen; the save says so, next to a healer.
   await page.evaluate(() => {
     const key = "untitled-rpg.save";
@@ -235,6 +253,7 @@ try {
 
   // With the network gone, the installed copy still starts, save and all.
   await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.waitForFunction(() => caches.match("./ui/land/01-sky.webp"), null, { timeout: 60_000 });
   server.close();
   server.closeAllConnections();
   await context.setOffline(true);
@@ -252,6 +271,11 @@ try {
   await page.locator("#near", { hasText: "Stand up" }).click();
   await page.locator("#talk").waitFor({ state: "hidden" });
   assert.match(await health(), /^[1-9]/);
+
+  // A place that was never fetched cannot be reached offline. One simply stays.
+  await go("Honeyfold");
+  await page.locator("#feed", { hasText: "The way could not be loaded" }).waitFor({ timeout: 60_000 });
+  await at(1);
 
   // Half healthy shows nothing. The boars of the test level soon turn the edges red.
   assert.equal(await redness(), 0);
@@ -299,7 +323,7 @@ try {
   await choose("Courier");
   await page.locator("#feed", { hasText: "A new journey begins" }).waitFor();
   await page.waitForFunction(() => JSON.parse(localStorage.getItem("untitled-rpg.save")).hero.who === "courier");
-  assert.deepEqual(errors, []);
+  assert.deepEqual(errors.filter((e) => !/ERR_INTERNET_DISCONNECTED|ERR_FAILED/.test(e)), []);
   console.log("The browser game works, online and offline.");
 } catch (e) {
   await picture("failed").catch(() => {});

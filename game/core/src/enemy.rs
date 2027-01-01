@@ -2,7 +2,7 @@ use crate::combat::{BOLT_RADIUS, SLAM_RADIUS, Shape, Zone};
 use crate::math::V2;
 use crate::world::BODY;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Deserialize)]
 pub enum Foe {
     Boar,
     Spitter,

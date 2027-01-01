@@ -4,13 +4,14 @@ use crate::combat::*;
 use crate::enemy::*;
 use crate::healer::*;
 use crate::items::*;
-use crate::land::{Land, MEADOW, NOONSTEAD, hard, keep_out};
+use crate::land::{Land, MEADOW, NOONSTEAD, Person, hard, keep_out, lands};
 use crate::math::*;
 use crate::player::*;
 use crate::skills;
 use crate::tuning::{NORMAL, Tuning};
 use crate::who::Who;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 pub const BODY: f32 = 0.4;
 
@@ -61,6 +62,15 @@ pub enum Command {
     /// A new journey from the very beginning.
     Begin {
         who: Who,
+    },
+    /// The next place is ready to be seen: go there.
+    Arrive,
+    /// It cannot be shown after all: stay.
+    Stay,
+    /// For testing: every way is known, and any place can be reached at once.
+    KnowAll,
+    Go {
+        place: usize,
     },
 }
 
@@ -149,6 +159,13 @@ pub enum Event {
         left: f32,
     },
     Saved,
+    /// Off to another place, by its number. The world waits for `Command::Arrive`.
+    Leave {
+        place: usize,
+    },
+    Arrived,
+    /// Somebody told the way to another town, or the name of a part of this one.
+    Learned,
 }
 
 #[derive(Clone, Debug)]
@@ -179,8 +196,19 @@ pub struct Goals {
 }
 
 pub const SAVE_VERSION: u32 = 1;
-/// The only place there is so far. The page shows its painting, see `web/places.js`.
-const PLACE: &str = "noonstead";
+/// How close to the end of a road it leads on, and how far one has to walk
+/// into a place before its ends count.
+const EXIT_NEAR: f32 = 4.0;
+const EXIT_FAR: f32 = 6.0;
+/// The part of a road within which one can still run back.
+pub const TURN_BACK: f32 = 1.0 / 3.0;
+
+/// What stays behind in a place when the player leaves it.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Left {
+    unseen: Unseen,
+    chests: [bool; 2],
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Save {
@@ -197,6 +225,27 @@ pub struct Save {
     /// Where the player left the game.
     #[serde(default)]
     pub place: String,
+    /// On a road, the end they came in by.
+    #[serde(default)]
+    pub side: usize,
+    #[serde(flatten)]
+    pub heard: Heard,
+    #[serde(default)]
+    pub afar: BTreeMap<String, Left>,
+}
+
+/// What people have told the player. Places go by their real key here, never by a name.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Heard {
+    /// Roads the player can find.
+    #[serde(default)]
+    pub ways: Vec<String>,
+    /// Parts of towns whose name somebody told, as "town/part".
+    #[serde(default)]
+    pub parts: Vec<String>,
+    /// How often the player talked with each person, as "town/person".
+    #[serde(default)]
+    pub talks: BTreeMap<String, usize>,
 }
 
 pub struct World {
@@ -211,6 +260,18 @@ pub struct World {
     pub rng: Rng,
     pub unseen: Unseen,
     pub talk: Option<Talk>,
+    pub heard: Heard,
+    /// The other places, as the player left them.
+    afar: BTreeMap<String, Left>,
+    /// On a road, the end the player came in by, and whether it is too far to run back.
+    pub side: usize,
+    pub deep: bool,
+    /// Off to this place, where one will stand there, and by which end one comes in.
+    leaving: Option<(usize, V2, usize)>,
+    /// Ends of roads count once the player has been away from them.
+    armed: bool,
+    /// Why the player cannot go on here.
+    pub notice: Option<&'static str>,
     /// The journey, while the player is in the test level.
     aside: Option<Box<World>>,
     /// The loudest thing the player did in this step: where, and how far it carries.
@@ -232,14 +293,20 @@ impl World {
             next_id: 1,
             unseen: Unseen::default(),
             spirit: None,
-            place: PLACE.into(),
+            place: NOONSTEAD.id.clone(),
+            side: 0,
+            heard: Heard::default(),
+            afar: BTreeMap::new(),
         })
     }
 
     pub fn from_save(s: Save) -> World {
+        let land = Land::named(&s.place).filter(|l| !l.exits.is_empty()).unwrap_or(&NOONSTEAD);
+        let side = s.side.min(land.exits.len().saturating_sub(1));
+        let at = if land.road { land.exits[side].come } else { land.camp + v2(1.8, 0.6) };
         let mut w = World {
             tuning: NORMAL,
-            body: Body::new(NOONSTEAD.camp + v2(1.8, 0.6), s.hero.max_health()),
+            body: Body::new(at, s.hero.max_health()),
             hero: s.hero,
             goals: s.goals,
             foes: vec![],
@@ -249,6 +316,13 @@ impl World {
             rng: s.rng,
             unseen: s.unseen,
             talk: None,
+            heard: s.heard,
+            afar: s.afar,
+            side,
+            deep: false,
+            leaving: None,
+            armed: false,
+            notice: None,
             aside: None,
             noise: (V2::default(), 0.0),
             ended: 0.0,
@@ -258,8 +332,9 @@ impl World {
         };
         w.fill();
         if let Some(at) = s.spirit.filter(|at| at.is_finite()) {
-            // Saves from before the town know only the meadow.
-            let at = if NOONSTEAD.holds(at) { at } else { NOONSTEAD.healers[0] + v2(1.5, 0.0) };
+            // Older saves counted from somewhere else.
+            let near = if land.road { w.body.at } else { land.healers[0] + v2(1.5, 0.0) };
+            let at = if land.holds(at) { at } else { near };
             w.body = Body { spirit: true, ..Body::new(keep_out(at, BODY), 0.0) };
         }
         w
@@ -294,7 +369,10 @@ impl World {
             next_id: self.next_id,
             unseen: self.unseen.clone(),
             spirit: self.body.spirit.then_some(self.body.at),
-            place: PLACE.into(),
+            place: self.land().id.clone(),
+            side: self.side,
+            heard: self.heard.clone(),
+            afar: self.afar.clone(),
         }
     }
 
@@ -307,8 +385,7 @@ impl World {
     fn fill(&mut self) {
         self.foes.clear();
         self.shots.clear();
-        let land = if self.in_demo() { &MEADOW } else { &NOONSTEAD };
-        for &(foe, at) in land.foes {
+        for &(foe, at) in &self.land().foes {
             let id = self.id();
             self.foes.push(Enemy::new(id, foe, at, self.tuning.enemy_health));
         }
@@ -320,7 +397,17 @@ impl World {
 
     /// The one thing to try next.
     pub fn goal(&self) -> &'static str {
+        let land = self.land();
         if self.body.spirit {
+            if land.road {
+                return "Walk on to the nearest town";
+            }
+            if !self.in_demo() && land.id != NOONSTEAD.id {
+                return match self.unseen.anyone() {
+                    true => "Find a healer, or walk back to the fire",
+                    false => "No healer is left to lift you",
+                };
+            }
             let town = !self.in_demo();
             return match [0, 1].map(|who| self.unseen.lives(who)) {
                 [true, true] if town => {
@@ -339,6 +426,12 @@ impl World {
             };
         }
         let g = &self.goals;
+        if land.road {
+            return "Follow the road";
+        }
+        if !self.in_demo() && land.id != NOONSTEAD.id {
+            return "Ask around. People here know the roads";
+        }
         if !self.in_demo() {
             return if g.kills == 0 {
                 "Follow the road to the red tower. Something is in the way"
@@ -350,6 +443,8 @@ impl World {
                 "Raise your guard just before an attack lands"
             } else if g.releases == 0 {
                 "Attack after a parry to let the echo out"
+            } else if self.heard.ways.is_empty() {
+                "Ask around. People here know the roads"
             } else if !g.chests[0] {
                 "Find the greatsword in the far north-west"
             } else if !g.chests[1] {
@@ -388,7 +483,7 @@ impl World {
                 (true, false) => "Goodbye",
             });
         }
-        if self.body.at.dist(self.land().camp) < 2.4 {
+        if self.by_the_fire() {
             return Some(if fallen { "Wake at the fire" } else { "Rest at the fire" });
         }
         if self.healer().is_some() {
@@ -397,6 +492,9 @@ impl World {
         if fallen {
             return None;
         }
+        if self.person().is_some() {
+            return Some("Talk");
+        }
         self.chests()
             .any(|(at, open)| !open && self.body.at.dist(at) < 1.8)
             .then_some("Open the chest")
@@ -404,14 +502,122 @@ impl World {
 
     /// The living healer within reach.
     fn healer(&self) -> Option<usize> {
-        let healers = self.land().healers;
+        let healers = &self.land().healers;
         let near = |who: &usize| healers[*who].dist(self.body.at) < 2.2;
         (0..healers.len()).filter(near).find(|who| self.unseen.lives(*who))
     }
 
+    /// The person within reach.
+    fn person(&self) -> Option<usize> {
+        let near = |p: &Person| p.at.dist(self.body.at) < 2.2;
+        self.land().people.iter().position(near)
+    }
+
+    fn by_the_fire(&self) -> bool {
+        self.land().fire && self.body.at.dist(self.land().camp) < 2.4
+    }
+
+    /// Who is talking, and where they stand.
+    pub fn speaker(&self) -> Option<(&'static str, V2)> {
+        let land = self.land();
+        self.talk.as_ref().map(|t| match t.who {
+            Speaker::Healer(who) => ("Spirit healer", land.healers[who]),
+            Speaker::Person(i) => (land.people[i].who.as_str(), land.people[i].at),
+        })
+    }
+
+    /// Whether a healer still lives in another town.
+    fn help_in(&self, town: &str) -> bool {
+        self.afar.get(town).is_none_or(|l| l.unseen.anyone())
+    }
+
     /// Fallen, with nobody left who could help.
     pub fn over(&self) -> bool {
-        self.body.spirit && !self.unseen.anyone()
+        let land = self.land();
+        self.body.spirit
+            && if land.road {
+                !land.exits.iter().any(|e| self.help_in(&e.to))
+            } else {
+                !self.unseen.anyone()
+            }
+    }
+
+    pub fn knows(&self, road: &str) -> bool {
+        self.heard.ways.iter().any(|w| w == road)
+    }
+
+    /// The numbers of the places the player can go to from here.
+    pub fn ways(&self) -> Vec<usize> {
+        let land = self.land();
+        let known = land.exits.iter().filter(|e| land.road || self.knows(&e.to));
+        known.filter_map(|e| Land::named(&e.to)).map(Land::index).collect()
+    }
+
+    /// How much of the road lies behind the player, from 0 to 1.
+    pub fn walked(&self) -> f32 {
+        let exits = &self.land().exits;
+        let (from, to) = (exits[self.side].at.x, exits[1 - self.side].at.x);
+        (self.body.at.x - from) / (to - from)
+    }
+
+    /// Looks whether the player stands at the end of a road, and where it leads.
+    fn watch_the_ways(&mut self) {
+        self.notice = None;
+        let land = self.land();
+        let at = self.body.at;
+        let near = |far: f32| land.exits.iter().position(|e| e.at.dist(at) < far);
+        self.armed |= near(EXIT_FAR).is_none();
+        if land.road && !self.body.spirit {
+            let back = self.walked() - TURN_BACK;
+            self.deep |= back > 0.0;
+            if self.deep && back < 0.02 {
+                self.notice = Some("It is too far to run back now");
+                // The way back is closed, and the line is as soft as the edge of a place.
+                let from = land.exits[self.side].at.x;
+                let line = from + (land.exits[1 - self.side].at.x - from) * TURN_BACK;
+                self.body.at.x = if from < line { at.x.max(line) } else { at.x.min(line) };
+            } else if !self.deep && back > -0.08 {
+                self.notice = Some("From here on it is too far to run back");
+            }
+        }
+        let Some(exit) = near(EXIT_NEAR).filter(|_| self.armed).map(|i| &land.exits[i]) else {
+            return;
+        };
+        let Some(there) = Land::named(&exit.to) else { return };
+        if !land.road && !self.knows(&exit.to) {
+            self.notice = Some("You don’t know this way, try asking around");
+        } else if self.body.spirit && !land.road {
+            self.notice = Some("A spirit cannot go far. Find a healer first");
+        } else if self.body.spirit && !self.help_in(&exit.to) {
+            self.notice = Some("Nobody answers from there. Try the other way");
+        } else if let Some(side) = there.exits.iter().position(|e| e.to == land.id) {
+            self.leave(there.index(), there.exits[side].come, side);
+        }
+    }
+
+    fn leave(&mut self, place: usize, at: V2, side: usize) {
+        self.leaving = Some((place, at, side));
+        (self.talk, self.notice) = (None, None);
+        self.events.push(Event::Leave { place });
+    }
+
+    /// The player enters another place. Everything there is as they left it, but the
+    /// enemies are back.
+    fn arrive(&mut self) {
+        let Some((place, at, side)) = self.leaving.take() else { return };
+        let here = Left { unseen: self.unseen.clone(), chests: self.goals.chests };
+        self.afar.insert(self.land().id.clone(), here);
+        let there = self.afar.remove(&lands()[place].id).unwrap_or_default();
+        // Lies come along. Everything else belongs to the healers of a town.
+        self.unseen = Unseen { lies: self.unseen.lies, ..there.unseen };
+        self.goals.chests = there.chests;
+        let facing = (lands()[place].mid - at).norm();
+        let (health, spirit) = (self.body.health, self.body.spirit);
+        self.body = Body { facing, spirit, ..Body::new(keep_out(at, BODY), health) };
+        (self.side, self.deep, self.armed) = (side, false, false);
+        self.drops.clear();
+        self.fill();
+        self.events.push(Event::Arrived);
     }
 
     pub fn command(&mut self, c: Command) {
@@ -461,6 +667,24 @@ impl World {
                 }
             }
             Command::Save => {}
+            Command::Arrive => self.arrive(),
+            Command::Stay => {
+                if let Some((_, _, _)) = self.leaving.take() {
+                    self.armed = false;
+                }
+            }
+            Command::KnowAll => {
+                let roads = lands().iter().filter(|l| l.road);
+                self.heard.ways = roads.map(|l| l.id.clone()).collect();
+            }
+            Command::Go { place } => {
+                if let Some(land) = lands().get(place).filter(|l| !l.exits.is_empty())
+                    && !self.in_demo()
+                {
+                    let camp = land.camp + v2(1.8, 0.6);
+                    self.leave(place, if land.road { land.exits[0].come } else { camp }, 0);
+                }
+            }
             Command::Demo | Command::Return => {
                 let rng = Rng::new(1);
                 let fresh = World::new(1);
@@ -487,6 +711,9 @@ impl World {
     // ---- one step -------------------------------------------------------
 
     pub fn step(&mut self, input: Input) {
+        if self.leaving.is_some() {
+            return;
+        }
         if self.over() {
             self.ended += STEP;
             if input.interact && self.ended >= OVER_WAIT {
@@ -504,10 +731,13 @@ impl World {
             self.pick_up();
         }
         // Walking off or being attacked ends a conversation.
-        if self.talk.as_ref().is_some_and(|t| {
-            self.body.fight > 0.0 || self.land().healers[t.who].dist(self.body.at) > 3.0
-        }) {
+        if let Some((_, at)) = self.speaker()
+            && (self.body.fight > 0.0 || at.dist(self.body.at) > 3.0)
+        {
             self.talk = None;
+        }
+        if !self.over() {
+            self.watch_the_ways();
         }
         self.guard_was = input.guard;
         self.attack_was = input.attack;
@@ -1130,18 +1360,24 @@ impl World {
             if !t.last() {
                 t.line += 1;
                 self.talk = Some(t);
-            } else if self.body.spirit {
-                self.unseen.lift(t.who);
+                return;
+            }
+            let who = match t.who {
+                Speaker::Healer(who) => who,
+                Speaker::Person(i) => return self.hear_out(i),
+            };
+            if self.body.spirit {
+                self.unseen.lift(who);
                 self.stand_up(self.hero.max_health() * self.tuning.lifted_health);
                 self.events.push(Event::Lifted { at: self.body.at });
                 self.events.push(Event::Saved);
             } else {
-                self.unseen.chats[t.who] += 1;
+                self.unseen.chats[who] += 1;
                 self.events.push(Event::Saved);
             }
             return;
         }
-        if self.body.at.dist(self.land().camp) < 2.4 {
+        if self.by_the_fire() {
             if self.body.spirit {
                 self.unseen.walk_back();
                 self.stand_up(self.hero.max_health());
@@ -1153,10 +1389,18 @@ impl World {
         if let Some(who) = self.healer() {
             self.body.facing = (self.land().healers[who] - self.body.at).norm();
             let words = self.unseen.words(who, self.body.spirit);
-            self.talk = Some(Talk { who, words, line: 0 });
+            self.talk = Some(Talk { who: Speaker::Healer(who), words, line: 0 });
             return;
         }
         if self.body.spirit {
+            return;
+        }
+        if let Some(i) = self.person() {
+            let person = &self.land().people[i];
+            self.body.facing = (person.at - self.body.at).norm();
+            let talks = self.heard.talks.get(&self.key(&person.who)).copied().unwrap_or(0);
+            let words = vec![person.talk[talks.min(person.talk.len() - 1)].as_str()];
+            self.talk = Some(Talk { who: Speaker::Person(i), words, line: 0 });
             return;
         }
         for (i, &(at, kind, rarity)) in self.land().chests.iter().enumerate() {
@@ -1166,6 +1410,28 @@ impl World {
                 self.events.push(Event::Saved);
             }
         }
+    }
+
+    /// The key of something in this town.
+    fn key(&self, of: &str) -> String {
+        format!("{}/{of}", self.land().id)
+    }
+
+    /// The end of a talk with somebody. It takes a few before they tell what they know.
+    fn hear_out(&mut self, i: usize) {
+        let person = &self.land().people[i];
+        let talks = self.heard.talks.entry(self.key(&person.who)).or_default();
+        *talks += 1;
+        if *talks == person.talk.len() {
+            if !person.road.is_empty() && !self.knows(&person.road) {
+                self.heard.ways.push(person.road.clone());
+            }
+            if !person.part.is_empty() {
+                self.heard.parts.push(self.key(&person.part));
+            }
+            self.events.push(Event::Learned);
+        }
+        self.events.push(Event::Saved);
     }
 
     fn stand_up(&mut self, health: f32) {
@@ -1245,7 +1511,7 @@ impl World {
                 k != i && matches!(f.mood, Mood::Windup { .. } | Mood::Rushing { .. })
             });
         let noise = self.noise;
-        let healers = self.land().healers;
+        let healers = [0, 1].map(|who| self.land().healer(who));
         let f = &mut self.foes[i];
         let stats = f.foe.stats();
         if f.foe == Foe::Listener {
@@ -1472,7 +1738,7 @@ impl World {
                 let off = zone.off(at, facing, self.body.at);
                 let parried = off < 1.0 && self.hit_player(damage, off, shape, Some(i));
                 for who in (0..2).filter(|_| !parried) {
-                    self.hit_healer(who, damage, zone.off(at, facing, self.land().healers[who]));
+                    self.hit_healer(who, damage, zone.off(at, facing, self.land().healer(who)));
                 }
             }
         }
@@ -1557,7 +1823,7 @@ impl World {
         let wound = &mut self.unseen.wounds[who];
         *wound = (*wound + damage / t.healer_health).min(1.0);
         let died = *wound >= 1.0;
-        if self.talk.as_ref().is_some_and(|t| t.who == who) {
+        if self.talk.as_ref().is_some_and(|t| t.who == Speaker::Healer(who)) {
             self.talk = None;
         }
         self.events.extend([Event::HealerHurt { who, died }, Event::Saved]);
@@ -1597,7 +1863,7 @@ impl World {
                     self.hit_player(s.damage, off, Shape::Bolt, None);
                     return false;
                 }
-                for (who, at) in Land::at(s.at).healers.into_iter().enumerate() {
+                for (who, at) in Land::at(s.at).healers.iter().copied().enumerate() {
                     if at.dist(s.at) < reach && self.unseen.lives(who) {
                         let off = Zone { long: reach, reach }.off(s.at, s.vel.norm(), at);
                         self.hit_healer(who, s.damage, off);

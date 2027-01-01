@@ -1,16 +1,17 @@
-// The debug panel: colour curves and two blurred layers over the whole picture.
+// The debug panel: colour curves and three blurred layers over the whole picture.
 //
 // A curve is a list of points [in, out], each from 0 to 255. Red, green and
 // blue go through their own curve first, then all three through the combined one.
-// The layers come before the curves: one blurs a channel only up and down, the other one
-// only left and right. Each has its own saturation and gradient map.
+// The layers come before the curves: the first and the last blur a channel only up and
+// down, the middle one only left and right. Each has its own saturation and gradient map.
 import { settings, change, LOOK } from "./settings.js";
 import { el } from "./menu.js";
+import { LIST } from "./places-list.js";
 
 const STEPS = 64; // the same number as in filter.rs
 const NAMES = { all: "Combined", r: "Red", g: "Green", b: "Blue" };
 const straight = () => ({ all: [[0, 0], [255, 255]], r: [[0, 0], [255, 255]], g: [[0, 0], [255, 255]], b: [[0, 0], [255, 255]] });
-const LAYERS = { down: "Vertical blur", across: "Horizontal blur" };
+const LAYERS = { down: "Vertical blur", across: "Horizontal blur", tall: "Second vertical blur" };
 const copy = (c) => JSON.parse(JSON.stringify(c));
 const percent = (v) => Math.round(v * 100) + "%";
 const clamp = (v, low, high) => Math.min(high, Math.max(low, v));
@@ -138,6 +139,7 @@ function draw() {
       button("Back to the game's look", () => { draft = copy(LOOK[which()]); smear = copy(LOOK[blurs()]); draw(); })),
     el("p", {}, "Tap the graph to add a point and drag it. Drag a point far outside to remove it. Arrow keys move a chosen point, Delete removes it."),
     ...Object.keys(LAYERS).map(layer),
+    travels(),
     el("label", {}, "Values, to copy", values),
     button("Copy values", take));
   changed();
@@ -167,7 +169,7 @@ function layer(k) {
   show();
   return el("div", { className: "blur", role: "group", "aria-label": name },
     el("strong", {}, name), el("div", { className: "row" }, ...picks),
-    slide("size", "size", 24, 0.5, (v) => v || "Off"),
+    slide("size", "size", 60, 0.5, (v) => v || "Off"),
     slide("opacity", "opacity", 1, 0.05, percent),
     slide("saturation", "saturation", 2, 0.05, percent),
     slide("map", "gradient map", 1, 0.05, (v) => (v ? percent(v) : "Off")),
@@ -241,6 +243,14 @@ function nudge(e) {
   else if (e.key !== "Delete" || !remove(i)) return;
   e.preventDefault();
   changed(step ? i : i - 1);
+}
+
+/// For testing: every way opens, and any place can be reached at once.
+function travels() {
+  const all = button("Know every way", () => { game.command({ do: "know_all" }); all.textContent = "Every way is known"; });
+  const go = el("select", { "aria-label": "Go to a place" }, new Option("Go to a place", ""), ...LIST.map((p, i) => new Option(p[1], i + 1)));
+  go.addEventListener("change", () => { const place = Number(go.value); close(); game.command({ do: "go", place }); });
+  return el("div", { className: "row" }, all, go);
 }
 
 export function setup(api) {

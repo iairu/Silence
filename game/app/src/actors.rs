@@ -14,7 +14,7 @@ use rpg_core::abilities::{CAST_TIME, LEAP_TIME, MEND, SPIN, SPIN_REACH, SPIN_TIM
 use rpg_core::combat::{Shape, Zone, moves, strength};
 use rpg_core::enemy::{Enemy, Foe, Mood};
 use rpg_core::items::{FIRST, Kind, Rarity};
-use rpg_core::land::{MEADOW, NOONSTEAD, Prop};
+use rpg_core::land::Prop;
 use rpg_core::math::V2;
 use rpg_core::player::Act;
 use rpg_core::who::Who;
@@ -33,7 +33,9 @@ impl Plugin for ActorsPlugin {
                 draw_foes,
                 draw_shots,
                 draw_loot,
+                settle,
                 draw_healers,
+                draw_people,
                 veil,
                 start_effects,
                 run_effects,
@@ -98,8 +100,13 @@ struct Cast {
     echoes: Vec<(Shape, Entity)>,
     ward: Option<Entity>,
     chests: Vec<(Entity, Entity)>,
-    /// The body that turns, and the light only spirits see.
-    healers: Vec<(Entity, Entity)>,
+    /// Where one stands, the body that turns, and the light only spirits see.
+    healers: Vec<(Entity, Entity, Entity)>,
+    /// Where somebody stands, and the body that turns.
+    people: Vec<(Entity, Entity)>,
+    others: Vec<Entity>,
+    /// The number of the place all these stand in.
+    place: Option<usize>,
 }
 
 /// Things a map would not know about: enemies, loot and chests.
@@ -166,7 +173,6 @@ fn prepare(
     mut meshes: ResMut<Assets<Mesh>>,
     mut plain: ResMut<Assets<StandardMaterial>>,
     paint: Res<Paint>,
-    mut cast: ResMut<Cast>,
 ) {
     let mut see_through = |c: Color| {
         plain.add(StandardMaterial {
@@ -213,8 +219,24 @@ fn prepare(
         ],
         paint: PAINTS.iter().map(|&n| (n, paint.get(n))).collect(),
     };
-    let lands = [&MEADOW, &NOONSTEAD];
-    for (at, _, _) in lands.iter().flat_map(|l| l.chests) {
+    commands.insert_resource(kit);
+}
+
+/// Puts everybody and everything that waits in a place where it belongs.
+fn settle(mut commands: Commands, kit: Res<Kit>, game: Res<Game>, mut cast: ResMut<Cast>) {
+    let land = game.rules.land();
+    if cast.place == Some(land.index()) {
+        return;
+    }
+    cast.place = Some(land.index());
+    let healers = std::mem::take(&mut cast.healers);
+    let chests = std::mem::take(&mut cast.chests);
+    let others = std::mem::take(&mut cast.others);
+    let roots = chests.iter().map(|c| c.0).chain(healers.iter().map(|h| h.0)).chain(others);
+    for root in roots.chain(cast.people.drain(..).map(|p| p.0)) {
+        commands.entity(root).despawn();
+    }
+    for &(at, _, _) in &land.chests {
         let mut lid = Entity::PLACEHOLDER;
         let root = commands
             .spawn((Stands(at), Secret))
@@ -226,18 +248,53 @@ fn prepare(
             .id();
         cast.chests.push((root, lid));
     }
-    for at in lands.iter().flat_map(|l| l.healers) {
-        cast.healers.push(spawn_healer(&mut commands, &kit, at));
+    for &at in &land.healers {
+        let healer = spawn_healer(&mut commands, &kit, at);
+        cast.healers.push(healer);
     }
-    for (_, at, _) in lands.iter().flat_map(|l| l.things()).filter(|p| p.0 == Prop::Scarecrow) {
+    for (i, person) in land.people.iter().enumerate() {
+        let mut body = Entity::PLACEHOLDER;
+        let mut root = commands.spawn(Stands(person.at));
+        root.with_children(|p| {
+            let child = (Transform::default(), Visibility::default());
+            body = p
+                .spawn(child)
+                .with_children(|p| dress::townsfolk(p, &kit, land.index() * 7 + i * 3))
+                .id();
+        });
+        cast.people.push((root.id(), body));
+    }
+    for &(_, at, _) in land.props.iter().filter(|p| p.0 == Prop::Scarecrow) {
         let arms = ("slab", "tan", [0.0, 1.7, 0.0], [1.7, 0.16, 0.16]);
-        commands.spawn(Stands(at)).with_children(|p| {
+        let mut root = commands.spawn(Stands(at));
+        root.with_children(|p| {
             for (mesh, paint, at, scale) in SCARECROW.into_iter().chain([arms]) {
                 p.spawn(kit.part(mesh, paint, at, scale));
             }
         });
+        cast.others.push(root.id());
     }
-    commands.insert_resource(kit);
+}
+
+/// People look south until the player comes near, and then at them.
+fn draw_people(
+    game: Res<Game>,
+    time: Res<Time>,
+    look: Res<Look>,
+    cast: Res<Cast>,
+    mut transforms: Query<&mut Transform>,
+) {
+    let t = time.elapsed_secs();
+    let ease = 1.0 - (-5.0 * time.delta_secs()).exp();
+    for ((_, body), person) in cast.people.iter().zip(&game.rules.land().people) {
+        let Ok(mut m) = transforms.get_mut(*body) else { continue };
+        let to = game.rules.body.at - person.at;
+        let facing = if to.len() < 5.0 { to } else { V2 { x: person.at.x.sin() * 0.7, y: 1.0 } };
+        m.rotation = m.rotation.slerp(yaw(facing), ease);
+        if !look.calm {
+            m.scale.y = 1.0 + 0.015 * (t * 1.8 + person.at.x).sin();
+        }
+    }
 }
 
 type Part = (Mesh3d, MeshMaterial3d<BlobMaterial>, Transform);
@@ -554,10 +611,11 @@ fn veil(
 // ---- healers -----------------------------------------------------------------
 
 /// Every healer looks alike, so that nothing about them can be told by looking.
-fn spawn_healer(commands: &mut Commands, kit: &Kit, at: V2) -> (Entity, Entity) {
+fn spawn_healer(commands: &mut Commands, kit: &Kit, at: V2) -> (Entity, Entity, Entity) {
     let mut body = Entity::PLACEHOLDER;
     let mut light = Entity::PLACEHOLDER;
-    commands.spawn(Stands(at)).with_children(|p| {
+    let mut root = commands.spawn(Stands(at));
+    root.with_children(|p| {
         body = p
             .spawn((Transform::default(), Visibility::default()))
             .with_children(|p| {
@@ -587,7 +645,7 @@ fn spawn_healer(commands: &mut Commands, kit: &Kit, at: V2) -> (Entity, Entity) 
             ))
             .id();
     });
-    (body, light)
+    (root.id(), body, light)
 }
 
 fn draw_healers(
@@ -611,8 +669,7 @@ fn draw_healers(
     }
     let ease = 1.0 - (-6.0 * time.delta_secs()).exp();
     let land = game.rules.land();
-    let skip = if NOONSTEAD.holds(game.rules.body.at) { 2 } else { 0 };
-    for (who, (&at, &(body, light))) in land.healers.iter().zip(&cast.healers[skip..]).enumerate() {
+    for (who, (&at, &(_, body, light))) in land.healers.iter().zip(&cast.healers).enumerate() {
         let lives = game.rules.unseen.lives(who);
         flinch[who] = (flinch[who] - time.delta_secs() * 3.0).max(0.0);
         if let Ok((mut m, mut v)) = parts.get_mut(body) {
@@ -1131,10 +1188,8 @@ fn draw_loot(
             .id();
         cast.loot.insert(d.id, e);
     }
-    // Two chests in the meadow, then two around the town.
-    let skip = if NOONSTEAD.holds(game.rules.body.at) { 2 } else { 0 };
     let open: Vec<bool> = game.rules.chests().map(|c| c.1).collect();
-    for ((_, lid), open) in cast.chests[skip..].iter().zip(open) {
+    for ((_, lid), open) in cast.chests.iter().zip(open) {
         if let Ok(mut t) = transforms.get_mut(*lid) {
             let (at, tilt) = if open {
                 (Vec3::new(0.0, 0.9, -0.42), -1.3)
@@ -1209,7 +1264,7 @@ fn start_effects(mut commands: Commands, kit: Res<Kit>, game: Res<Game>) {
             }
             Event::Died { at, .. } => put(&kit.disc, &kit.glow, *at, PI, 0.9, 0.05, 0.3),
             Event::HealerHurt { who, .. } => {
-                put(&kit.ring, &kit.warn_soft, game.rules.land().healers[*who], 0.0, 0.5, 1.8, 0.3)
+                put(&kit.ring, &kit.warn_soft, game.rules.land().healer(*who), 0.0, 0.5, 1.8, 0.3)
             }
             Event::Lifted { at } => put(&kit.ring, &kit.glow, *at, 0.0, 3.0, 0.4, 0.5),
             Event::Cast { ability: SPIN, at } => {

@@ -1,11 +1,66 @@
-// Small sounds made on the spot, so there is nothing to download.
-import { settings } from "./settings.js";
+// The music, and small sounds made on the spot.
+import { settings, onChange } from "./settings.js";
+import { TUNES } from "./music-list.js";
 
 let ctx;
 export function wake() {
   ctx ??= new AudioContext();
   if (ctx.state === "suspended") ctx.resume();
+  tune();
 }
+
+/// The tune that should play: a name from music-list.js, or none. A tune is loaded only
+/// when it is first wanted, and goes over softly into the next one.
+let wanted;
+let now; // { name, level, source }
+export function music(name) {
+  wanted = TUNES[name] ? name : null;
+  tune();
+}
+
+/// The music steps back, so that the player's own heart can be heard.
+let hushed = false;
+export function hush(on) {
+  hushed = on;
+  tune();
+}
+
+async function tune() {
+  if (!ctx) return;
+  const loud = document.hidden ? 0 : settings.music * (hushed ? 0.25 : 1);
+  if (now?.name === wanted || !wanted) return now && (wanted ? fade(now, loud) : end());
+  end();
+  if (!loud) return;
+  const mine = now = { name: wanted, level: ctx.createGain() };
+  mine.level.gain.value = 0;
+  mine.level.connect(ctx.destination);
+  try {
+    const file = await fetch(`music/${mine.name}.mp3`);
+    if (!file.ok) throw new Error("No tune");
+    const buffer = await ctx.decodeAudioData(await file.arrayBuffer());
+    if (now !== mine) return;
+    mine.source = ctx.createBufferSource();
+    const [loopStart, loopEnd] = TUNES[mine.name];
+    Object.assign(mine.source, { buffer, loop: true, loopStart, loopEnd });
+    mine.source.connect(mine.level);
+    mine.source.start();
+    tune();
+  } catch {
+    // Silence is fine. The next change of place, or setting, tries again.
+    if (now === mine) now = null;
+  }
+}
+
+const fade = (t, loud) => t.level.gain.setTargetAtTime(loud, ctx.currentTime, 0.6);
+
+function end() {
+  if (!now) return;
+  fade(now, 0);
+  now.source?.stop(ctx.currentTime + 4);
+  now = null;
+}
+onChange(tune);
+document.addEventListener("visibilitychange", tune);
 
 function tone(type, from, to, time, loud, wait = 0) {
   const t = ctx.currentTime + wait;
@@ -49,6 +104,7 @@ const sounds = {
   healerHurt: () => tone("triangle", 420, 190, 0.3, 0.22),
   lost: () => [392, 311, 233].forEach((f, i) => tone("sine", f, f * 0.97, 0.9, 0.2, i * 0.22)),
   over: () => [220, 165, 110].forEach((f, i) => tone("sine", f, f * 0.94, 1.4, 0.3, i * 0.4)),
+  learned: () => [523, 784].forEach((f, i) => tone("sine", f, f, 0.4, 0.16, i * 0.14)),
   began: () => [330, 440].forEach((f, i) => tone("sine", f, f, 0.6, 0.18, i * 0.15)),
   fell: () => tone("sine", 300, 50, 0.8, 0.4),
 };

@@ -65,6 +65,7 @@ button[aria-pressed=true], button[aria-selected=true] { background: var(--ink); 
 #near { position: absolute; left: 50%; bottom: 24%; transform: translateX(-50%); background: var(--ink); color: var(--night); text-shadow: none; }
 #over { position: absolute; inset: 0; display: grid; place-content: center; padding: 1.5rem 1.5rem 14vh; text-align: center; background: #0d0c14a0; pointer-events: none; } #over[hidden] { display: none; } #over h2 { margin: 0; font-size: clamp(2.6rem, 9vw, 5rem); line-height: 1; } #over p { margin: .6rem 0 0; font-size: 1.15rem; }
 .over #goal { display: none; } .over #near { bottom: 14% !important; white-space: nowrap; } .map #over { display: none; }
+#talk b { display: block; } #talk b:empty { display: none; }
 #talk { position: absolute; left: 50%; bottom: calc(24% + 3.4rem); transform: translateX(-50%); margin: 0; width: max-content; max-width: min(30rem, 86vw); padding: .7rem 1.1rem; border-radius: 1rem; background: #0d0c14e0; text-align: center; font-size: 1.05rem; line-height: 1.4; }
 .spirit .stamina, .spirit #echoes, .spirit .pads { visibility: hidden; }
 .map #near, .map #talk, .map #touch, .map #numbers { display: none; }

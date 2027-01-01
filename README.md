@@ -20,7 +20,7 @@ Where to change something:
 
 - How hard the game is: `game/core/src/tuning.rs`
 - Enemies and their attack patterns: `game/core/src/enemy.rs`
-- The places, and everything that stands in them: `game/core/src/land.rs`; towns are written from Ondrej's maps by `scripts/town.py`
+- The places, and everything that stands in them: `game/core/src/land.rs`; the 25 towns and 43 roads are written from Ondrej's maps by `scripts/towns.py` and `scripts/roads.py` into `game/core/data`, their grounds by `scripts/ground.py` into `web/ui/land`, and raised as 3D things in `game/app/src/places.rs`
 - The colours of the maps, and the earlier look kept beside them: `LOOK` in `web/settings.js`
 - Spirit healers, what they say, their hidden price and their deaths: `game/core/src/healer.rs`
 - What the page shows, and when health is felt: `web/main.js`, `web/style.css`
@@ -28,7 +28,8 @@ Where to change something:
 - Weapons and echoes: `game/core/src/combat.rs`
 - Gradient maps, patterns and blend modes of each thing: `game/app/src/recipes.rs`
 - Things built out of strokes, edges included: `game/app/src/brushwork.rs`
-- The painting shown while logging in and leaving, one per place: `web/places.js`, `web/places.css`, `web/ui/places`
+- The paintings that draw themselves while loading, travelling and leaving: `web/places.js`, `web/draw-in.js`, `web/places.css`; their files in `web/ui/places` come from `scripts/screens.py`
+- The music, a tune for each town and each kind of road: `web/sound.js`, `web/music`, taken over by `scripts/music.py`
 - The main menu "By the fire": `web/title.js`, `web/title.css`, `web/ui/title`
 - The character choice and introductions, taken over as drawn by `scripts/screens.sh`: `web/ui/choice`, `web/ui/intro`
 - The twelve characters: what they carry in `game/core/src/who.rs`, what they wear in `game/app/src/dress.rs`

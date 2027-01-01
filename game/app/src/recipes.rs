@@ -141,7 +141,7 @@ const CLOTH: Recipe = Recipe {
 const HAIR: Recipe = Recipe { base: 0.58, scale: 0.16, brush: brush(Grain, 0.5, 0.6), ..CLOTH };
 
 #[rustfmt::skip]
-pub const RECIPES: [Recipe; 45] = [
+pub const RECIPES: [Recipe; 35] = [
     // Cold hollows, moss, lichen, then dry straw where the sun lies.
     Recipe {
         name: "ground", base: 0.64, scale: 0.022, accent: 0.04,
@@ -329,17 +329,34 @@ pub const RECIPES: [Recipe; 45] = [
         brush: brush(Maze, 0.40, 0.40), rich: 0.7,
         ..BASE
     },
-    // Noonstead. Every colour is measured on its map, from its deepest shade to its light.
-    Recipe { name: "noonstead", place: Place::Picture, map: &[(0.0, 0x6a5717), (0.5, 0xcc973b), (1.0, 0xf6e462)], brush: brush(Dabs, 0.35, 0.11), scale: 0.022, layers: &[lay(Wide, 0.0, 0.5, 0.1), lay(Middle, 0.0, 0.5, 0.1)], ..GROUND },
-    Recipe { name: "straw", map: &[(0.0, 0x6a5717), (0.25, 0xa77728), (0.5, 0xcc973b), (0.7, 0xe3bb4d), (1.0, 0xf6e462)], place: Place::Field, scale: 0.03, ..TOWN },
-    Recipe { name: "crop", map: &[(0.0, 0x2c3318), (0.25, 0x4c6a2c), (0.5, 0x7d9a3c), (0.7, 0x9db34a), (1.0, 0xc9c060)], place: Place::Field, scale: 0.03, ..TOWN },
-    Recipe { name: "roof_red", map: &[(0.0, 0x6e2420), (0.25, 0xa03428), (0.5, 0xc8412c), (0.7, 0xe04e30), (1.0, 0xf2684a)], ..WALL },
-    Recipe { name: "roof_gold", map: &[(0.0, 0x7a4a24), (0.25, 0xb0682a), (0.5, 0xd6802e), (0.7, 0xea9437), (1.0, 0xf8bc50)], ..WALL },
-    Recipe { name: "roof_brown", map: &[(0.0, 0x3e2820), (0.25, 0x64402c), (0.5, 0x805034), (0.7, 0x965d3c), (1.0, 0xbc7847)], ..WALL },
-    Recipe { name: "wall_cream", map: &[(0.0, 0x9a8658), (0.25, 0xcbb56f), (0.5, 0xe3d181), (0.7, 0xeddd8b), (1.0, 0xf6ecaa)], ..WALL },
-    Recipe { name: "wall_ochre", map: &[(0.0, 0x8a6038), (0.25, 0xc08846), (0.5, 0xdf9e51), (0.7, 0xe6ac53), (1.0, 0xf2c070)], ..WALL },
-    Recipe { name: "tower", map: &[(0.0, 0x4c1428), (0.25, 0x721e34), (0.5, 0x94283a), (0.7, 0xad303f), (1.0, 0xcc4654)], ..WALL },
-    Recipe { name: "crown", map: &[(0.0, 0x1f3a2c), (0.25, 0x2f6a4c), (0.5, 0x3f8452), (0.7, 0x5c9e50), (1.0, 0x8cc468)], layers: &[lay(Middle, 0.22, 0.52, 0.03), lay(Rise, 0.35, 0.5, 0.5)], brush: brush(Dabs, 0.5, 0.6), ..TOWN },
-    Recipe { name: "crown_gold", map: &[(0.0, 0x5c4416), (0.25, 0x966a20), (0.5, 0xc08a34), (0.7, 0xd8ac44), (1.0, 0xf6de60)], layers: &[lay(Middle, 0.22, 0.52, 0.03), lay(Rise, 0.35, 0.5, 0.5)], brush: brush(Dabs, 0.5, 0.6), ..TOWN },
+    // Only two things in the towns bring their own colours, measured on Noonstead's map.
+    Recipe { name: "trunk", map: &[(0.0, 0x3e2820), (0.25, 0x64402c), (0.5, 0x805034), (0.7, 0x965d3c), (1.0, 0xbc7847)], ..TOWN },
     Recipe { name: "stone", map: &[(0.0, 0x3c3455), (0.25, 0x5f5b66), (0.5, 0x7d767a), (0.7, 0x958c8c), (1.0, 0xb9a892)], ..TOWN },
 ];
+
+/// The ground of a place is its map's own painting.
+pub const PICTURE: Recipe = Recipe {
+    place: Place::Picture,
+    brush: brush(Dabs, 0.35, 0.11),
+    scale: 0.022,
+    layers: &[lay(Wide, 0.0, 0.5, 0.1), lay(Middle, 0.0, 0.5, 0.1)],
+    ..GROUND
+};
+const CROWN: Recipe = Recipe {
+    layers: &[lay(Middle, 0.22, 0.52, 0.03), lay(Rise, 0.35, 0.5, 0.5)],
+    brush: brush(Dabs, 0.5, 0.6),
+    ..TOWN
+};
+const LAMP: Recipe = Recipe { glow: 0.45, ..TOWN };
+const FIELD: Recipe = Recipe { place: Place::Field, scale: 0.03, ..TOWN };
+
+/// How the things of a place are painted. Their colours come with the place.
+pub fn kind(name: &str) -> &'static Recipe {
+    match name {
+        "wall" => &WALL,
+        "crown" => &CROWN,
+        "lamp" => &LAMP,
+        "field" => &FIELD,
+        _ => &TOWN,
+    }
+}

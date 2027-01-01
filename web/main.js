@@ -8,7 +8,7 @@ import * as places from "./places.js";
 import * as title from "./title.js";
 import { characterChoice } from "./ui/choice/character-choice.js";
 import { introduction } from "./ui/intro/introduction.js";
-import { play, wake } from "./sound.js";
+import { play, wake, music, hush } from "./sound.js";
 
 const SAVE = "untitled-rpg.save";
 const $ = (s) => document.querySelector(s);
@@ -53,7 +53,13 @@ function apply() {
 
 /// Something lies over the game and takes the keys.
 const busy = () => menu.isOpen() || debug.isOpen();
-const pace = () => loaded && game.set_pace(settings.speed, !playing || mapOpen || busy() || document.hidden, !playing && !places.isOpen());
+/// The drawn letters have a curled apostrophe and quotes as wide as a whole letter.
+const plain = (json) => json.replace(/[‘’]/g, "'").replace(/[“”]/g, '\\"');
+
+/// True while a painting hides the world, so that the brush has the graphics card for itself.
+let unseen = false;
+const cover = (on) => { unseen = on; pace(); };
+const pace = () => loaded && game.set_pace(settings.speed, !playing || mapOpen || busy() || travelling || document.hidden, unseen || (!playing && !places.isOpen()));
 
 /// The save on this device, or null. Some private windows refuse to answer.
 function stored() {
@@ -102,6 +108,14 @@ function happened(n) {
       const a = !view.demo && view.abilities.find((a) => a.from === n.n);
       return a && say(`You learned ${a.name}. Key ${a.keys}`);
     }
+    case "leave": return void travel(n.n).catch(() => {
+      game.command('{"do":"stay"}');
+      travelling = false;
+      cover(false);
+      places.done();
+      say("The way could not be loaded. Try again");
+    });
+    case "arrived": return arrived?.();
     case "rest": return say("Rested. The enemies are back");
     case "stole": return say("A crow took a meal. Hit it to get it back");
     case "lost": return say("A healer has died");
@@ -125,7 +139,10 @@ function feel(v) {
   const was = low;
   low = v.spirit ? 0 : Math.min(1, Math.max(0, 1 - v.health / v.maxHealth / 0.4));
   $("#low").style.setProperty("--low", low.toFixed(2));
-  if (!was !== !low) setText($("#lowText"), low ? "Your health is low" : "");
+  if (!was !== !low) {
+    setText($("#lowText"), low ? "Your health is low" : "");
+    hush(Boolean(low));
+  }
 }
 (function beat() {
   if (low && playing && !mapOpen && !busy() && !document.hidden) play("beat");
@@ -170,6 +187,17 @@ function count(n) {
   combo = n;
 }
 
+/// Stays a moment after the player has walked on, so it can be read.
+let noticed = 0;
+function notice(text) {
+  const box = $("#notice");
+  if (text) {
+    setText(box.lastChild, text);
+    box.classList.add("on");
+    noticed = performance.now();
+  } else if (performance.now() - noticed > 2200) box.classList.remove("on");
+}
+
 let meals = null;
 function hud() {
   const v = view;
@@ -201,7 +229,9 @@ function hud() {
   }
   box.classList.toggle("primed", v.primed);
   $("#talk").hidden = !v.talk;
-  setText($("#talk"), v.talk ?? "");
+  setText($("#talk b"), v.speaker ?? "");
+  setText($("#talk span"), v.talk ?? "");
+  notice(v.notice);
   root.classList.toggle("spirit", v.spirit);
   $("#over").hidden = !v.over;
   root.classList.toggle("over", v.over);
@@ -217,14 +247,14 @@ function hud() {
 let shown = "";
 function frame() {
   requestAnimationFrame(frame);
-  if (playing && !busy()) {
+  if (playing && !busy() && !travelling) {
     const now = input.read();
     if (!mapOpen) {
       game.set_input(...now);
       game.set_turn(...input.turn);
     }
   }
-  for (const n of JSON.parse(game.take_notes())) happened(n);
+  for (const n of JSON.parse(plain(game.take_notes()))) happened(n);
   const save = game.take_save();
   if (save) { store(save); left?.(); }
   const now = game.view();
@@ -232,9 +262,11 @@ function frame() {
     const first = !view;
     const v0 = view;
     shown = now;
-    view = JSON.parse(now);
+    view = JSON.parse(plain(now));
     hud();
     if (first) entered();
+    if (!travelling) music(view.demo ? null : places.tune(places.byNumber(view.place)));
+    if (v0?.place !== view.place || v0?.ways.join() !== view.ways.join()) lookAhead([view.place, ...view.ways].map(places.byNumber).filter(Boolean));
     // The test level keeps its own colours.
     if (v0?.demo !== view.demo) debug.send();
     if (waiting) { waiting = false; menu.draw(); }
@@ -270,8 +302,9 @@ let install = null;
 
 /// The main menu. It is built anew each time, and gone while the game is played.
 function showTitle() {
+  music("menu");
   title.open({
-    place: stored() && (places.PLACES[place()] ?? places.PLACES.greenmantle).name,
+    place: stored() && (places.PLACES[place()] ?? places.byNumber(1)).name,
     offline: Boolean(install) || (apple && navigator.standalone !== true),
     choose: {
       continue: login,
@@ -323,6 +356,63 @@ function fresh() {
   choice.focus();
 }
 
+/// From one place to the next. The world waits until the next one can be drawn.
+let arrived = null;
+let travelling = false;
+async function travel(number) {
+  const to = places.byNumber(number);
+  const from = places.byNumber(view.place).key;
+  const ends = to.key.split("-");
+  travelling = true;
+  if (debug.isOpen()) debug.close();
+  input.letGo();
+  music(places.tune(to));
+  places.show(to.key, ends[1] ? "road" : "arrive", ends.find((e) => e !== from));
+  setTimeout(() => { if (travelling && !arrived) cover(true); }, 300);
+  await bring(to, (share) => places.progress(0.85 * share));
+  const there = new Promise((done) => { arrived = done; });
+  cover(false);
+  game.command('{"do":"arrive"}');
+  await there;
+  arrived = null;
+  // A few pictures of the new place are drawn under the painting before it fades.
+  for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
+  travelling = false;
+  await places.done(pace);
+  $("#game").focus();
+  showGoal();
+}
+
+/// Hands the ground and the sky of a place to the game.
+async function bring(place, tell) {
+  let done = 0;
+  const sheets = await Promise.all(places.grounds(place).map(async (f) => {
+    const sheet = await pixels(f);
+    tell(++done / 2);
+    return sheet;
+  }));
+  for (const sheet of sheets) game.add_sheet(...sheet);
+}
+
+/// Fetches what the next places need, so that the way there is short, one file at a time.
+const ahead = new Set();
+let busyAhead = false;
+async function lookAhead(all) {
+  for (const place of all) for (const f of [...places.files(place), ...places.grounds(place), `music/${places.tune(place)}.mp3`]) ahead.add(f);
+  if (busyAhead) return;
+  busyAhead = true;
+  // What is fetched before the offline copy is in charge would not be kept.
+  if (!navigator.serviceWorker?.controller) {
+    await Promise.race([navigator.serviceWorker ? new Promise((r) => navigator.serviceWorker.addEventListener("controllerchange", r, { once: true })) : 0,
+      new Promise((r) => setTimeout(r, 15000))]);
+  }
+  for (const f of ahead) {
+    if (!lookedUp.has(f)) await fetch(f).then((a) => a.blob()).then(() => lookedUp.add(f), () => {});
+  }
+  busyAhead = false;
+}
+const lookedUp = new Set();
+
 /// Saves, shows that, and goes back to the main menu.
 let left;
 async function leave() {
@@ -331,6 +421,7 @@ async function leave() {
   playing = false;
   pace();
   places.show(place(), "leave");
+  setTimeout(() => cover(true), 300);
   const saved = new Promise((done) => { left = done; });
   // The test level is never saved. The journey is as it was before.
   if (view.demo) game.command('{"do":"return"}');
@@ -341,7 +432,7 @@ async function leave() {
     $("#hud").hidden = true;
     showTitle();
   });
-  pace();
+  cover(false);
 }
 
 function begin() {
@@ -367,6 +458,7 @@ menu.setup({
 const openDebug = () => { input.letGo(); debug.open(); pace(); };
 debug.setup({
   filter: (table, blur) => game.set_filter(table, blur),
+  command: (c) => game.command(JSON.stringify(c)),
   ready: () => playing && !menu.isOpen(),
   open: openDebug,
   closed: () => { pace(); $("#game").focus(); },
@@ -412,6 +504,8 @@ const touching = (yes) => { $("#touch").hidden = !yes; };
 touching(matchMedia("(pointer: coarse)").matches);
 addEventListener("pointerdown", (e) => touching(e.pointerType === "touch"), true);
 addEventListener("keydown", () => touching(false), true);
+// Browsers stay silent until the first press or tap.
+for (const e of ["pointerdown", "pointerup", "keydown"]) addEventListener(e, wake, true);
 
 // Offline play and installing.
 if ("serviceWorker" in navigator && window.isSecureContext) {
@@ -444,26 +538,30 @@ async function boot() {
     places.progress(0.2 * share.drawings + 0.65 * share.game + 0.15 * share.world);
   };
   await places.first(place(), DRAWINGS);
-  const answer = await fetch(new URL("game_bg.wasm", import.meta.url));
-  if (!answer.ok) throw new Error("The game could not be downloaded.");
-  let bytes = 0;
-  const counted = answer.body.pipeThrough(new TransformStream({
-    transform(part, out) {
-      bytes += part.length;
-      tell("game", Math.min(1, bytes / GAME_SIZE));
-      out.enqueue(part);
-    },
-  }));
+  const download = async (cache) => {
+    const answer = await fetch(new URL("game_bg.wasm", import.meta.url), { cache });
+    if (!answer.ok) throw new Error("The game could not be downloaded.");
+    let bytes = 0;
+    const counted = answer.body.pipeThrough(new TransformStream({
+      transform(part, out) {
+        bytes += part.length;
+        tell("game", Math.min(1, bytes / GAME_SIZE));
+        out.enqueue(part);
+      },
+    }));
+    await init({ module_or_path: new Response(counted, { headers: { "content-type": "application/wasm" } }) });
+  };
   let drawn = 0;
   const told = introduction($("#intro"), "ui/intro/").then((i) => { intro = i; });
   const pictures = DRAWINGS.filter((d) => d.endsWith(".webp"));
   await Promise.all([
     told,
-    init({ module_or_path: new Response(counted, { headers: { "content-type": "application/wasm" } }) }),
+    // A browser whose own store is full breaks off. Then it goes without that store.
+    download("default").catch(() => download("no-store")),
     ...["400 1rem Gaegu", "700 1rem Gaegu", "700 1rem 'Gaegu as drawn'"].map((f) => document.fonts.load(f)),
     ...pictures.map((d) => places.fetched(d).then(() => tell("drawings", ++drawn / pictures.length))),
   ]);
-  for (const name of ["noonstead", "noonstead-sky"]) game.add_sheet(...await pixels(`ui/land/${name}.webp`));
+  await bring(places.PLACES[place()] ?? places.byNumber(1), () => {});
   loaded = true;
   apply();
   onChange(apply);
@@ -482,6 +580,11 @@ async function boot() {
   tell("world", 1);
   await places.done(showTitle);
   pace();
+  // On a home screen every place has to work offline. In a plain browser window that
+  // would only cost a phone's data.
+  const everything = () => navigator.serviceWorker?.ready.then(() => lookAhead([places.PLACES.noonstead, ...Object.values(places.PLACES)]));
+  if (navigator.standalone || matchMedia("(display-mode: standalone)").matches) everything();
+  addEventListener("appinstalled", everything);
 }
 
 boot().catch((e) => {
