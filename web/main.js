@@ -125,7 +125,7 @@ function happened(n) {
     case "lost": return say("A healer has died");
     case "began": meals = null; return say("A new journey begins");
     case "fell": return say("You fell. Your things are safe");
-    case "died": return n.text === "The Warden" ? say("The Warden is defeated") : null;
+    case "died": return ["The Warden", "The last stook"].includes(n.text) ? say(`${n.text} is defeated`) : null;
   }
 }
 

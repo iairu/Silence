@@ -211,6 +211,11 @@ pub struct Goals {
     pub dashes: u32,
     pub chests: [bool; 2],
     pub warden: bool,
+    /// The last stook is cut, and its sword is taken.
+    #[serde(default)]
+    pub stook: bool,
+    #[serde(default)]
+    pub sword: bool,
 }
 
 pub const SAVE_VERSION: u32 = 1;
@@ -423,6 +428,7 @@ impl World {
             let id = self.id();
             self.foes.push(Enemy::new(id, foe, at, self.tuning.enemy_health));
         }
+        self.stack();
     }
 
     pub fn chests(&self) -> impl Iterator<Item = (V2, bool)> + '_ {
@@ -1218,7 +1224,7 @@ impl World {
                     _ => (1.0, Shape::Rush),
                 };
                 self.hit_foe(i, damage, heavy, push, by);
-                if round && self.hero.knows("wide_arc") && self.foes[i].foe != Foe::Warden {
+                if round && self.hero.knows("wide_arc") && !self.foes[i].foe.heavy() {
                     self.foes[i].mood = Mood::Staggered { t: 0.9 };
                 }
             }
@@ -1391,7 +1397,8 @@ impl World {
         let f = &mut self.foes[i];
         let amount = d.round().max(1.0);
         f.health -= amount;
-        if !matches!(f.foe, Foe::Warden | Foe::Cart) {
+        f.knit = 0.0;
+        if !f.foe.heavy() && f.foe != Foe::Cart {
             f.push = (f.at - self.body.at).norm() * (if heavy { 6.0 } else { 2.5 } * push);
         }
         if f.mood == Mood::Idle && !matches!(f.foe, Foe::Listener | Foe::Cart) {
@@ -1453,6 +1460,11 @@ impl World {
             self.goals.kills += 1;
             self.body.after_kill = 1.0;
             self.body.stamina = (self.body.stamina + 15.0).min(100.0);
+            if f.foe.straw() {
+                self.fall_apart(&f);
+                self.events.push(Event::Saved);
+                continue;
+            }
             // A crow without its partner has seen enough.
             if f.foe == Foe::Crow {
                 for other in self.foes.iter_mut().filter(|o| o.foe == Foe::Crow) {
@@ -1658,6 +1670,7 @@ impl World {
             i += 1;
         }
         self.foes.retain(|f| f.mood != Mood::Flee { t: 0.0 });
+        self.knit();
         // Keep them from standing inside each other.
         for a in 0..self.foes.len() {
             for b in a + 1..self.foes.len() {
@@ -1691,6 +1704,7 @@ impl World {
         let healers = [0, 1].map(|who| self.land().healer(who));
         let row = (self.foes[i].foe == Foe::Even).then(|| self.row(i, target));
         let wet = self.land().wet(self.foes[i].at);
+        let twin = self.twin(i).map(|k| self.foes[k].at);
         let f = &mut self.foes[i];
         let stats = f.foe.stats();
         if f.foe == Foe::Listener {
@@ -1721,6 +1735,8 @@ impl World {
                     if f.spot.is_some() {
                         f.mood = Mood::Chase;
                     }
+                } else if f.foe == Foe::Stook {
+                    // Only a haystack, until somebody cuts it.
                 } else if matches!(f.foe, Foe::Giftbearer | Foe::Notekeeper) {
                     // They only look, until something happens.
                     if dist < stats.sight {
@@ -1759,7 +1775,8 @@ impl World {
                     Foe::Even => !taken && f.wait == 0.0 && !f.loose && row.is_some_and(|r| r.1),
                     _ => !taken && f.wait == 0.0,
                 };
-                if f.home.dist(target) > stats.sight + 9.0 && f.gift != Gift::Taken {
+                let far = !f.foe.straw() || dist > stats.sight;
+                if far && f.home.dist(target) > stats.sight + 9.0 && f.gift != Gift::Taken {
                     // Gave up the chase: back home and whole again.
                     f.mood = Mood::Idle;
                     f.health = f.max_health;
@@ -1778,6 +1795,10 @@ impl World {
                     f.loose &= way.len() > 0.6;
                 } else if f.veiled && f.wait > 0.0 {
                     // Hidden, and waiting for the dust to settle.
+                } else if let Some(twin) = twin.filter(|_| !ready) {
+                    // Back to the other half, unless somebody is in the way.
+                    f.facing = (twin - f.at).norm();
+                    f.at += f.facing * (stats.speed * 0.75 * STEP).min(twin.dist(f.at));
                 } else if !ready && dist < f.ring() + 1.0 {
                     // Round the player at a distance, always the same way.
                     let side = if f.id.is_multiple_of(2) { 1.0 } else { -1.0 };
@@ -1846,7 +1867,7 @@ impl World {
                         self.events.push(Event::Stole);
                     }
                 }
-                if stats.name == Foe::Boar.stats().name {
+                if matches!(self.foes[i].foe, Foe::Boar | Foe::Stook | Foe::Shock) {
                     self.bowl_over(i);
                 }
                 for who in (0..2).filter(|who| met[*who] && !parried) {
@@ -1924,7 +1945,7 @@ impl World {
             let f = &mut self.foes[k];
             let hit = f.at.dist(at) < size + f.foe.stats().size + 0.1;
             let hit = hit && f.foe != Foe::Bees;
-            if hit && !matches!(f.mood, Mood::Staggered { .. }) && f.foe != Foe::Warden {
+            if hit && !matches!(f.mood, Mood::Staggered { .. }) && !f.foe.heavy() {
                 f.health -= 12.0;
                 f.push = (f.at - at).norm() * 7.0;
                 f.mood = Mood::Staggered { t: 1.2 };
@@ -2042,7 +2063,7 @@ impl World {
                     self.body.stamina = (self.body.stamina + 35.0).min(100.0);
                 }
                 if let Some(i) = by {
-                    let t = if self.foes[i].foe == Foe::Warden { 1.0 } else { 1.8 };
+                    let t = if self.foes[i].foe.heavy() { 1.0 } else { 1.8 };
                     self.foes[i].mood = Mood::Staggered { t };
                 }
                 self.events.push(Event::Parried { at, shape });
@@ -2176,6 +2197,7 @@ impl World {
             match &d.loot {
                 Loot::Item(item) => {
                     self.got(item.name());
+                    self.goals.sword |= item.junk;
                     self.hero.bag.push(item.clone());
                 }
                 Loot::Scrap(r) => {

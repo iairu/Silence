@@ -203,6 +203,7 @@ fn item(i: &rpg_core::items::Item, who: Who) -> Value {
         "own": i.id == FIRST,
         "kind": i.kind.name(),
         "rarity": i.rarity as usize,
+        "junk": i.junk,
         "power": i.power,
         "trait": i.special.map(|t| t.text()),
     })
@@ -215,7 +216,9 @@ fn picture(w: &Rules) -> Value {
         .foes
         .iter()
         .find(|f| f.foe == rpg_core::enemy::Foe::Warden && f.in_fight())
-        .map(|f| json!({"name": f.foe.stats().name, "health": f.health / f.max_health}));
+        .map(|f| (f.foe, f.health / f.max_health))
+        .or(w.straw_left().map(|left| (rpg_core::enemy::Foe::Stook, left)))
+        .map(|(foe, left)| json!({"name": foe.stats().name, "health": left}));
     json!({
         "at": [b.at.x, b.at.y],
         "health": b.health.ceil(),

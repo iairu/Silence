@@ -26,6 +26,10 @@ pub enum Foe {
     Giftbearer,
     /// Never starts. It learns any move it has seen three times.
     Notekeeper,
+    /// The last stook, its halves and its quarters. See `stook.rs`.
+    Stook,
+    Shock,
+    Sheaf,
 }
 
 /// What became of a Giftbearer's coin.
@@ -183,11 +187,50 @@ impl Foe {
                 xp: 30,
                 pattern: &[Bolt, Bolt, Rush],
             },
+            Foe::Stook => FoeStats {
+                name: "The last stook",
+                health: 340.0,
+                damage: 24.0,
+                speed: 2.3,
+                size: 1.3,
+                sight: 10.0,
+                xp: 0,
+                pattern: &[Slam, Rush, Slam, Slam],
+            },
+            Foe::Shock => FoeStats {
+                name: "The last stook",
+                health: 140.0,
+                damage: 16.0,
+                speed: 3.2,
+                size: 0.85,
+                sight: 10.0,
+                xp: 0,
+                pattern: &[Slam, Rush],
+            },
+            Foe::Sheaf => FoeStats {
+                name: "The last stook",
+                health: 55.0,
+                damage: 10.0,
+                speed: 4.4,
+                size: 0.45,
+                sight: 10.0,
+                xp: 0,
+                pattern: &[Rush],
+            },
         }
     }
 
+    /// Too big for anybody to push, throw or stun. Only a parry stops these.
+    pub fn heavy(self) -> bool {
+        matches!(self, Foe::Warden | Foe::Stook)
+    }
+
     pub fn slam_radius(self) -> f32 {
-        if self == Foe::Warden { SLAM_RADIUS + 1.0 } else { SLAM_RADIUS }
+        match self {
+            Foe::Warden => SLAM_RADIUS + 1.0,
+            Foe::Stook => SLAM_RADIUS + 0.7,
+            _ => SLAM_RADIUS,
+        }
     }
 
     /// The ground one of its attacks covers.
@@ -267,6 +310,9 @@ pub struct Enemy {
     pub thrown: f32,
     /// How fast it moved in the last step.
     pub pace: f32,
+    /// How long a piece of the stook has stood beside another, and whether it grew back once.
+    pub knit: f32,
+    pub sewn: bool,
     /// Whom bees are after.
     pub prey: Option<u32>,
     pub gift: Gift,
@@ -296,6 +342,8 @@ impl Enemy {
             veiled: false,
             thrown: 0.0,
             pace: 0.0,
+            knit: 0.0,
+            sewn: false,
             prey: None,
             gift: Gift::Kept,
             notes: vec![],
@@ -310,9 +358,9 @@ impl Enemy {
         p[self.step % p.len()]
     }
 
-    /// The Warden speeds up once at half health.
+    /// The big ones speed up once at half health.
     pub fn enraged(&self) -> bool {
-        self.foe == Foe::Warden && self.health < self.max_health * 0.5
+        self.foe.heavy() && self.health < self.max_health * 0.5
     }
 
     pub fn windup(&self, shape: Shape) -> f32 {
@@ -322,7 +370,10 @@ impl Enemy {
             Shape::Slam => 0.95,
         };
         match self.foe {
-            Foe::Warden if self.enraged() => t * 0.8,
+            // Every fourth one hangs in the air for longer.
+            Foe::Stook if self.step % 4 == 3 => t * 1.5,
+            Foe::Warden | Foe::Stook if self.enraged() => t * 0.8,
+            Foe::Sheaf => t * 0.75,
             // Three quick blows, of which only the first takes its time.
             Foe::Nodder if shape == Shape::Rush && !self.step.is_multiple_of(3) => t * 0.6,
             _ => t,

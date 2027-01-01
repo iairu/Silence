@@ -92,7 +92,7 @@ impl World {
                 let ahead = self
                     .foes
                     .iter_mut()
-                    .filter(|f| near.contains(&f.id) && f.foe != Foe::Warden)
+                    .filter(|f| near.contains(&f.id) && !f.foe.heavy())
                     .filter(|f| (f.at - at).norm().dot(facing) > 0.3)
                     .min_by(|a, b| a.at.dist(at).total_cmp(&b.at.dist(at)));
                 if let Some(f) = ahead {
@@ -105,7 +105,7 @@ impl World {
             Who::Traveller => {
                 let close = |f: &&mut crate::enemy::Enemy| f.at.dist(at) < 3.0;
                 let mut kicked = false;
-                for f in self.foes.iter_mut().filter(close).filter(|f| f.foe != Foe::Warden) {
+                for f in self.foes.iter_mut().filter(close).filter(|f| !f.foe.heavy()) {
                     f.push = (f.at - at).norm() * 12.0;
                     f.mood = Mood::Staggered { t: 0.6 };
                     kicked = true;
@@ -122,7 +122,7 @@ impl World {
             Who::Linkbearer => {
                 let spot = at + facing * 2.0;
                 self.events.push(Event::Ring { at: spot, radius: 1.4, friendly: true });
-                for f in self.foes.iter_mut().filter(|f| f.foe != Foe::Warden) {
+                for f in self.foes.iter_mut().filter(|f| !f.foe.heavy()) {
                     if f.at.dist(at) < 6.5 && f.health > 0.0 {
                         // Pushes fade so that they carry about a seventh of themselves.
                         f.push = (spot - f.at) * 7.2;
@@ -140,7 +140,7 @@ impl World {
                 self.events.push(Event::Toll);
                 self.events.push(Event::Ring { at, radius: TOLL, friendly: true });
                 for f in self.foes.iter_mut().filter(|f| f.at.dist(at) < TOLL) {
-                    if f.foe != Foe::Warden && f.foe != Foe::Listener {
+                    if !f.foe.heavy() && f.foe != Foe::Listener {
                         f.mood = Mood::Staggered { t: 0.9 };
                     }
                 }
@@ -225,7 +225,7 @@ impl World {
             let (at, size) = (self.foes[i].at, self.foes[i].foe.stats().size);
             let met = (0..self.foes.len()).find(|&k| {
                 let f = &self.foes[k];
-                k != i && f.foe != Foe::Warden && f.at.dist(at) < size + f.foe.stats().size + 0.2
+                k != i && !f.foe.heavy() && f.at.dist(at) < size + f.foe.stats().size + 0.2
             });
             if let Some(k) = met {
                 self.foes[i].thrown = 0.0;

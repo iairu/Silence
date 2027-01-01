@@ -107,6 +107,9 @@ pub struct Item {
     pub rarity: Rarity,
     pub power: u32,
     pub special: Option<Trait>,
+    /// Below common: found, not made, and worn out.
+    #[serde(default)]
+    pub junk: bool,
 }
 
 impl Item {
@@ -123,12 +126,13 @@ impl Item {
         let spread = 0.95 + 0.1 * rng.unit();
         let power = (base * tier * (1.0 + 0.08 * (level - 1) as f32) * spread).round() as u32;
         let special = (rarity >= Rarity::Uncommon).then(|| *rng.pick(&TRAITS));
-        Item { id, kind, rarity, power: power.max(1), special }
+        Item { id, kind, rarity, power: power.max(1), special, junk: false }
     }
 
     pub fn name(&self) -> String {
         match self.special {
             Some(t) => format!("{} of {}", self.kind.name(), t.name().to_lowercase()),
+            None if self.junk => format!("Junk {}", self.kind.name().to_lowercase()),
             None => format!("Plain {}", self.kind.name().to_lowercase()),
         }
     }

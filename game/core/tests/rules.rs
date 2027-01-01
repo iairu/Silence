@@ -1198,3 +1198,172 @@ fn a_notekeeper_never_starts_and_learns_what_you_repeat() {
     }
     assert_eq!(left, [true, true, true, false, false]);
 }
+
+/// Next to the last stook, in its field.
+fn field_of_the_stook() -> World {
+    let mut w = World::new(3);
+    go_to(&mut w, rpg_core::stook::PLACE);
+    w.foes.retain(|f| f.foe.straw());
+    w.body.at = w.foes[0].at + v2(0.0, 2.2);
+    w.body.facing = v2(0.0, -1.0);
+    w
+}
+
+fn count(w: &World, foe: Foe) -> usize {
+    w.foes.iter().filter(|f| f.foe == foe).count()
+}
+
+/// Takes the last health of everything of this size.
+fn cut_down(w: &mut World, foe: Foe) {
+    while let Some(i) = w.foes.iter().position(|f| f.foe == foe) {
+        w.body.health = w.hero.max_health();
+        w.body.rests = [0.0; COUNT];
+        w.body.stamina = 100.0;
+        w.foes[i].health = 1.0;
+        w.body.at = w.foes[i].at + v2(0.0, 1.2);
+        press(w, SPIN);
+        for _ in 0..40 {
+            w.step(WALK);
+        }
+    }
+}
+
+#[test]
+fn the_last_stook_sleeps_and_comes_back_as_two_and_then_four() {
+    let mut w = field_of_the_stook();
+    for _ in 0..300 {
+        w.step(WALK);
+    }
+    assert_eq!(w.foes[0].mood, Mood::Idle);
+    assert_eq!(w.straw_left(), None);
+    swing(&mut w);
+    for _ in 0..20 {
+        w.step(WALK);
+    }
+    assert!(w.foes[0].in_fight() && w.straw_left().unwrap() > 0.9);
+    w.foes[0].health = 1.0;
+    w.body.rests = [0.0; COUNT];
+    press(&mut w, SPIN);
+    for _ in 0..20 {
+        w.step(WALK);
+    }
+    assert_eq!((count(&w, Foe::Stook), count(&w, Foe::Shock)), (0, 2));
+    w.foes.iter_mut().for_each(|f| f.sewn = true);
+    cut_down(&mut w, Foe::Shock);
+    assert_eq!(count(&w, Foe::Sheaf), 4);
+    assert!(!w.goals.stook);
+    cut_down(&mut w, Foe::Sheaf);
+    assert!(w.goals.stook && w.foes.is_empty());
+
+    // It always leaves the sword, and only once.
+    for _ in 0..120 {
+        if let Some(d) = w.drops.first() {
+            w.body.at = d.at;
+        }
+        w.step(WALK);
+    }
+    assert_eq!(w.hero.bag.iter().filter(|i| i.junk).count(), 1);
+    assert_eq!(w.hero.bag.iter().find(|i| i.junk).unwrap().name(), "Junk greatsword");
+    let again = World::from_save(w.save());
+    assert!(again.foes.iter().all(|f| !f.foe.straw()) && again.drops.is_empty());
+}
+
+#[test]
+fn a_sword_that_was_left_behind_still_lies_there() {
+    let mut w = World::new(3);
+    w.goals.stook = true;
+    go_to(&mut w, rpg_core::stook::PLACE);
+    assert_eq!(w.drops.len(), 1);
+}
+
+#[test]
+fn halves_grow_together_once_and_a_blow_stops_it() {
+    let split = || {
+        let mut w = field_of_the_stook();
+        w.foes[0].health = 1.0;
+        press(&mut w, SPIN);
+        for _ in 0..60 {
+            w.step(WALK);
+        }
+        assert_eq!(count(&w, Foe::Shock), 2);
+        w.body.at = w.foes[0].home + v2(0.0, 12.0);
+        w
+    };
+    let side_by_side = |w: &mut World| {
+        let mid = w.foes[0].home;
+        for (k, f) in w.foes.iter_mut().enumerate() {
+            f.at = mid + v2(k as f32 * 1.8, 0.0);
+            f.mood = Mood::Chase;
+            f.wait = 9.0;
+        }
+    };
+    let mut w = split();
+    side_by_side(&mut w);
+    w.foes[0].health = 20.0;
+    w.foes[1].health = 30.0;
+    for _ in 0..200 {
+        w.step(WALK);
+        w.body.health = 100.0;
+    }
+    assert_eq!((count(&w, Foe::Stook), count(&w, Foe::Shock)), (1, 0));
+    assert_eq!(w.foes[0].health, 50.0);
+    assert!(w.foes[0].sewn);
+
+    let mut w = split();
+    side_by_side(&mut w);
+    for k in 0..300 {
+        if k % 100 == 0 {
+            w.foes[0].mood = Mood::Staggered { t: 0.3 };
+        }
+        w.foes.iter_mut().for_each(|f| f.wait = 9.0);
+        w.step(WALK);
+        w.body.health = 100.0;
+    }
+    assert_eq!(count(&w, Foe::Shock), 2);
+}
+
+#[test]
+fn the_stook_is_whole_again_when_the_player_leaves_or_falls() {
+    for fall in [false, true] {
+        let mut w = field_of_the_stook();
+        w.foes[0].health = 1.0;
+        press(&mut w, SPIN);
+        for _ in 0..20 {
+            w.step(WALK);
+        }
+        assert_eq!(count(&w, Foe::Shock), 2);
+        let home = w.foes[0].home;
+        if fall {
+            w.body.health = 1.0;
+            for _ in 0..900 {
+                w.step(WALK);
+            }
+            assert!(w.body.spirit);
+        } else {
+            w.body.at = home - v2(40.0, 0.0);
+            for _ in 0..120 {
+                w.step(WALK);
+            }
+        }
+        assert_eq!(w.foes.len(), 1);
+        assert_eq!((w.foes[0].foe, w.foes[0].mood), (Foe::Stook, Mood::Idle));
+        assert_eq!(w.foes[0].health, w.foes[0].max_health);
+    }
+}
+
+#[test]
+fn halves_that_are_left_alone_find_each_other() {
+    let mut w = field_of_the_stook();
+    w.foes[0].health = 1.0;
+    press(&mut w, SPIN);
+    let home = w.foes[0].home;
+    let grown = (0..60 * 20).find(|k| {
+        // Round the field at a walk, without a blow.
+        let turn = *k as f32 * 0.008;
+        let goal = home + v2(turn.cos(), turn.sin()) * 8.0;
+        w.body.health = 100.0;
+        w.step(Input { mv: (goal - w.body.at).norm(), ..WALK });
+        count(&w, Foe::Stook) == 1 && *k > 60
+    });
+    assert!(grown.is_some());
+}

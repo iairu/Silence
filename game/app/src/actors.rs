@@ -73,7 +73,7 @@ pub struct Kit {
     paint: HashMap<&'static str, Handle<BlobMaterial>>,
 }
 
-const FOES: [Foe; 12] = [
+const FOES: [Foe; 15] = [
     Foe::Boar,
     Foe::Spitter,
     Foe::Mauler,
@@ -86,6 +86,9 @@ const FOES: [Foe; 12] = [
     Foe::Bees,
     Foe::Giftbearer,
     Foe::Notekeeper,
+    Foe::Stook,
+    Foe::Shock,
+    Foe::Sheaf,
 ];
 
 const PAINTS: [&str; 28] = [
@@ -781,6 +784,7 @@ fn spawn_foe(commands: &mut Commands, kit: &Kit, f: &Enemy) -> Rig {
         Foe::Cart => 1.7,
         Foe::Bees | Foe::Giftbearer => 2.2,
         Foe::Notekeeper => 2.6,
+        Foe::Stook | Foe::Shock | Foe::Sheaf => 3.0,
     };
     let root = commands
         .spawn((Stands(f.at), Secret))
@@ -802,11 +806,14 @@ fn spawn_foe(commands: &mut Commands, kit: &Kit, f: &Enemy) -> Rig {
                         Foe::Bees => bees(p, kit),
                         Foe::Giftbearer => giftbearer(p, kit),
                         Foe::Notekeeper => notekeeper(p, kit),
+                        Foe::Stook => stook(p, kit, 1.0),
+                        Foe::Shock => stook(p, kit, 0.64),
+                        Foe::Sheaf => stook(p, kit, 0.36),
                     };
                 })
                 .id();
-            // The Warden's health is shown by the page.
-            if f.foe != Foe::Warden {
+            // The health of the big ones is shown by the page.
+            if f.foe != Foe::Warden && !f.foe.straw() {
                 p.spawn((
                     Gauge,
                     kit.flat(&kit.strip, &kit.bar_back),
@@ -1081,6 +1088,55 @@ fn giftbearer(p: &mut ChildSpawnerCommands, kit: &Kit) -> Entity {
         .id()
 }
 
+/// A heap of straw, bound around the middle, `k` times as big as the whole one. What the
+/// arm holds, a face and two fists of straw, only comes out when it wakes. The whole one
+/// has a sword stuck in its back.
+fn stook(p: &mut ChildSpawnerCommands, kit: &Kit, k: f32) -> Entity {
+    let at = |x: f32, y: f32, z: f32| [x * k, y * k, z * k];
+    p.spawn(kit.part("cone", "gold", at(0.0, 1.35, 0.0), at(2.7, 2.7, 2.7)));
+    p.spawn(kit.part("ball", "tan", at(0.0, 0.5, 0.0), at(1.3, 0.62, 1.3)));
+    p.spawn(kit.part("ball", "gold", at(0.0, 1.1, 0.0), at(1.02, 0.75, 1.02)));
+    p.spawn(kit.part("ball", "brown", at(0.0, 1.42, 0.0), at(0.9, 0.1, 0.9)));
+    // Loose stalks all around, and a tuft at the top.
+    for i in 0..14 {
+        let turn = Quat::from_rotation_y(i as f32 * 0.9);
+        let (y, out, tip) =
+            if i < 9 { (0.55, 1.15, 0.5) } else { (2.55, 0.16, 0.35 - 0.1 * (i % 3) as f32) };
+        let place = turn * Vec3::new(0.0, y, out);
+        let paint = ["ginger", "gold", "tan"][i % 3];
+        p.spawn(turned(
+            kit.part("slab", paint, at(place.x, place.y, place.z), at(0.16, 1.1, 0.07)),
+            turn * Quat::from_rotation_x(if i < 9 { -tip } else { tip }),
+        ));
+    }
+    if k == 1.0 {
+        let lean = Quat::from_rotation_z(-0.5) * Quat::from_rotation_x(-0.35);
+        for (paint, y, size) in [
+            ("steel", 2.5, [0.3, 1.5, 0.08]),
+            ("brown", 3.3, [0.95, 0.14, 0.18]),
+            ("dark", 3.65, [0.13, 0.6, 0.13]),
+            ("silver", 4.0, [0.24, 0.2, 0.2]),
+        ] {
+            let place = Vec3::new(0.0, 1.2, 0.0) + lean * Vec3::new(0.0, y - 1.2, 0.0);
+            p.spawn(turned(kit.part("slab", paint, place.to_array(), size), lean));
+        }
+    }
+    p.spawn((Transform::from_xyz(0.0, 1.3 * k, 0.0), Visibility::default()))
+        .with_children(|p| {
+            for s in [-1.0, 1.0] {
+                p.spawn(kit.part("ball", "dark", at(0.3 * s, 0.35, 0.72), at(0.17, 0.2, 0.12)));
+                p.spawn(kit.part("ball", "fire", at(0.3 * s, 0.35, 0.82), at(0.08, 0.1, 0.06)));
+                p.spawn(turned(
+                    kit.part("slab", "ginger", at(1.15 * s, 0.05, 0.45), at(0.3, 0.3, 1.1)),
+                    Quat::from_rotation_y(0.35 * s),
+                ));
+                p.spawn(kit.part("ball", "gold", at(1.3 * s, 0.0, 1.05), at(0.34, 0.32, 0.34)));
+            }
+            p.spawn(kit.part("slab", "dark", at(0.0, -0.05, 0.92), at(0.6, 0.12, 0.1)));
+        })
+        .id()
+}
+
 /// A heron folded out of written pages. The arm is its neck.
 fn notekeeper(p: &mut ChildSpawnerCommands, kit: &Kit) -> Entity {
     p.spawn(turned(
@@ -1279,6 +1335,12 @@ fn draw_foes(
                 } else if !look.calm {
                     m.rotate_y(3.2 * time.delta_secs());
                 }
+            } else if f.foe.straw() {
+                // Asleep it is only a haystack. Two that want to be one tremble.
+                let awake = if f.mood == Mood::Idle { 0.01 } else { 1.0 };
+                let shiver = if look.calm { 0.0 } else { 0.04 * f.knit * (now * 30.0).sin() };
+                m.scale = m.scale.lerp(Vec3::splat(awake + shiver), ease);
+                m.rotation = m.rotation.slerp(Quat::from_rotation_x(arm), ease);
             } else if f.foe == Foe::Flourling {
                 // The cloud turns, faster when something is about to jump out of it.
                 let hurry = matches!(f.mood, Mood::Windup { .. }) as u32 as f32;

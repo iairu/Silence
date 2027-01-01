@@ -4,7 +4,7 @@
 //! open from the start for the first play test; classes will hand them out.
 
 use crate::combat::Shape;
-use crate::enemy::{Foe, Mood};
+use crate::enemy::Mood;
 use crate::math::V2;
 use crate::player::{Act, Echo, Move};
 use crate::world::{Event, World};
@@ -96,7 +96,7 @@ impl World {
             SHOUT => {
                 for f in &mut self.foes {
                     if f.at.dist(at) < SHOUT_RADIUS {
-                        let t = if f.foe == Foe::Warden { 0.4 } else { 1.6 };
+                        let t = if f.foe.heavy() { 0.4 } else { 1.6 };
                         f.mood = Mood::Staggered { t };
                     }
                 }

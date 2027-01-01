@@ -435,6 +435,7 @@ fn aim_camera(
     time: Res<Time>,
     mut closer: Local<f32>,
     mut higher: Local<f32>,
+    mut wider: Local<f32>,
     mut sky: Query<
         (&mut Transform, &mut Visibility),
         (With<Sky>, Without<Camera3d>, Without<Shaft>, Without<Border>),
@@ -479,7 +480,10 @@ fn aim_camera(
     // From a normal lens to one so long that nothing shrinks with distance,
     // stepping back just enough to keep the player the same size.
     let aspect = camera.logical_viewport_size().map_or(1.6, |s| s.x / s.y.max(1.0));
-    let close = (12.5f32).max(10.5 / aspect);
+    // One big enemy and what it falls apart into: a step back, to see all of it.
+    let big = game.rules.straw_left().is_some() as u32 as f32;
+    *wider += (big - *wider) * (1.0 - (-1.5 * dt).exp());
+    let close = (12.5f32).max(10.5 / aspect) * (1.0 + 0.28 * *wider);
     let whole = (land.half.y * 2.0 + 4.0).max((land.half.x * 2.0 + 4.0) / aspect);
     let tall = close + (whole - close) * flat;
     let fov = f32::to_radians(38.0) * (1.0 - flat) + f32::to_radians(2.5) * flat;
