@@ -86,11 +86,22 @@ pub struct Input {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "do", rename_all = "snake_case")]
 pub enum Command {
-    Equip { id: u32 },
-    Salvage { id: u32 },
-    Forge { rarity: usize, kind: usize },
-    Learn { skill: String },
+    Equip {
+        id: u32,
+    },
+    Salvage {
+        id: u32,
+    },
+    Forge {
+        rarity: usize,
+        kind: usize,
+    },
+    Learn {
+        skill: String,
+    },
     ForgetAll,
+    /// Saves, as every other choice does too, and changes nothing.
+    Save,
 }
 
 /// Something that happened, for the picture, the sound and the messages.
@@ -187,6 +198,8 @@ pub struct Goals {
 }
 
 pub const SAVE_VERSION: u32 = 1;
+/// The only place there is so far. The page shows its painting, see `web/places.js`.
+const PLACE: &str = "greenmantle";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Save {
@@ -200,6 +213,9 @@ pub struct Save {
     /// Where the spirit is, if the player has fallen.
     #[serde(default)]
     pub spirit: Option<V2>,
+    /// Where the player left the game.
+    #[serde(default)]
+    pub place: String,
 }
 
 pub struct World {
@@ -231,6 +247,7 @@ impl World {
             next_id: 1,
             unseen: Unseen::default(),
             spirit: None,
+            place: PLACE.into(),
         })
     }
 
@@ -268,6 +285,7 @@ impl World {
             next_id: self.next_id,
             unseen: self.unseen.clone(),
             spirit: self.body.spirit.then_some(self.body.at),
+            place: PLACE.into(),
         }
     }
 
@@ -404,6 +422,7 @@ impl World {
                     self.hero.known.push(skill);
                 }
             }
+            Command::Save => {}
             Command::ForgetAll => {
                 self.hero.known.clear();
                 self.body.health = self.body.health.min(self.hero.max_health());

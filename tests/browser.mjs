@@ -41,7 +41,8 @@ page.on("console", (m) => { if (m.type() === "error" || m.text().startsWith("%cE
 
 const start = async () => {
   await page.locator("#play").click({ timeout: 90_000 });
-  await page.waitForFunction(() => document.querySelector("#healthText").textContent.includes("/"));
+  await page.waitForFunction(() => document.querySelector("#healthText").textContent.includes("/"), null, { timeout: 90_000 });
+  await page.locator("#place").waitFor({ state: "hidden", timeout: 90_000 });
 };
 const health = () => page.locator("#healthText").textContent();
 const redness = () => page.evaluate(() => Number(document.querySelector("#low").style.getPropertyValue("--low")));
@@ -55,6 +56,10 @@ const picture = async (name) => {
 try {
   await page.goto(url);
   await start();
+  // Every drawing came with the first loading bar, so nothing flashes in later.
+  const late = [];
+  const watch = (r) => { if (r.url().includes("/ui/")) late.push(r.url()); };
+  page.on("request", watch);
   await picture("view-2.5d");
 
   // No bars or numbers unless asked for, and no red edges while healthy.
@@ -171,6 +176,9 @@ try {
     localStorage.setItem(key, JSON.stringify({ ...save, spirit: { x: 7.8, y: 15.8 } }));
   });
 
+  page.off("request", watch);
+  assert.deepEqual(late, []);
+
   // With the network gone, the installed copy still starts, save and all.
   await page.evaluate(() => navigator.serviceWorker.ready);
   server.close();
@@ -213,6 +221,17 @@ try {
   await page.keyboard.press("f");
   await page.locator("#over").waitFor({ state: "hidden" });
   assert.match(await health(), /^100 /);
+
+  // Leaving shows the place while it saves, then the title. Coming back shows it again.
+  await page.locator("#menuButton").click();
+  await page.locator("#tab-Settings").click();
+  await page.locator("#page button", { hasText: "Save and leave" }).click();
+  await page.locator("#place h2", { hasText: "The Greenmantle" }).waitFor();
+  await picture("leave");
+  await page.locator("#title").waitFor();
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("untitled-rpg.save")).place), "greenmantle");
+  await page.locator("#place").waitFor({ state: "hidden" });
+  await start();
   assert.deepEqual(errors, []);
   console.log("The browser game works, online and offline.");
 } catch (e) {

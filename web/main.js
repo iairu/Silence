@@ -4,6 +4,7 @@ import { settings, onChange } from "./settings.js";
 import * as input from "./input.js";
 import * as menu from "./menu.js";
 import * as debug from "./debug.js";
+import * as places from "./places.js";
 import { play, wake } from "./sound.js";
 
 const SAVE = "untitled-rpg.save";
@@ -12,6 +13,11 @@ const root = document.documentElement;
 let playing = false;
 let view = null;
 let mapOpen = false;
+/// The size of the game file, filled in by the build.
+const GAME_SIZE = Number("__GAME_SIZE__");
+/// Every drawing of the interface, filled in by the build.
+const DRAWINGS = [__DRAWINGS__];
+let loaded = false;
 
 const setText = (e, text) => { if (e.textContent !== text) e.textContent = text; };
 
@@ -41,7 +47,7 @@ function apply() {
 
 /// Something lies over the game and takes the keys.
 const busy = () => menu.isOpen() || debug.isOpen();
-const pace = () => game.set_pace(settings.speed, !playing || mapOpen || busy() || document.hidden);
+const pace = () => loaded && game.set_pace(settings.speed, !playing || mapOpen || busy() || document.hidden);
 
 /// The save on this device, or null. Some private windows refuse to answer.
 function stored() {
@@ -187,22 +193,54 @@ function frame() {
   }
   for (const n of JSON.parse(game.take_notes())) happened(n);
   const save = game.take_save();
-  if (save) store(save);
+  if (save) { store(save); left?.(); }
   const now = game.view();
   if (now && now !== shown) {
     const first = !view;
     shown = now;
     view = JSON.parse(now);
     hud();
-    if (first) ready();
+    if (first) entered();
     if (waiting) { waiting = false; menu.draw(); }
   }
 }
 
 function ready() {
-  $("#loading").hidden = true;
-  $("#startButtons").hidden = false;
   setText($("#play"), stored() ? "Continue" : "Play");
+}
+
+/// The first picture of the world is there.
+let entered;
+const world = new Promise((done) => { entered = done; });
+
+const place = () => { try { return JSON.parse(stored()).place; } catch { return ""; } };
+
+/// A player who comes back sees the place they left first.
+async function login() {
+  wake();
+  if (!stored()) return begin();
+  places.show(place(), "login");
+  await places.done();
+  begin();
+}
+
+/// Saves, shows that, and goes back to the title.
+let left;
+async function leave() {
+  menu.close();
+  input.letGo();
+  playing = false;
+  pace();
+  places.show(place(), "leave");
+  const saved = new Promise((done) => { left = done; });
+  game.command('{"do":"save"}');
+  places.progress(0.5);
+  await saved;
+  $("#hud").hidden = true;
+  $("#title").hidden = false;
+  ready();
+  await places.done();
+  $("#play").focus();
 }
 
 function begin() {
@@ -223,6 +261,7 @@ menu.setup({
   closed: () => { pace(); if (playing) $("#game").focus(); },
   debug: () => { menu.close(); openDebug(); },
   playing: () => playing,
+  leave,
   wipe: () => { localStorage.removeItem(SAVE); location.reload(); },
 });
 
@@ -257,7 +296,7 @@ input.listen($("#game"), () => playing && !busy());
 $("#menuButton").addEventListener("click", () => openMenu());
 $("#mapButton").addEventListener("click", () => setMap(!mapOpen));
 $("#near").addEventListener("click", () => input.tap("interact"));
-$("#play").addEventListener("click", begin);
+$("#play").addEventListener("click", login);
 $("#titleSettings").addEventListener("click", () => openMenu("Settings"));
 document.addEventListener("visibilitychange", () => { input.letGo(); pace(); });
 
@@ -288,7 +327,33 @@ async function boot() {
   if (!document.createElement("canvas").getContext("webgl2")) {
     throw new Error("This browser has no WebGL 2, which the game needs to draw.");
   }
-  await init();
+  ready();
+  // One bar for everything: the drawings and letters of every screen, so none of
+  // them appears late, then the game itself.
+  const share = { drawings: 0, game: 0, world: 0 };
+  const tell = (part, done) => {
+    share[part] = done;
+    places.progress(0.2 * share.drawings + 0.65 * share.game + 0.15 * share.world);
+  };
+  await places.first(place(), DRAWINGS);
+  const answer = await fetch(new URL("game_bg.wasm", import.meta.url));
+  if (!answer.ok) throw new Error("The game could not be downloaded.");
+  let bytes = 0;
+  const counted = answer.body.pipeThrough(new TransformStream({
+    transform(part, out) {
+      bytes += part.length;
+      tell("game", Math.min(1, bytes / GAME_SIZE));
+      out.enqueue(part);
+    },
+  }));
+  let drawn = 0;
+  const pictures = DRAWINGS.filter((d) => d.endsWith(".webp"));
+  await Promise.all([
+    init({ module_or_path: new Response(counted, { headers: { "content-type": "application/wasm" } }) }),
+    ...["400", "700"].map((w) => document.fonts.load(`${w} 1rem Gaegu`)),
+    ...pictures.map((d) => places.fetched(d).then(() => tell("drawings", ++drawn / pictures.length))),
+  ]);
+  loaded = true;
   apply();
   onChange(apply);
   const saved = stored();
@@ -302,9 +367,16 @@ async function boot() {
     game.start("");
   }
   frame();
+  await world;
+  tell("world", 1);
+  await places.done();
+  $("#play").focus();
 }
 
 boot().catch((e) => {
   console.error(e);
+  places.done();
+  $("#startButtons").hidden = true;
+  $("#loading").hidden = false;
   setText($("#loading"), "The game could not start. " + (e?.message ?? e));
 });

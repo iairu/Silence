@@ -22,7 +22,7 @@ export function el(tag, props = {}, ...children) {
 const button = (text, on, more = {}) => el("button", { type: "button", on, ...more }, text);
 
 /// A drawing from ui/. The words beside it say the same, so it stays silent.
-export const art = (name, className = "") => el("img", { src: `ui/${name}.webp`, alt: "", className, draggable: false });
+export const art = (name, className = "") => el("img", { src: `ui/${name}.webp`, alt: "", className, draggable: false, decoding: "sync" });
 const icon = (name, bare) => art(name, bare ? "icon bare" : "icon");
 const DRAWN = { "Blade and shield": "sword", Greatsword: "sword", Bow: "bow", Armour: "tunic", Charm: "amulet" };
 export const ABILITY = ["spin", "let-go", "leap", "shout", "ward", "mend", "chorus"];
@@ -184,7 +184,8 @@ function options() {
     slider("Blur radius", "blur", 0.4, 2.6, 0.2),
     game.playing() ? el("div", { className: "setting" }, el("span", {}, "Debug: curves and blur (F2)"), button("Open", () => game.debug(), { "aria-label": "Open the debug panel" })) : null,
     el("h2", {}, "Progress"),
-    el("div", { className: "setting" }, el("span", {}, "Progress is saved on this device."), wipe),
+    el("div", { className: "setting" }, el("span", {}, "Progress is saved on this device."),
+      el("div", { className: "row" }, game.playing() ? button("Save and leave", () => game.leave()) : null, wipe)),
   ].filter(Boolean);
 }
 

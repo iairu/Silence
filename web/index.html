@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>The Untitled RPG</title>
+<title>Silence</title>
 <meta name="claude:search" content="A playable browser action RPG in an early test. The player explores a meadow, parries enemies, stores echoes of their attacks and releases them, collects gear and learns skills. Drawn in 2.5D, with a 2D map and hardly any interface. Works with keyboard, mouse, touch and gamepad.">
 <meta name="description" content="A small action RPG in 2.5D, drawn in brush strokes.">
 <meta name="theme-color" content="#14131c">
@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="menu.css">
 <link rel="stylesheet" href="drawn.css">
+<link rel="stylesheet" href="places.css">
 </head>
 <body>
 <div id="stage"><canvas id="game" aria-label="Game view" tabindex="-1"></canvas></div>
@@ -53,9 +54,9 @@
 </div>
 
 <main id="title">
-  <h1>The Untitled RPG</h1>
-  <p id="loading" role="status">Loading the meadow…</p>
-  <div id="startButtons" hidden>
+  <h1>Silence</h1>
+  <p id="loading" role="status" hidden></p>
+  <div id="startButtons">
     <button id="play" class="big" type="button">Play</button>
     <button id="titleSettings" type="button">Settings</button>
     <button id="install" type="button" hidden>Install for offline play</button>
@@ -69,6 +70,14 @@
   <div id="page" role="tabpanel" tabindex="-1"></div>
   <button id="closeMenu" type="button" aria-label="Back to the game"></button>
 </dialog>
+<section id="place" class="on" aria-live="polite">
+  <img alt="">
+  <h2><span></span></h2>
+  <div class="foot">
+    <p class="say"><span></span><b aria-hidden="true"></b></p>
+    <div class="load" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i></i><img src="ui/place-ember.webp" alt=""></div>
+  </div>
+</section>
 <section id="debug" aria-label="Debug" hidden></section>
 <script type="module" src="main.js"></script>
 </body>
