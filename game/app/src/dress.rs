@@ -5,6 +5,7 @@
 
 use crate::actors::{Kit, turned};
 use crate::flame::Burns;
+use crate::look::Plain;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use rpg_core::who::Who;
@@ -237,7 +238,7 @@ pub fn figure(
     p: &mut ChildSpawnerCommands,
     kit: &Kit,
     d: &Person,
-    face: Option<&Handle<StandardMaterial>>,
+    face: Option<&Handle<Plain>>,
     spirit: bool,
     busy: bool,
 ) {
@@ -353,7 +354,7 @@ fn top_of(
     t: &Tailor,
     p: &mut ChildSpawnerCommands,
     d: &Person,
-    face: Option<&Handle<StandardMaterial>>,
+    face: Option<&Handle<Plain>>,
     skin: &str,
 ) {
     let hair = format!("hair-{}", d.hc);

@@ -2,6 +2,7 @@
 
 use crate::Game;
 use crate::look::Look;
+use crate::look::{Plain, Put};
 use crate::stage::ground;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::prelude::*;
@@ -22,10 +23,10 @@ fn scatter(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
-    mut plain: ResMut<Assets<StandardMaterial>>,
+    mut plain: ResMut<Assets<Plain>>,
 ) {
     let sheet = meshes.add(Rectangle::new(1.0, 1.0));
-    let paint = plain.add(StandardMaterial {
+    let paint = plain.put(StandardMaterial {
         base_color: Color::srgba(1.0, 0.86, 0.52, 0.5),
         base_color_texture: Some(images.add(crate::flame::tongue())),
         unlit: true,

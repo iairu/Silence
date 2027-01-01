@@ -6,6 +6,7 @@
 //! So a flame leans back when one runs and settles when one stops.
 
 use crate::look::Look;
+use crate::look::{Plain, Put};
 use bevy::asset::RenderAssetUsages;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::prelude::*;
@@ -61,8 +62,8 @@ struct Puff {
 struct Hearth {
     sheet: Handle<Mesh>,
     /// From the hottest to the coolest.
-    fire: Vec<Handle<StandardMaterial>>,
-    smoke: Vec<Handle<StandardMaterial>>,
+    fire: Vec<Handle<Plain>>,
+    smoke: Vec<Handle<Plain>>,
 }
 
 const HEATS: usize = 8;
@@ -98,12 +99,12 @@ fn prepare(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
-    mut paints: ResMut<Assets<StandardMaterial>>,
+    mut paints: ResMut<Assets<Plain>>,
 ) {
     let picture = images.add(tongue());
     let mut soft = |colour: [f32; 4], mode| {
         let [r, g, b, a] = colour;
-        paints.add(StandardMaterial {
+        paints.put(StandardMaterial {
             base_color: Color::srgba(r, g, b, a),
             base_color_texture: Some(picture.clone()),
             unlit: true,
@@ -142,13 +143,7 @@ fn burn(
     camera: Single<&GlobalTransform, With<Camera3d>>,
     mut wicks: Query<(Entity, &GlobalTransform, &mut Burns, Has<Children>)>,
     mut puffs: Query<
-        (
-            Entity,
-            &mut Puff,
-            &mut Transform,
-            &mut GlobalTransform,
-            &mut MeshMaterial3d<StandardMaterial>,
-        ),
+        (Entity, &mut Puff, &mut Transform, &mut GlobalTransform, &mut MeshMaterial3d<Plain>),
         (Without<Camera3d>, Without<Burns>),
     >,
     mut lights: Query<&mut PointLight>,

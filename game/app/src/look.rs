@@ -10,7 +10,7 @@ use bevy::pbr::{ExtendedMaterial, MaterialExtension};
 use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 use bevy::render::render_resource::*;
-use bevy::shader::ShaderRef;
+use bevy::shader::{ShaderRef, load_shader_library};
 use rpg_core::land::Land;
 use rpg_core::math::Rng;
 
@@ -57,6 +57,29 @@ impl MaterialExtension for Blob {
 
     fn fragment_shader() -> ShaderRef {
         "embedded://rpg_app/blob.wesl".into()
+    }
+}
+
+/// Things without a painted pattern: faces, glass, fire, rings and birds.
+pub type Plain = ExtendedMaterial<StandardMaterial, Bare>;
+
+#[derive(Asset, AsBindGroup, TypePath, Clone, Default)]
+pub struct Bare {}
+
+impl MaterialExtension for Bare {
+    fn fragment_shader() -> ShaderRef {
+        "embedded://rpg_app/plain.wesl".into()
+    }
+}
+
+/// Puts one of them down.
+pub trait Put {
+    fn put(&mut self, base: StandardMaterial) -> Handle<Plain>;
+}
+
+impl Put for Assets<Plain> {
+    fn put(&mut self, base: StandardMaterial) -> Handle<Plain> {
+        self.add(Plain { base, extension: Bare {} })
     }
 }
 
@@ -531,9 +554,14 @@ pub struct LookPlugin;
 
 impl Plugin for LookPlugin {
     fn build(&self, app: &mut App) {
+        load_shader_library!(app, "sun.wesl");
         embedded_asset!(app, "blob.wesl");
+        embedded_asset!(app, "plain.wesl");
         app.init_resource::<Look>()
-            .add_plugins(MaterialPlugin::<BlobMaterial>::default())
+            .add_plugins((
+                MaterialPlugin::<BlobMaterial>::default(),
+                MaterialPlugin::<Plain>::default(),
+            ))
             .add_systems(PostStartup, follow_look)
             .add_systems(PreUpdate, follow_look)
             .add_systems(Update, tread);

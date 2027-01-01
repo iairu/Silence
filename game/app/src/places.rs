@@ -7,6 +7,7 @@
 use crate::Game;
 use crate::brushwork;
 use crate::look::{BlobMaterial, Grows, Paint};
+use crate::look::{Plain, Put};
 use crate::ripples::Ripples;
 use crate::stage::{Border, Hangs, Hilly, Sky, Stands, campfire, sky};
 use bevy::asset::RenderAssetUsages;
@@ -265,7 +266,7 @@ pub fn raise(
     mut images: ResMut<Assets<Image>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<BlobMaterial>>,
-    mut plain: ResMut<Assets<StandardMaterial>>,
+    mut plain: ResMut<Assets<Plain>>,
 ) {
     let land = game.rules.land();
     // The test level always stands, and the place one left for it waits.
@@ -288,7 +289,7 @@ pub fn raise(
     if let Some(sheet) = paint.sheets.get(1) {
         commands.spawn((
             Mesh3d(shapes.sky.clone()),
-            MeshMaterial3d(plain.add(StandardMaterial {
+            MeshMaterial3d(plain.put(StandardMaterial {
                 base_color_texture: Some(sheet.clone()),
                 unlit: true,
                 cull_mode: None,

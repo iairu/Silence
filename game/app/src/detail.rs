@@ -23,8 +23,11 @@ impl Plugin for DetailPlugin {
 }
 
 const LEVELS: usize = 4;
-/// A stroke that looks shorter than this, as its length by its distance, is replaced.
-const SMALL: [f32; LEVELS - 1] = [0.040, 0.020, 0.010];
+/// How far from the player an ordinary tree changes, as Ondrej set it: in 2.5D and in 3D.
+const LINES: [[f32; LEVELS - 1]; 2] = [[29.0, 48.0, 114.0], [50.0, 75.0, 103.0]];
+/// How far the camera usually is from the player, and how long a stroke of such a tree is.
+const USUAL: [f32; 2] = [18.1, 6.2];
+const STROKE: f32 = 2.4;
 /// Metres from where things begin to blur to where they are as soft as they get.
 const BLURRED: f32 = 22.0;
 /// Shapes with fewer strokes stay as they are.
@@ -153,6 +156,11 @@ fn wear(
     }
 }
 
+/// A distance, made longer where the blur lets a thing do with fewer strokes still.
+fn soft(x: f32, begins: f32, ease: f32) -> f32 {
+    x * (1.0 + ((x - begins) / BLURRED).clamp(0.0, 1.0) * (0.8 + ease))
+}
+
 fn change(
     mut turn: Local<u32>,
     thinner: Res<Thinner>,
@@ -163,22 +171,23 @@ fn change(
     *turn = (*turn + 1) % TURNS;
     let eye = eye.translation();
     let begins = look.blurs_from();
+    let deep = usize::from(look.deep_goal > 0.5);
+    let plain = Look { ease: 0.0, flat_goal: 0.0, ..*look }.blurs_from();
+    let borders = LINES[deep].map(|line| soft(USUAL[deep] + line, plain, 0.0));
     for (e, at, mut mesh, mut wears) in &mut all {
         if e.index_u32() % TURNS != *turn {
             continue;
         }
         let Some((long, shapes)) = thinner.0.get(&wears.shape) else { continue };
         let size = at.affine().matrix3.x_axis.length().max(at.affine().matrix3.y_axis.length());
-        let looks = long * size / eye.distance(at.translation()).max(1.0);
-        // What lies in the blur of the distance can do with fewer strokes still.
-        let far = ((eye.distance(at.translation()) - begins) / BLURRED).clamp(0.0, 1.0);
-        let small = 1.0 + far * (0.8 + look.ease);
-        // It changes back only well past the border, or it would go to and fro.
-        let level = SMALL
+        let far = soft(eye.distance(at.translation()), begins, look.ease);
+        // It changes back only a little past the border, or it would go to and fro.
+        let level = borders
             .iter()
             .enumerate()
-            .filter(|(i, least)| {
-                looks < **least * small * if *i < wears.level { 1.25 } else { 1.0 }
+            .filter(|(i, border)| {
+                let back = if *i < wears.level { 1.06 } else { 1.0 };
+                far * back > **border * long * size / STROKE
             })
             .count();
         if level != wears.level {

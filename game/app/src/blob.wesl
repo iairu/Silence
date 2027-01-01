@@ -13,14 +13,11 @@ import bevy_pbr::render::{
     mesh_functions,
     pbr_bindings,
     mesh_view_bindings::{globals, lights, view},
-    clustered_forward::{unpack_clusterable_object_index_ranges, view_fragment_cluster_index},
-    shadows::fetch_directional_shadow,
-    pbr_lighting::{EnvBRDFApprox, F_AB},
-    pbr_types::PbrInput,
+    pbr_types::{PbrInput, pbr_input_new},
     view_transformations::{direction_view_to_world, position_world_to_clip},
-    pbr_fragment::pbr_input_from_standard_material,
-    pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
+    pbr_functions::{calculate_view, main_pass_post_lighting_processing},
 };
+import package::sun::{Surface, lit};
 
 struct Blob {
     // x: pattern, y: amount, z: where the curve cuts, w: softness
@@ -134,31 +131,21 @@ fn calm_reds(c: vec3<f32>) -> vec3<f32> {
     return calm * calm;
 }
 
-// How bright something of this tone is here. Most things are dull and only the sun shines on
-// them: for those this leaves out all that would not show. What is polished, or close to a
-// lamp, gets the full calculation.
+// How bright something of this tone is here. Most things are dull, and for those the gleam is
+// left out, which would not show.
 fn light_on(pbr: PbrInput, tone: f32) -> f32 {
-    let z = dot(vec4(view.view_from_world[0].z, view.view_from_world[1].z, view.view_from_world[2].z, view.view_from_world[3].z), pbr.world_position);
-    let here = unpack_clusterable_object_index_ranges(view_fragment_cluster_index(pbr.frag_coord.xy, z, pbr.is_orthographic));
-    let lamps = here.first_rect_light_index_offset > here.first_point_light_index_offset;
-    let rough = pbr.material.perceptual_roughness;
-    if lamps || pbr.material.metallic > 0.01 || rough < 0.45 || lights.n_directional_lights != 1u {
-        return grey(apply_pbr_lighting(pbr).rgb);
-    }
-    let to_sun = lights.directional_lights[0].direction_to_light.xyz;
-    let high = clamp(dot(pbr.N, to_sun), 0.0, 1.0);
-    let front = max(dot(pbr.N, pbr.V), 0.0001);
-    var sun = 0.0;
-    if high > 0.0 {
-        let half_way = clamp(dot(to_sun, normalize(to_sun + pbr.V)), 0.0, 1.0);
-        let edge = 2.0 * rough * rough * half_way * half_way - 0.5;
-        let a = 1.0 - high;
-        let b = 1.0 - front;
-        let dull = (1.0 + edge * a * a * a * a * a) * (1.0 + edge * b * b * b * b * b) * 0.3183;
-        sun = high * dull * fetch_directional_shadow(0u, pbr.world_position, pbr.world_normal, z, pbr.frag_coord.xy);
-    }
-    let around = EnvBRDFApprox(vec3(tone), F_AB(1.0, front)).x;
-    return view.exposure * (tone * sun * grey(lights.directional_lights[0].color.rgb) + around * grey(lights.ambient_color.rgb));
+    var s: Surface;
+    s.at = pbr.world_position;
+    s.n = pbr.N;
+    s.built = pbr.world_normal;
+    s.v = pbr.V;
+    s.color = vec3(tone);
+    s.metal = pbr.material.metallic;
+    s.rough = pbr.material.perceptual_roughness;
+    s.shine = select(0.0, 0.04, s.metal > 0.01 || s.rough < 0.45);
+    s.dot = pbr.frag_coord.xy;
+    s.shaded = true;
+    return grey(lit(s));
 }
 
 // The ground is laid down in three coats of strokes as long as a person. Each has the one
@@ -408,7 +395,7 @@ fn vertex(given: Vertex) -> VertexOutput {
 }
 
 @fragment
-fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
+fn fragment(in: VertexOutput) -> FragmentOutput {
     // What stands between the camera and the player opens, with a ragged edge.
     if blob.town.z > 0.5 {
         let eye = view.world_position;
@@ -445,8 +432,19 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 }
     let flat = blob.look.z;
     let is_picture = blob.town.x > 0.5 && blob.town.x < 1.5;
-    var pbr = pbr_input_from_standard_material(in, is_front);
-    var painted_map = pbr.material.base_color.rgb;
+    var pbr = pbr_input_new();
+    pbr.material.flags = pbr_bindings::material.flags;
+    pbr.material.metallic = pbr_bindings::material.metallic;
+    pbr.material.perceptual_roughness = pbr_bindings::material.perceptual_roughness;
+    pbr.frag_coord = in.position;
+    pbr.world_position = in.world_position;
+    pbr.world_normal = in.world_normal;
+    pbr.N = normalize(in.world_normal);
+    pbr.V = calculate_view(in.world_position, view.clip_from_view[3].w == 1.0);
+    var painted_map = vec3(0.0);
+    if is_picture {
+        painted_map = textureSampleBias(pbr_bindings::base_color_texture, pbr_bindings::base_color_sampler, in.uv, view.mip_bias).rgb;
+    }
     if is_picture { painted_map = strokes_over(painted_map, in.world_position.xz, in.uv, flat); }
 
     var uv = in.uv;

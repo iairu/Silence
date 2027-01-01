@@ -6,6 +6,7 @@ use crate::dress;
 use crate::face;
 use crate::fishing;
 use crate::look::{BlobMaterial, Look, Paint};
+use crate::look::{Plain, Put};
 use crate::props;
 use crate::ripples::Wake;
 use crate::stage::{Stands, ground};
@@ -72,22 +73,22 @@ pub struct Kit {
     front: Handle<Mesh>,
     locks: Handle<Mesh>,
     /// The faces of everybody one can play.
-    pub faces: HashMap<&'static str, Handle<StandardMaterial>>,
+    pub faces: HashMap<&'static str, Handle<Plain>>,
     disc: Handle<Mesh>,
     pub ring: Handle<Mesh>,
     fan: Handle<Mesh>,
     strip: Handle<Mesh>,
-    warn_soft: Handle<StandardMaterial>,
+    warn_soft: Handle<Plain>,
     /// Takes its colours from the mesh.
-    fade: Handle<StandardMaterial>,
+    fade: Handle<Plain>,
     /// A round attack one metre wide, for blasts and bolts.
     blast: Handle<Mesh>,
     zones: HashMap<(Foe, Shape, bool), [Handle<Mesh>; 2]>,
-    glow: Handle<StandardMaterial>,
-    bar_back: Handle<StandardMaterial>,
-    bar_fill: Handle<StandardMaterial>,
+    glow: Handle<Plain>,
+    bar_back: Handle<Plain>,
+    bar_fill: Handle<Plain>,
     /// The light over loot, by rarity.
-    pub gleam: [Handle<StandardMaterial>; 5],
+    pub gleam: [Handle<Plain>; 5],
     paint: HashMap<&'static str, Handle<BlobMaterial>>,
 }
 
@@ -207,13 +208,13 @@ fn heat(off: f32) -> Color {
 fn prepare(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut plain: ResMut<Assets<StandardMaterial>>,
+    mut plain: ResMut<Assets<Plain>>,
     mut images: ResMut<Assets<Image>>,
     (paint, shapes): (Res<Paint>, Res<crate::places::Shapes>),
 ) {
-    let faces = dress::heroes().map(|(who, d)| (who, plain.add(face(&mut images, d)))).collect();
+    let faces = dress::heroes().map(|(who, d)| (who, plain.put(face(&mut images, d)))).collect();
     let mut see_through = |c: Color| {
-        plain.add(StandardMaterial {
+        plain.put(StandardMaterial {
             base_color: c,
             unlit: true,
             alpha_mode: AlphaMode::Blend,
@@ -293,7 +294,7 @@ fn settle(
     game: Res<Game>,
     mut cast: ResMut<Cast>,
     mut images: ResMut<Assets<Image>>,
-    mut plain: ResMut<Assets<StandardMaterial>>,
+    mut plain: ResMut<Assets<Plain>>,
 ) {
     let land = game.rules.land();
     if cast.place == Some(land.index()) {
@@ -325,7 +326,7 @@ fn settle(
     }
     for person in &land.people {
         let d = dress::townsperson(&land.id, &person.who);
-        let paint = plain.add(face(&mut images, &d));
+        let paint = plain.put(face(&mut images, &d));
         let size = Transform::from_scale(Vec3::splat(dress::tall(&d, person.at.x)));
         let mut body = Entity::PLACEHOLDER;
         let mut root = commands.spawn(Stands(person.at));
@@ -355,7 +356,7 @@ fn settle(
     }
     for (town, c) in cast_of.chain(bertil) {
         let d = dress::townsperson(town, &c.0);
-        let paint = plain.add(face(&mut images, &d));
+        let paint = plain.put(face(&mut images, &d));
         let size = Transform::from_scale(Vec3::splat(dress::tall(&d, c.1)));
         let mut root = commands.spawn(Stands(V2 { x: c.1, y: c.2 }));
         root.with_children(|p| {
@@ -504,11 +505,11 @@ impl Kit {
     }
 
     /// A painted face, to be put where a head is.
-    pub fn face(&self, paint: &Handle<StandardMaterial>) -> impl Bundle + use<> {
+    pub fn face(&self, paint: &Handle<Plain>) -> impl Bundle + use<> {
         (Mesh3d(self.front.clone()), MeshMaterial3d(paint.clone()), NotShadowCaster)
     }
 
-    fn flat(&self, mesh: &Handle<Mesh>, material: &Handle<StandardMaterial>) -> impl Bundle {
+    fn flat(&self, mesh: &Handle<Mesh>, material: &Handle<Plain>) -> impl Bundle {
         (Mesh3d(mesh.clone()), MeshMaterial3d(material.clone()), NotShadowCaster, NotShadowReceiver)
     }
 }

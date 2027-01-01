@@ -11,6 +11,7 @@ use crate::brushwork;
 use crate::filter::Scene;
 use crate::flame::Burns;
 use crate::look::{BlobMaterial, Grows, Light, Look, Paint, smooth};
+use crate::look::{Plain, Put};
 use crate::places::Shapes;
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::Exposure;
@@ -127,7 +128,7 @@ fn build(
     mut commands: Commands,
     mut images: ResMut<Assets<Image>>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut plain: ResMut<Assets<StandardMaterial>>,
+    mut plain: ResMut<Assets<Plain>>,
     mut water: ResMut<Assets<StandardWaterMaterial>>,
     paint: Res<Paint>,
     shapes: Res<Shapes>,
@@ -293,7 +294,7 @@ fn build(
         let z = -3.0 + 9.0 * (i as f32 * 1.9).sin();
         commands.spawn((
             Mesh3d(shaft.clone()),
-            MeshMaterial3d(plain.add(StandardMaterial {
+            MeshMaterial3d(plain.put(StandardMaterial {
                 base_color: Color::linear_rgb(0.26, 0.21, 0.11),
                 base_color_texture: Some(soft.clone()),
                 unlit: true,

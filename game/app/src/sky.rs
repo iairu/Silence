@@ -3,6 +3,7 @@
 use crate::Game;
 use crate::filter::Glare;
 use crate::look::{Look, smooth};
+use crate::look::{Plain, Put};
 use crate::stage::ground;
 use bevy::asset::RenderAssetUsages;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
@@ -37,13 +38,13 @@ fn hang(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
-    mut plain: ResMut<Assets<StandardMaterial>>,
+    mut plain: ResMut<Assets<Plain>>,
 ) {
     let sheet = images.add(painted_sun());
     commands.spawn((
         Sun,
         Mesh3d(meshes.add(Rectangle::new(1.0, 1.0))),
-        MeshMaterial3d(plain.add(StandardMaterial {
+        MeshMaterial3d(plain.put(StandardMaterial {
             base_color_texture: Some(sheet),
             unlit: true,
             alpha_mode: AlphaMode::Blend,
@@ -55,7 +56,7 @@ fn hang(
         Visibility::Hidden,
     ));
     let bird = meshes.add(wings());
-    let dark = plain.add(StandardMaterial {
+    let dark = plain.put(StandardMaterial {
         base_color: Color::srgb(0.16, 0.13, 0.22),
         unlit: true,
         cull_mode: None,

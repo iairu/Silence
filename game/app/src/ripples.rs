@@ -1,6 +1,7 @@
 //! Rings on the water around whatever stands in it.
 
 use crate::look::{Look, smooth};
+use crate::look::{Plain, Put};
 use bevy::asset::RenderAssetUsages;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::prelude::*;
@@ -23,7 +24,7 @@ const RINGS: usize = 3;
 #[derive(Resource)]
 pub struct Ripples {
     sheet: Handle<Mesh>,
-    paints: [Handle<StandardMaterial>; RINGS],
+    paints: [Handle<Plain>; RINGS],
 }
 
 /// The rings around whoever wades.
@@ -54,11 +55,11 @@ fn paint(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
-    mut plain: ResMut<Assets<StandardMaterial>>,
+    mut plain: ResMut<Assets<Plain>>,
 ) {
     let sheet = images.add(ring());
     let mut paint = || {
-        plain.add(StandardMaterial {
+        plain.put(StandardMaterial {
             base_color_texture: Some(sheet.clone()),
             unlit: true,
             alpha_mode: AlphaMode::Blend,
@@ -115,7 +116,7 @@ fn spread(
     time: Res<Time>,
     look: Res<Look>,
     ripples: Res<Ripples>,
-    mut plain: ResMut<Assets<StandardMaterial>>,
+    mut plain: ResMut<Assets<Plain>>,
     mut rings: Query<(&Ring, &mut Transform)>,
 ) {
     // Water never stands still, not even with calm motion. Then it is only slower.
@@ -125,7 +126,7 @@ fn spread(
         if let Some(mut m) = plain.get_mut(paint) {
             let a = age(i);
             let seen = (a * 6.0).min(1.0) * (1.0 - a) * (1.0 - look.flat);
-            m.base_color = Color::srgba(1.0, 1.0, 1.0, 0.75 * seen);
+            m.base.base_color = Color::srgba(1.0, 1.0, 1.0, 0.75 * seen);
         }
     }
     for (Ring(i, wide, turn), mut at) in &mut rings {

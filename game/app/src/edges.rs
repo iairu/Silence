@@ -8,6 +8,7 @@ use crate::Game;
 use crate::actors::Kit;
 use crate::bridge::with;
 use crate::look::{BlobMaterial, Look, Paint, sheet, smooth};
+use crate::look::{Plain, Put};
 use crate::places::Shapes;
 use crate::ripples::Ripples;
 use crate::stage::Stands;
@@ -125,7 +126,7 @@ struct Mason<'a> {
     shapes: &'a Shapes,
     /// The paint of the nearest trees.
     leaf: Handle<BlobMaterial>,
-    glass: &'a Handle<StandardMaterial>,
+    glass: &'a Handle<Plain>,
     ripples: &'a Ripples,
 }
 
@@ -265,7 +266,7 @@ fn surround(
     mut standing: Local<Option<usize>>,
     old: Query<Entity, With<Around>>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut plain: ResMut<Assets<StandardMaterial>>,
+    mut plain: ResMut<Assets<Plain>>,
     mut gates: ResMut<Assets<GateMaterial>>,
 ) {
     let land = game.rules.land();
@@ -275,7 +276,7 @@ fn surround(
     }
     *standing = Some(land.index());
     old.iter().for_each(|e| commands.entity(e).despawn());
-    let glass = plain.add(StandardMaterial {
+    let glass = plain.put(StandardMaterial {
         base_color: Color::srgba(0.72, 0.90, 0.96, 0.28),
         alpha_mode: AlphaMode::Blend,
         perceptual_roughness: 0.08,

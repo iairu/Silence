@@ -12,6 +12,8 @@ const root = join(import.meta.dirname, "..");
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm", ".json": "application/json" };
 const server = createServer(async (ask, answer) => {
   const path = new URL(ask.url, "http://x").pathname;
+  // The page must not prepare anything here, or what it knows already would count as used.
+  if (path === "/shaders.json") return answer.end('{"parts":[],"programs":[]}');
   try {
     const file = await readFile(join(root, "dist", path.endsWith("/") ? path + "index.html" : path));
     answer.writeHead(200, { "content-type": TYPES[extname(path) || ".html"] ?? "application/octet-stream" }).end(file);
@@ -38,7 +40,7 @@ await settle();
 await page.keyboard.press("v");
 await page.waitForTimeout(1500);
 await page.evaluate(() => window.game.command('{"do":"know_all"}'));
-for (const place of [6, 23]) {
+for (const place of [6, 23, 52, 30]) {
   await page.evaluate((place) => window.game.command(JSON.stringify({ do: "go", place })), place);
   await page.waitForTimeout(800);
   await settle();
