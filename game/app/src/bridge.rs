@@ -19,6 +19,8 @@ pub struct Bridge {
     pub filter: Option<Filter>,
     pub speed: f32,
     pub paused: bool,
+    /// Something covers the whole world, so it need not be drawn.
+    pub covered: bool,
     pub start_from: Option<Save>,
     pub view: String,
     pub notes: Vec<String>,
@@ -106,21 +108,23 @@ pub fn set_look(
     });
 }
 
-/// Colour curves and blurs for the whole picture: red, green and blue for each
-/// step from black to white, then the channel and size of the blur up and down
-/// and of the one left and right, then the opacity of both. Anything else is ignored.
+/// Colour curves for the whole picture: red, green and blue for each step from
+/// black to white. Then its two layers, blurred up and down and left and right:
+/// channel, size, opacity, saturation, strength of the gradient map and the
+/// map's dark, middle and light colour. Anything else is ignored.
 #[wasm_bindgen]
-pub fn set_filter(table: &[f32], blur: &[f32]) {
-    if let Some(filter) = Filter::read(table, blur) {
+pub fn set_filter(table: &[f32], layers: &[f32]) {
+    if let Some(filter) = Filter::read(table, layers) {
         with(|b| b.filter = Some(filter));
     }
 }
 
 #[wasm_bindgen]
-pub fn set_pace(speed: f32, paused: bool) {
+pub fn set_pace(speed: f32, paused: bool, covered: bool) {
     with(|b| {
         b.speed = if speed.is_finite() { speed.clamp(0.3, 1.0) } else { 1.0 };
         b.paused = paused;
+        b.covered = covered;
     });
 }
 

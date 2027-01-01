@@ -55,6 +55,7 @@ fn run() {
             actors::ActorsPlugin,
         ))
         .add_systems(PreUpdate, advance)
+        .add_systems(Update, rest_eyes)
         .add_systems(Last, tell_page)
         .run();
 }
@@ -96,6 +97,14 @@ fn advance(time: Res<Time>, mut game: ResMut<Game>, mut look: ResMut<Look>) {
     game.events = std::mem::take(&mut game.rules.events);
     if game.events.iter().any(|e| matches!(e, Event::Parried { .. })) {
         game.slow = 0.14;
+    }
+}
+
+/// Draws nothing while the main menu covers the world. That saves the battery.
+fn rest_eyes(mut camera: Single<&mut Camera, With<Camera3d>>) {
+    let open = with(|b| !b.covered);
+    if camera.is_active != open {
+        camera.is_active = open;
     }
 }
 

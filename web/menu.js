@@ -22,10 +22,10 @@ export function el(tag, props = {}, ...children) {
 const button = (text, on, more = {}) => el("button", { type: "button", on, ...more }, text);
 
 /// A drawing from ui/. The words beside it say the same, so it stays silent.
-const art = (name, className = "") => el("img", { src: `ui/${name}.webp`, alt: "", className, draggable: false });
+export const art = (name, className = "") => el("img", { src: `ui/${name}.webp`, alt: "", className, draggable: false, decoding: "sync" });
 const icon = (name, bare) => art(name, bare ? "icon bare" : "icon");
 const DRAWN = { "Blade and shield": "sword", Greatsword: "sword", Bow: "bow", Armour: "tunic", Charm: "amulet" };
-const ABILITY = ["spin", "let-go", "leap", "shout", "ward", "mend", "chorus"];
+export const ABILITY = ["spin", "let-go", "leap", "shout", "ward", "mend", "chorus"];
 
 export function setup(api) {
   game = api;
@@ -158,14 +158,8 @@ function toggle(label, key) {
     el("button", { type: "button", className: "switch", role: "switch", "aria-label": label, "aria-checked": settings[key],
       on: () => { change({ [key]: !settings[key] }); draw(); } }));
 }
-let sure = false;
 
 function options() {
-  const wipe = button(sure ? "Yes, delete my progress" : "Start over", () => {
-    if (sure) game.wipe();
-    sure = !sure;
-    draw();
-  });
   return [
     toggle("Bars and numbers", "bars"),
     choice("Game speed", "speed", [["Full", 1], ["85%", 0.85], ["70%", 0.7], ["50%", 0.5]]),
@@ -184,7 +178,8 @@ function options() {
     slider("Blur radius", "blur", 0.4, 2.6, 0.2),
     game.playing() ? el("div", { className: "setting" }, el("span", {}, "Debug: curves and blur (F2)"), button("Open", () => game.debug(), { "aria-label": "Open the debug panel" })) : null,
     el("h2", {}, "Progress"),
-    el("div", { className: "setting" }, el("span", {}, "Progress is saved on this device."), wipe),
+    el("div", { className: "setting" }, el("span", {}, "Progress is saved on this device."),
+      game.playing() ? button("Save and leave", () => game.leave()) : null),
   ].filter(Boolean);
 }
 

@@ -4,6 +4,8 @@ import { settings, onChange } from "./settings.js";
 import * as input from "./input.js";
 import * as menu from "./menu.js";
 import * as debug from "./debug.js";
+import * as places from "./places.js";
+import * as title from "./title.js";
 import { play, wake } from "./sound.js";
 
 const SAVE = "untitled-rpg.save";
@@ -12,6 +14,11 @@ const root = document.documentElement;
 let playing = false;
 let view = null;
 let mapOpen = false;
+/// The size of the game file, filled in by the build.
+const GAME_SIZE = Number("__GAME_SIZE__");
+/// Every drawing of the interface, filled in by the build.
+const DRAWINGS = [__DRAWINGS__];
+let loaded = false;
 
 const setText = (e, text) => { if (e.textContent !== text) e.textContent = text; };
 
@@ -41,7 +48,7 @@ function apply() {
 
 /// Something lies over the game and takes the keys.
 const busy = () => menu.isOpen() || debug.isOpen();
-const pace = () => game.set_pace(settings.speed, !playing || mapOpen || busy() || document.hidden);
+const pace = () => loaded && game.set_pace(settings.speed, !playing || mapOpen || busy() || document.hidden, title.isOpen() && !places.isOpen());
 
 /// The save on this device, or null. Some private windows refuse to answer.
 function stored() {
@@ -122,7 +129,7 @@ function spells(v) {
     box.append(...v.abilities.map((a, i) => {
       const b = document.createElement("button");
       b.type = "button";
-      b.append(Object.assign(document.createElement("b"), { textContent: a.keys }), a.name);
+      b.append(menu.art(menu.ABILITY[i]), Object.assign(document.createElement("b"), { textContent: a.keys.replace(" or ", "/") }), a.name);
       b.addEventListener("click", () => { input.tap("ability" + i); $("#game").focus(); });
       return b;
     }));
@@ -187,28 +194,104 @@ function frame() {
   }
   for (const n of JSON.parse(game.take_notes())) happened(n);
   const save = game.take_save();
-  if (save) store(save);
+  if (save) { store(save); left?.(); }
   const now = game.view();
   if (now && now !== shown) {
     const first = !view;
     shown = now;
     view = JSON.parse(now);
     hud();
-    if (first) ready();
+    if (first) entered();
     if (waiting) { waiting = false; menu.draw(); }
   }
 }
 
-function ready() {
-  $("#loading").hidden = true;
-  $("#startButtons").hidden = false;
-  setText($("#play"), stored() ? "Continue" : "Play");
+/// The first picture of the world is there.
+let entered;
+const world = new Promise((done) => { entered = done; });
+
+const place = () => { try { return JSON.parse(stored()).place; } catch { return ""; } };
+
+/// Asks over the main menu. Without `yes` it only tells something.
+function ask(text, yes, no) {
+  const box = $("#ask");
+  setText($("#askText"), text);
+  $("#askYes").hidden = !yes;
+  setText($("#askYes"), yes ?? "");
+  setText($("#askNo"), no);
+  box.showModal();
+  $("#askNo").focus();
+  return new Promise((done) => {
+    const answer = (sure) => { box.onclose = null; box.close(); done(sure); };
+    $("#askYes").onclick = () => answer(true);
+    $("#askNo").onclick = () => answer(false);
+    box.onclose = () => done(false);
+  });
+}
+
+const apple = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+let install = null;
+
+/// The main menu. It is built anew each time, and gone while the game is played.
+function showTitle() {
+  title.open({
+    place: stored() && (places.PLACES[place()] ?? places.PLACES.greenmantle).name,
+    offline: Boolean(install) || (apple && navigator.standalone !== true),
+    choose: {
+      continue: login,
+      new: fresh,
+      settings: () => openMenu("Settings"),
+      offline: async () => {
+        if (!install) return ask("To play offline, tap Share and then Add to Home Screen.", null, "All right");
+        const asked = install;
+        install = null;
+        await asked.prompt();
+        showTitle();
+      },
+    },
+  });
+}
+
+/// A player who comes back sees the place they left first.
+async function login() {
+  wake();
+  places.show(place(), "login");
+  pace();
+  await places.done(begin);
+}
+
+async function fresh() {
+  wake();
+  if (stored()) {
+    if (!await ask("Start a new journey? The one you have will be lost.", "Start anew", "Keep mine")) return;
+    game.command('{"do":"begin"}');
+    waiting = true;
+  }
+  begin();
+}
+
+/// Saves, shows that, and goes back to the main menu.
+let left;
+async function leave() {
+  menu.close();
+  input.letGo();
+  playing = false;
+  pace();
+  places.show(place(), "leave");
+  const saved = new Promise((done) => { left = done; });
+  game.command('{"do":"save"}');
+  places.progress(0.5);
+  await saved;
+  await places.done(() => {
+    $("#hud").hidden = true;
+    showTitle();
+  });
+  pace();
 }
 
 function begin() {
   playing = true;
-  wake();
-  $("#title").hidden = true;
+  title.close();
   $("#hud").hidden = false;
   $("#game").focus();
   showGoal();
@@ -223,7 +306,7 @@ menu.setup({
   closed: () => { pace(); if (playing) $("#game").focus(); },
   debug: () => { menu.close(); openDebug(); },
   playing: () => playing,
-  wipe: () => { localStorage.removeItem(SAVE); location.reload(); },
+  leave,
 });
 
 const openDebug = () => { input.letGo(); debug.open(); pace(); };
@@ -257,8 +340,6 @@ input.listen($("#game"), () => playing && !busy());
 $("#menuButton").addEventListener("click", () => openMenu());
 $("#mapButton").addEventListener("click", () => setMap(!mapOpen));
 $("#near").addEventListener("click", () => input.tap("interact"));
-$("#play").addEventListener("click", begin);
-$("#titleSettings").addEventListener("click", () => openMenu("Settings"));
 document.addEventListener("visibilitychange", () => { input.letGo(); pace(); });
 
 $("#spellsButton").addEventListener("click", () => {
@@ -278,17 +359,40 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
 }
 addEventListener("beforeinstallprompt", (e) => {
   e.preventDefault();
-  $("#install").hidden = false;
-  $("#install").onclick = () => { e.prompt(); $("#install").hidden = true; };
+  install = e;
+  if (title.isOpen()) showTitle();
 });
-const apple = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-$("#installHint").hidden = !apple || navigator.standalone === true;
 
 async function boot() {
   if (!document.createElement("canvas").getContext("webgl2")) {
     throw new Error("This browser has no WebGL 2, which the game needs to draw.");
   }
-  await init();
+  // One bar for everything: the drawings and letters of every screen, so none of
+  // them appears late, then the game itself.
+  const share = { drawings: 0, game: 0, world: 0 };
+  const tell = (part, done) => {
+    share[part] = done;
+    places.progress(0.2 * share.drawings + 0.65 * share.game + 0.15 * share.world);
+  };
+  await places.first(place(), DRAWINGS);
+  const answer = await fetch(new URL("game_bg.wasm", import.meta.url));
+  if (!answer.ok) throw new Error("The game could not be downloaded.");
+  let bytes = 0;
+  const counted = answer.body.pipeThrough(new TransformStream({
+    transform(part, out) {
+      bytes += part.length;
+      tell("game", Math.min(1, bytes / GAME_SIZE));
+      out.enqueue(part);
+    },
+  }));
+  let drawn = 0;
+  const pictures = DRAWINGS.filter((d) => d.endsWith(".webp"));
+  await Promise.all([
+    init({ module_or_path: new Response(counted, { headers: { "content-type": "application/wasm" } }) }),
+    ...["400", "700"].map((w) => document.fonts.load(`${w} 1rem Gaegu`)),
+    ...pictures.map((d) => places.fetched(d).then(() => tell("drawings", ++drawn / pictures.length))),
+  ]);
+  loaded = true;
   apply();
   onChange(apply);
   const saved = stored();
@@ -302,9 +406,15 @@ async function boot() {
     game.start("");
   }
   frame();
+  await world;
+  tell("world", 1);
+  await places.done(showTitle);
+  pace();
 }
 
 boot().catch((e) => {
   console.error(e);
+  places.done();
+  $("#loading").hidden = false;
   setText($("#loading"), "The game could not start. " + (e?.message ?? e));
 });

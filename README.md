@@ -1,4 +1,4 @@
-# The Untitled RPG
+# Silence
 
 A small action RPG in 2.5D, drawn in brush strokes. Only the map is 2D. It runs in the
 browser, on phones too, and works offline once installed.
@@ -26,9 +26,11 @@ Where to change something:
 - Weapons and echoes: `game/core/src/combat.rs`
 - Gradient maps, patterns and blend modes of each thing: `game/app/src/recipes.rs`
 - Things built out of strokes, edges included: `game/app/src/brushwork.rs`
-- The menu screens: `web/menu.js`, `web/menu.css`; their drawings in `web/ui` come from `scripts/interface.py`
+- The painting shown while logging in and leaving, one per place: `web/places.js`, `web/places.css`, `web/ui/places`
+- The main menu "By the fire": `web/title.js`, `web/title.css`, `web/ui/title`
+- The menu screens: `web/menu.js`, `web/menu.css`; the drawn look of everything else: `web/drawn.css`; all drawings in `web/ui` come from `scripts/interface.py`
 - Brush strokes cut from Ondrej's art: `scripts/strokes.py` (sheets) and `scripts/dabs.py` (single ones)
-- Colour curves and channel blur over the whole picture: `web/debug.js` (debug panel, F2), `game/app/src/filter.rs`
+- Colour curves, blurred layers and their gradient maps over the whole picture: `web/debug.js` (debug panel, F2), `game/app/src/filter.rs`
 - Blur masks and how they are drawn: `game/app/src/look.rs`, `game/app/src/blob.wesl`
 
 ## Run it
