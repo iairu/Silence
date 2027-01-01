@@ -86,8 +86,9 @@ function card(item, view, ...actions) {
   return el("div", { className: "item r" + item.rarity },
     icon(DRAWN[item.kind] ?? "sword"),
     el("strong", {}, item.name),
-    el("small", {}, [item.junk ? "Junk" : view.rarities[item.rarity], item.own ? "yours from the start" : item.kind, `power ${item.power}`].join(" · ")),
+    el("small", {}, [item.junk ? "Junk" : view.rarities[item.rarity] ?? "Legendary", item.own ? "yours from the start" : item.kind, `power ${item.power}`].join(" · ")),
     item.trait && el("small", {}, item.trait),
+    item.sign && el("small", { className: "sign" }, [item.past, item.sign].filter(Boolean).join(". ") + "."),
     actions.length ? el("div", { className: "row" }, ...actions) : null);
 }
 

@@ -8,6 +8,7 @@ use crate::combat::Shape;
 use crate::enemy::{Enemy, Foe, Mood};
 use crate::items::{Item, Kind, Rarity};
 use crate::math::{V2, v2};
+use crate::past::Past;
 use crate::world::{Drop, Event, Loot, World};
 
 /// Where it stands: the key of the place, and how far from its middle.
@@ -69,7 +70,8 @@ impl World {
         }
         let id = self.id();
         let (kind, rarity) = (Kind::Greatsword, Rarity::Common);
-        let item = Item { id, kind, rarity, power: POWER, special: None, junk: true };
+        let past = Past::roll(rarity, true, &mut self.rng);
+        let item = Item { id, kind, rarity, power: POWER, special: None, junk: true, past };
         self.drops.push(Drop { id, at, loot: Loot::Item(item) });
     }
 

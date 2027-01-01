@@ -8,6 +8,7 @@ use crate::items::*;
 use crate::land::{Land, MEADOW, NOONSTEAD, SHALLOW, go, hard, keep_out, lands};
 use crate::leaving::Clue;
 use crate::math::*;
+use crate::past::{Deeds, Past};
 use crate::player::*;
 use crate::quest::{Progress, Step};
 use crate::seeds::{Lob, Plant, Seed};
@@ -412,6 +413,7 @@ pub struct World {
     pub(crate) hand: f32,
     /// Nothing is left on this road that bites, and people have come along.
     pub(crate) quiet: bool,
+    pub(crate) deeds: Deeds,
     pub(crate) blow: Option<Blow>,
     /// A setting: nobody in a town can be struck.
     pub gentle: bool,
@@ -481,6 +483,7 @@ impl World {
             cheered: false,
             hand: 0.0,
             quiet: false,
+            deeds: Deeds::default(),
             blow: None,
             gentle: false,
             ended: 0.0,
@@ -709,7 +712,7 @@ impl World {
         if self.sign().is_some() {
             return Some("Look closer");
         }
-        if let Some((_, spot)) = self.spot().filter(|s| !s.1.near.is_empty()) {
+        if let Some((_, spot)) = self.spot_first() {
             return Some(&spot.does);
         }
         if self.person().is_some() {
@@ -864,6 +867,10 @@ impl World {
     fn obey(&mut self, c: Command) {
         match c {
             Command::Equip { id } => {
+                let weapon = self.hero.bag.iter().any(|i| i.id == id && i.kind.fights());
+                if weapon && self.clings() {
+                    return;
+                }
                 self.hero.equip(id);
                 self.body.act = Act::Free;
             }
@@ -986,6 +993,7 @@ impl World {
         }
         self.listen();
         self.come_along();
+        self.remember();
         self.expel();
         self.time_runs();
         self.notice = self.notice.or(self.hand_notice());
@@ -1100,7 +1108,7 @@ impl World {
         if input.eat && self.hero.meals > 0 && self.body.health < max_health {
             self.hero.meals -= 1;
             let feast = self.hero.has(Trait::Feast);
-            self.body.healing += if feast { 60.0 } else { 40.0 };
+            self.body.healing += if feast { 60.0 } else { 40.0 } * self.meal();
             if feast {
                 self.body.stamina = 100.0;
             }
@@ -1176,9 +1184,12 @@ impl World {
                 // Two knives are quicker with every blow.
                 let more = if self.hero.weapon.kind == Kind::Knives { blow } else { 0 };
                 let quick = quick * self.body.haste * (1.0 + 0.15 * more as f32);
-                let t = t + quick;
-                let mut landed = landed;
                 let round = blow == 2;
+                let there = t >= m.light_time * 0.35;
+                let late = round && there && !landed && self.late(self.body.late, input.attack);
+                self.body.late = if late { self.body.late + STEP } else { self.body.late };
+                let t = if late { t } else { t + quick };
+                let mut landed = landed;
                 // Each blow carries the body a little further, never into the enemy.
                 let at = self.body.at;
                 let ahead = at + self.body.facing * 0.9;
@@ -1186,17 +1197,21 @@ impl World {
                 if !landed && !m.ranged && !blocked {
                     self.body.at += self.body.facing * (0.6 * quick / (m.light_time * 0.35));
                 }
-                if !landed && t >= m.light_time * 0.35 {
+                if !landed && !late && t >= m.light_time * 0.35 {
                     landed = true;
                     self.body.haste = 1.0;
                     self.make_noise(if self.hero.weapon.kind == Kind::Bell { 12.0 } else { 4.0 });
                     if round {
                         self.goals.rounds += 1;
                         self.body.now = Move::Round;
+                        self.deeds.more = self.late_blow(self.body.late);
                         self.third(&m);
+                        (self.deeds.more, self.body.late) = (0.0, 0.0);
+                        self.body.queued |= self.once_more();
                     } else {
                         self.body.now = Move::Chain;
-                        self.strike(m.light_mult, m.light_reach, m.arc, false);
+                        let more = self.on_the_run();
+                        self.strike(m.light_mult * more, m.light_reach, m.arc, false);
                     }
                 }
                 self.body.act = if t < m.light_time {
@@ -1253,7 +1268,8 @@ impl World {
                 let t = t + quick;
                 if input.attack {
                     self.body.act = Act::Charging { t };
-                } else if t >= m.charge_time && self.spend(20.0) {
+                } else if t >= self.aims(m.charge_time) && self.spend(20.0) {
+                    self.body.late = self.aimed(t, m.charge_time) - 1.0;
                     self.body.act = Act::Heavy { t: 0.0, landed: false };
                 } else {
                     // Let go too early: a quick attack instead of nothing.
@@ -1278,7 +1294,8 @@ impl World {
                         _ => 1,
                     };
                     for _ in 0..times {
-                        self.strike(m.heavy_mult / times as f32, m.heavy_reach, arc, true);
+                        let more = 1.0 + std::mem::take(&mut self.body.late);
+                        self.strike(m.heavy_mult * more / times as f32, m.heavy_reach, arc, true);
                     }
                     self.release(usize::MAX);
                     if std::mem::take(&mut self.body.finisher) {
@@ -1322,6 +1339,7 @@ impl World {
         if wade > 0.0 {
             slow *= if wade > SHALLOW { 0.3 } else { 0.75 };
         }
+        let slow = slow * self.past_speed();
         let mut speed = 5.0 * slow * self.body.tempo();
         if input.sprint && push > 0.1 && self.body.act == Act::Free {
             let in_fight = self.body.fight > 0.0;
@@ -1652,7 +1670,7 @@ impl World {
     /// `by` is the kind of blow, for those who learn from it.
     pub(crate) fn hit_foe(&mut self, i: usize, damage: f32, heavy: bool, push: f32, by: Shape) {
         self.flow();
-        let spread = 0.95 + 0.1 * self.rng.unit();
+        let (spread, before) = (0.95 + 0.1 * self.rng.unit(), self.past_blow(i));
         let f = &mut self.foes[i];
         if f.foe == Foe::Bees {
             // Nothing to hit. They are only gone for a moment.
@@ -1675,7 +1693,7 @@ impl World {
                 return;
             }
         }
-        let mut d = damage * spread;
+        let mut d = damage * spread * before;
         if self.body.finisher {
             d *= 2.0;
         }
@@ -1796,6 +1814,11 @@ impl World {
                 self.shots.retain(|s| s.friendly);
                 self.drop_item(f.at + v2(-0.8, 0.5), Kind::Charm, Rarity::Epic);
                 self.drop_item(f.at + v2(0.8, 0.5), Kind::Armor, Rarity::Rare);
+            } else if let Some((kind, story)) = self.carried_here().filter(|_| f.pack == LEADER) {
+                self.drop_item(f.at, kind, Rarity::Legendary);
+                if let Some(Loot::Item(i)) = self.drops.last_mut().map(|d| &mut d.loot) {
+                    i.past = Some(Past::new(story));
+                }
             } else if self.rng.chance(self.tuning.loot_chance) {
                 let kind = Kind::any(&mut self.rng);
                 let roll = self.rng.unit();
@@ -1807,7 +1830,9 @@ impl World {
                 self.drop_item(f.at, kind, rarity);
             } else {
                 let id = self.id();
-                self.drops.push(Drop { id, at: f.at, loot: Loot::Scrap(Rarity::Common) });
+                for _ in 0..self.past_coins() {
+                    self.drops.push(Drop { id, at: f.at, loot: Loot::Scrap(Rarity::Common) });
+                }
             }
             self.gain(f.foe.stats().xp);
             self.settle();
@@ -1881,7 +1906,7 @@ impl World {
             self.look_closer(exit);
             return;
         }
-        let beside = self.spot().filter(|s| !s.1.near.is_empty());
+        let beside = self.spot_first();
         if let Some(i) = self.person().filter(|_| beside.is_none()) {
             self.body.facing = (self.land().people[i].at - self.body.at).norm();
             self.talk = Some(self.greet(i));
@@ -2058,6 +2083,7 @@ impl World {
         let row = (self.foes[i].foe == Foe::Even).then(|| self.row(i, target));
         let wet = self.land().wet(self.foes[i].at);
         let twin = self.twin(i).map(|k| self.foes[k].at);
+        let shaky = self.seen_from();
         let f = &mut self.foes[i];
         let (stats, size, damage) = (f.foe.stats(), f.size(), f.damage());
         if f.foe == Foe::Listener {
@@ -2095,7 +2121,7 @@ impl World {
                     if dist < stats.sight {
                         f.facing = to.norm();
                     }
-                } else if dist < stats.sight {
+                } else if dist < stats.sight + if f.foe.heavy() { shaky } else { 0.0 } {
                     f.mood = Mood::Chase;
                 }
             }
@@ -2401,6 +2427,7 @@ impl World {
         if self.hero.knows("open_ear") {
             window *= 1.4;
         }
+        window *= self.past_parry();
         let mut through = self.tuning.enemy_damage * self.hero.softness();
         let warded = self.body.ward > 0.0;
         match self.body.act {
@@ -2446,6 +2473,8 @@ impl World {
         self.events.push(Event::Hurt { at, amount: amount as u32 });
         if self.body.health <= 0.0 {
             self.fall();
+        } else {
+            self.slip();
         }
         false
     }

@@ -237,6 +237,8 @@ fn item(i: &rpg_core::items::Item, who: Who) -> Value {
         "kind": i.kind.name(),
         "rarity": i.rarity as usize,
         "junk": i.junk,
+        "sign": i.past.as_ref().map(|p| p.story.sign()),
+        "past": i.past.as_ref().filter(|p| p.told() && !p.story.large()).map(|p| p.story.name()),
         "power": i.power,
         "trait": i.special.map(|t| t.text()),
         "moves": i.kind.fights().then(|| {

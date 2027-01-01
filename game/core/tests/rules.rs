@@ -6,7 +6,7 @@ use rpg_core::items::*;
 use rpg_core::land::{Land, MEADOW, NOONSTEAD, SHALLOW, keep_out};
 use rpg_core::math::{Rng, V2, v2};
 use rpg_core::player::Act;
-use rpg_core::quest::QUESTS;
+use rpg_core::quest::{QUESTS, Quest};
 use rpg_core::talk::Topic;
 use rpg_core::who::Who;
 use rpg_core::{Command, Event, Input, World};
@@ -800,7 +800,16 @@ fn go_to(w: &mut World, place: &str) {
 
 /// Walks up to somebody and begins a conversation.
 fn approach(w: &mut World, who: &str) {
-    let person = w.land().people.iter().find(|p| p.who == who).expect(who);
+    let i = w.land().people.iter().position(|p| p.who == who).expect(who);
+    let person = &w.land().people[i];
+    if !w.there(i) {
+        // They come along once everything here is beaten, while the player is far away.
+        w.foes.iter_mut().for_each(|f| f.health = 0.0);
+        w.step(WALK);
+        let far = |e: &&rpg_core::land::Exit| e.come.dist(person.at) > 20.0;
+        w.body.at = w.land().exits.iter().find(far).unwrap().come;
+        w.step(WALK);
+    }
     w.foes.clear();
     w.talk = None;
     w.body.fight = 0.0;
@@ -850,8 +859,10 @@ fn take_on(i: usize) -> World {
         return w;
     }
     if q.side && q.place != q.town {
-        approach(&mut w, &q.giver);
-        assert!(!bring_up(&mut w, Topic::Quest), "nobody has heard of that road yet");
+        if QUESTS.iter().filter(|o| o.giver == q.giver && o.town == q.town).count() == 1 {
+            approach(&mut w, &q.giver);
+            assert!(!bring_up(&mut w, Topic::Quest), "nobody has heard of that road yet");
+        }
         w.heard.ways.push(q.place.clone());
     }
     // One thing at a time from each person.
@@ -927,7 +938,8 @@ fn answers(i: usize) {
         }
         // Somebody with one more thing on their mind comes to that first.
         let next = QUESTS[i + 1..].iter().find(|n| n.giver == q.giver && n.town == q.town);
-        let next = next.filter(|_| !q.giver.is_empty());
+        let known = |n: &&Quest| !n.side || n.place == n.town || again.knows(&n.place);
+        let next = next.filter(|n| !q.giver.is_empty() && known(n));
         let words: Vec<&str> =
             next.map_or(vec![q.later.as_str()], |n| n.begin.iter().map(String::as_str).collect());
         assert_eq!(again.talk.unwrap().words, words);
@@ -2232,4 +2244,133 @@ fn parts_show_what_one_sees_until_somebody_tells_their_name() {
             assert_ne!(Some(near.as_str()), w.part(), "{}", land.id);
         }
     }
+}
+
+// ---- weapons that somebody carried before ------------------------------------------
+
+use rpg_core::past::{Past, Story};
+
+/// Somebody in front of something that never falls, with a weapon of this kind and story.
+fn carrying(kind: Kind, story: Story, fights: u16) -> World {
+    let mut w = field(Foe::Mauler, 1);
+    w.hero.weapon.kind = kind;
+    w.hero.weapon.past = Some(Past { fights, ..Past::new(story) });
+    w.body.facing = v2(0.0, -1.0);
+    (w.foes[0].health, w.foes[0].max_health) = (1e6, 1e6);
+    w
+}
+
+/// One blow, and then quiet until the fight is over.
+fn a_fight(w: &mut World, spare: bool) {
+    w.foes[0].health = w.foes[0].max_health - 1.0;
+    swing(w);
+    for _ in 0..60 {
+        w.step(Input::default());
+    }
+    // Either it limps off, or it is gone.
+    let gone = Enemy { mood: Mood::Idle, ..w.foes[0].clone() };
+    w.foes.clear();
+    for _ in 0..300 {
+        w.foes.extend(spare.then(|| Enemy { at: w.body.at + v2(0.0, -40.0), ..gone.clone() }));
+        w.step(Input::default());
+        w.foes.clear();
+    }
+    w.body.health = w.hero.max_health();
+    w.foes.push(Enemy::new(gone.id, gone.foe, w.body.at + v2(0.0, -1.7), 1.0));
+    (w.foes[0].health, w.foes[0].max_health) = (1e6, 1e6);
+}
+
+#[test]
+fn what_a_weapon_wants_comes_out_while_it_is_used() {
+    for spare in [false, true] {
+        let mut w = carrying(Kind::Greatsword, Story::ThirdTime, 17);
+        for _ in 0..3 {
+            a_fight(&mut w, spare);
+        }
+        let past = w.hero.weapon.past.clone().unwrap();
+        assert_eq!((past.fights, past.free), (20, Some(spare)));
+        // Ten fights in the other way, and it turns.
+        for _ in 0..10 {
+            a_fight(&mut w, !spare);
+        }
+        assert_eq!(w.hero.weapon.past.unwrap().free, Some(!spare));
+    }
+}
+
+#[test]
+fn the_late_third_blow_counts_double() {
+    let third = |fights| {
+        let mut w = carrying(Kind::Greatsword, Story::ThirdTime, fights);
+        w.body.chain = 2;
+        w.body.chain_left = 1.0;
+        let full = w.foes[0].health;
+        w.step(Input { attack: true, ..Default::default() });
+        for _ in 0..40 {
+            w.step(Input::default());
+        }
+        full - w.foes[0].health
+    };
+    let (new, old) = (third(0), third(10));
+    assert!(old > 1.7 * new && old < 2.3 * new, "{new} {old}");
+}
+
+#[test]
+fn a_leader_had_a_weapon_that_remembers() {
+    let mut w = World::new(1);
+    go_to(&mut w, "honeyfold-noonstead");
+    w.foes.iter_mut().for_each(|f| f.health = 0.0);
+    w.step(Input::default());
+    let found: Vec<_> = w
+        .drops
+        .iter()
+        .filter_map(|d| match &d.loot {
+            rpg_core::world::Loot::Item(i) if i.rarity == Rarity::Legendary => Some(i.name()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(found, ["Sunday"]);
+}
+
+#[test]
+fn a_cursed_weapon_stays_in_the_hand_until_the_fight_is_over() {
+    let mut w = carrying(Kind::Pot, Story::Sunday, 20);
+    w.hero.weapon.past.as_mut().unwrap().free = Some(false);
+    let other = Item::make(77, Kind::Blade, Rarity::Common, 1, &mut Rng::new(1));
+    w.hero.bag.push(other);
+    swing(&mut w);
+    w.step(Input::default());
+    assert!(w.body.fight > 0.0);
+    w.command(Command::Equip { id: 77 });
+    assert_eq!(w.hero.weapon.kind, Kind::Pot);
+    // It burns a little, and never to death.
+    w.body.health = 1.5;
+    for _ in 0..12 {
+        swing(&mut w);
+        w.foes[0].mood = Mood::Staggered { t: 1.0 };
+    }
+    assert!(w.body.health > 0.0);
+    w.foes.clear();
+    w.body.fight = 0.0;
+    w.command(Command::Equip { id: 77 });
+    assert_eq!(w.hero.weapon.kind, Kind::Blade);
+}
+
+#[test]
+fn small_pasts_help_first_and_ask_for_something_later() {
+    // Quicker, and shorter by just as much.
+    let cut = |fights| carrying(Kind::Blade, Story::Cut, fights).hero.moves();
+    assert!(cut(3).light_time < cut(0).light_time && cut(3).light_reach < cut(0).light_reach);
+    // Every second good weapon has one, and no plain one.
+    let mut rng = Rng::new(4);
+    let mut with = |rarity| {
+        let all = (0..400).map(|i| Item::make(i, Kind::Spear, rarity, 1, &mut rng));
+        all.filter(|i| i.past.is_some()).count()
+    };
+    assert_eq!(with(Rarity::Uncommon), 0);
+    assert!((150..250).contains(&with(Rarity::Rare)));
+    // Lent out, it has to get used to this hand again.
+    let mut w = carrying(Kind::Blade, Story::Given, 9);
+    w.hero.bag.push(Item::make(77, Kind::Bow, Rarity::Common, 1, &mut rng));
+    w.hero.equip(77);
+    assert_eq!(w.hero.bag[0].past.as_ref().unwrap().fights, 0);
 }

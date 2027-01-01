@@ -84,7 +84,7 @@ pub struct Kit {
     glow: Handle<StandardMaterial>,
     bar_back: Handle<StandardMaterial>,
     bar_fill: Handle<StandardMaterial>,
-    rarity: [Handle<StandardMaterial>; 4],
+    rarity: [Handle<StandardMaterial>; 5],
     paint: HashMap<&'static str, Handle<BlobMaterial>>,
 }
 
@@ -264,6 +264,7 @@ fn prepare(
             see_through(Color::srgb(0.35, 0.85, 0.5)),
             see_through(Color::srgb(0.62, 0.86, 1.0)),
             see_through(Color::srgb(0.78, 0.45, 1.0)),
+            see_through(Color::srgb(1.0, 0.62, 0.2)),
         ],
         paint: paint.by_name.clone(),
     };

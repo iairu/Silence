@@ -1,6 +1,7 @@
 use crate::combat::{Moves, Shape, moves};
 use crate::items::{FIRST, Item, Rarity, Slot, Trait};
 use crate::math::{V2, v2};
+use crate::past::{Past, Story};
 use crate::seeds::Seed;
 use crate::who::Who;
 use serde::{Deserialize, Serialize};
@@ -53,6 +54,7 @@ impl Hero {
                 power,
                 special: None,
                 junk: false,
+                past: None,
             },
             armor: None,
             charm: None,
@@ -85,6 +87,10 @@ impl Hero {
         let mut m = moves(self.weapon.kind);
         if self.knows("quick_draw") {
             m.charge_time *= 0.75;
+        }
+        if self.weapon.past.as_ref().is_some_and(|p| p.story == Story::Cut && p.told()) {
+            m.light_time *= 0.85;
+            (m.light_reach, m.heavy_reach) = (m.light_reach * 0.88, m.heavy_reach * 0.88);
         }
         m
     }
@@ -119,7 +125,10 @@ impl Hero {
             Slot::Armor => self.armor.replace(new),
             Slot::Charm => self.charm.replace(new),
         };
-        self.bag.extend(old);
+        self.bag.extend(old.map(|mut i| {
+            i.past.iter_mut().for_each(Past::put_away);
+            i
+        }));
         true
     }
 }
@@ -240,6 +249,8 @@ pub struct Body {
     pub pace: f32,
     /// The blow that plays now counts double.
     pub finisher: bool,
+    /// How long the third blow has been held back.
+    pub late: f32,
     pub echoes: Vec<Echo>,
     pub primed: f32,
     pub parry_rest: f32,
@@ -292,6 +303,7 @@ impl Body {
             push: V2::default(),
             pace: 0.0,
             finisher: false,
+            late: 0.0,
             echoes: vec![],
             primed: 0.0,
             parry_rest: 0.0,

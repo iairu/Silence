@@ -35,7 +35,8 @@ h2 { font-size: 1.4rem; margin: 1.1rem 0 .5rem; color: #ecb765; } #page p { marg
 .item .row { margin-top: .4rem; flex-wrap: wrap; gap: .3rem; }
 .icon { grid-row: 1 / span 5; align-self: start; width: 4.6rem; height: 4.6rem; padding: .45rem; background: url(ui/slot.webp) center / 100% no-repeat; }
 .icon.bare { padding: 0; background: none; }
-.r1 strong { color: #7fe0a4; } .r2 strong { color: #9cc4ff; } .r3 strong { color: #dcb0ff; }
+.r1 strong { color: #7fe0a4; } .r2 strong { color: #9cc4ff; } .r3 strong { color: #dcb0ff; } .r4 strong { color: #ffb15e; }
+.item .sign { font-style: italic; }
 .empty { opacity: .75; }
 .known { border-image-source: url(ui/card-known.webp); } .known small { color: var(--ink); }
 .key { font-size: 1rem; color: #ecb765; }

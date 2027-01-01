@@ -2,6 +2,7 @@
 //! which changes how you play.
 
 use crate::math::Rng;
+use crate::past::Past;
 use crate::weapons::weapon;
 use serde::{Deserialize, Serialize};
 
@@ -17,6 +18,8 @@ pub enum Rarity {
     Uncommon,
     Rare,
     Epic,
+    /// Only ever found, and there is one of each.
+    Legendary,
 }
 pub const RARITIES: [Rarity; 4] = [Rarity::Common, Rarity::Uncommon, Rarity::Rare, Rarity::Epic];
 
@@ -149,6 +152,9 @@ pub struct Item {
     /// Below common: found, not made, and worn out.
     #[serde(default)]
     pub junk: bool,
+    /// Who had it before.
+    #[serde(default)]
+    pub past: Option<Past>,
 }
 
 impl Item {
@@ -163,10 +169,14 @@ impl Item {
         let spread = 0.95 + 0.1 * rng.unit();
         let power = (base * tier * (1.0 + 0.08 * (level - 1) as f32) * spread).round() as u32;
         let special = (rarity >= Rarity::Uncommon).then(|| *rng.pick(&TRAITS));
-        Item { id, kind, rarity, power: power.max(1), special, junk: false }
+        let past = Past::roll(rarity, false, rng).filter(|_| kind.fights());
+        Item { id, kind, rarity, power: power.max(1), special, junk: false, past }
     }
 
     pub fn name(&self) -> String {
+        if let Some(p) = self.past.as_ref().filter(|p| p.story.large()) {
+            return p.story.name().into();
+        }
         match self.special {
             Some(t) => format!("{} of {}", self.kind.name(), t.name().to_lowercase()),
             None if self.junk => format!("Junk {}", self.kind.name().to_lowercase()),

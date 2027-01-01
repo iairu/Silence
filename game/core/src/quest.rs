@@ -297,6 +297,13 @@ impl World {
         self.next_spots().find(|s| s.1.at.dist(self.body.at) < 1.8)
     }
 
+    /// The same if it comes before talking: it is beside somebody, or nearer than they are.
+    pub(crate) fn spot_first(&self) -> Option<(usize, &'static Spot)> {
+        let at = self.body.at;
+        let person = self.person().map_or(f32::MAX, |i| self.land().people[i].at.dist(at));
+        self.spot().filter(|s| !s.1.near.is_empty() || s.1.at.dist(at) < person)
+    }
+
     /// What is left to see where something is over that nobody had asked for.
     pub(crate) fn remains(&self) -> Option<Talk> {
         let over = |q: &Quest| self.progress(q).is_some_and(|p| p.said.is_some());
