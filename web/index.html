@@ -17,6 +17,8 @@
 <link rel="stylesheet" href="drawn.css">
 <link rel="stylesheet" href="places.css">
 <link rel="stylesheet" href="title.css">
+<link rel="stylesheet" href="ui/choice/character-choice.css">
+<link rel="stylesheet" href="ui/intro/introduction.css">
 </head>
 <body>
 <div id="stage"><canvas id="game" aria-label="Game view" tabindex="-1"></canvas></div>
@@ -33,12 +35,16 @@
   <p id="goal"></p>
   <div id="boss" hidden><span></span><div class="bar"><i></i></div></div>
   <nav class="corner">
+    <button id="viewButton" type="button" aria-label="3D view" aria-pressed="false">2.5D</button>
     <button id="mapButton" type="button" aria-label="Map" aria-pressed="false"><img src="ui/icon-map.webp" alt=""></button>
     <button id="menuButton" type="button" aria-label="Menu"><img src="ui/icon-menu.webp" alt=""></button>
   </nav>
-  <p id="talk" role="status" aria-live="polite" hidden></p>
+  <p id="talk" role="status" aria-live="polite" hidden><b></b><span></span></p>
+  <div id="asks" role="group" aria-label="Answers" hidden></div>
+  <p id="notice" role="status"><img src="ui/place-sign.webp" alt=""><span></span></p>
   <section id="over" role="alert" hidden><h2>Game over</h2><p>The last healer is dead. Nobody can lift you now.</p></section>
   <button id="near" type="button" hidden></button>
+  <div id="combo" aria-hidden="true"><b></b><span>hits</span></div>
   <div id="feed" role="status" aria-live="polite"></div>
   <div id="numbers" aria-hidden="true"></div>
   <div id="spells" role="group" aria-label="Abilities"></div>
@@ -57,6 +63,8 @@
 <main id="title" aria-label="Main menu">
   <p id="loading" role="status" hidden></p>
 </main>
+<section id="choice" hidden></section>
+<section id="intro" hidden></section>
 <dialog id="ask" aria-labelledby="askText">
   <p id="askText"></p>
   <div><button id="askYes" type="button"></button><button id="askNo" type="button"></button></div>
@@ -69,7 +77,9 @@
   <button id="closeMenu" type="button" aria-label="Back to the game"></button>
 </dialog>
 <section id="place" class="on" aria-live="polite">
-  <img alt="">
+  <img class="tiny" alt="">
+  <canvas aria-hidden="true"></canvas>
+  <canvas class="night" aria-hidden="true"></canvas>
   <h2><span></span></h2>
   <div class="foot">
     <p class="say"><span></span><b aria-hidden="true"></b></p>

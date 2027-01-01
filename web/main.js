@@ -1,12 +1,14 @@
 // Starts the game and keeps the page around it up to date.
 import init, * as game from "./game.js";
-import { settings, onChange } from "./settings.js";
+import { settings, change, onChange } from "./settings.js";
 import * as input from "./input.js";
 import * as menu from "./menu.js";
 import * as debug from "./debug.js";
 import * as places from "./places.js";
 import * as title from "./title.js";
-import { play, wake } from "./sound.js";
+import { characterChoice } from "./ui/choice/character-choice.js";
+import { introduction } from "./ui/intro/introduction.js";
+import { play, wake, music, hush } from "./sound.js";
 
 const SAVE = "untitled-rpg.save";
 const $ = (s) => document.querySelector(s);
@@ -34,7 +36,7 @@ function fit() {
 function apply() {
   fit();
   const s = settings;
-  game.set_look(mapOpen, s.base, s.step, s.strokes, s.rich, s.blur, s.contrast, s.calm, s.bars);
+  game.set_look(mapOpen, s.base, s.step, s.strokes, s.rich, s.blur, s.contrast, s.calm, s.bars, s.colours === "map", s.view === "3D");
   root.classList.toggle("contrast", settings.contrast);
   root.classList.toggle("calm", settings.calm);
   root.classList.toggle("mirror", settings.mirror);
@@ -42,13 +44,22 @@ function apply() {
   root.classList.toggle("bars", settings.bars);
   root.classList.toggle("map", mapOpen);
   $("#mapButton").setAttribute("aria-pressed", mapOpen);
+  $("#viewButton").setAttribute("aria-pressed", s.view === "3D");
+  setText($("#viewButton"), s.view === "3D" ? "3D" : "2.5D");
+  input.deep(s.view === "3D" && !mapOpen);
   debug.send();
   pace();
 }
 
 /// Something lies over the game and takes the keys.
 const busy = () => menu.isOpen() || debug.isOpen();
-const pace = () => loaded && game.set_pace(settings.speed, !playing || mapOpen || busy() || document.hidden, title.isOpen() && !places.isOpen());
+/// The drawn letters have a curled apostrophe and quotes as wide as a whole letter.
+const plain = (json) => json.replace(/[‘’]/g, "'").replace(/[“”]/g, '\\"');
+
+/// True while a painting hides the world, so that the brush has the graphics card for itself.
+let unseen = false;
+const cover = (on) => { unseen = on; pace(); };
+const pace = () => loaded && game.set_pace(settings.speed, !playing || mapOpen || busy() || travelling || document.hidden, unseen || (!playing && !places.isOpen()));
 
 /// The save on this device, or null. Some private windows refuse to answer.
 function stored() {
@@ -84,6 +95,7 @@ function happened(n) {
   play(n.k);
   switch (n.k) {
     case "hit": return float(n.at, n.n, n.heavy ? "heavy" : "");
+    case "combo": return navigator.vibrate?.(30 + n.n);
     case "hurt": navigator.vibrate?.(40); return float(n.at, "−" + n.n, "hurt");
     case "parry": navigator.vibrate?.(20); return float(n.at, "Parry: " + n.text, "word");
     case "got": return say("Found " + n.text);
@@ -91,12 +103,29 @@ function happened(n) {
       const a = view.abilities[n.n];
       return say(n.left ? `${a.name}: ready in ${n.left} s` : a.name === "Let go" ? "No echo to let go" : "Too tired", "wait");
     }
-    case "level": return say(`Level ${n.n}. You have a skill point`);
-    case "rest": return say("Rested. The meadow is full again");
+    case "level": {
+      say(`Level ${n.n}. You have a skill point`);
+      const a = !view.demo && view.abilities.find((a) => a.from === n.n);
+      return a && say(`You learned ${a.name}. Key ${a.keys}`);
+    }
+    case "taught": {
+      const a = view?.abilities[n.n];
+      return a && say(`You learned ${a.name}. Key ${a.keys}`);
+    }
+    case "leave": return void travel(n.n).catch(() => {
+      game.command('{"do":"stay"}');
+      travelling = false;
+      cover(false);
+      places.done();
+      say("The way could not be loaded. Try again");
+    });
+    case "arrived": return arrived?.();
+    case "rest": return say("Rested. The enemies are back");
+    case "stole": return say("A crow took a meal. Hit it to get it back");
     case "lost": return say("A healer has died");
-    case "began": meals = null; return say("A new game begins");
+    case "began": meals = null; return say("A new journey begins");
     case "fell": return say("You fell. Your things are safe");
-    case "died": return n.text === "The Warden" ? say("The Warden is defeated") : null;
+    case "died": return ["The Warden", "The last stook"].includes(n.text) ? say(`${n.text} is defeated`) : null;
   }
 }
 
@@ -114,7 +143,10 @@ function feel(v) {
   const was = low;
   low = v.spirit ? 0 : Math.min(1, Math.max(0, 1 - v.health / v.maxHealth / 0.4));
   $("#low").style.setProperty("--low", low.toFixed(2));
-  if (!was !== !low) setText($("#lowText"), low ? "Your health is low" : "");
+  if (!was !== !low) {
+    setText($("#lowText"), low ? "Your health is low" : "");
+    hush(Boolean(low));
+  }
 }
 (function beat() {
   if (low && playing && !mapOpen && !busy() && !document.hidden) play("beat");
@@ -135,6 +167,7 @@ function spells(v) {
     }));
   }
   v.abilities.forEach((a, i) => {
+    box.children[i].hidden = !a.can;
     box.children[i].classList.toggle("resting", a.left > 0);
     // Nothing on the screen says so, so a quiet sound does.
     if (resting[i] && !a.left && a.rest > 5) play("ready");
@@ -142,9 +175,37 @@ function spells(v) {
   });
 }
 
+/// The combo counter. Each hit thuds through it, more at every milestone.
+let combo = 0;
+function count(n) {
+  const box = $("#combo");
+  if (n === combo) return;
+  if (n >= 3) {
+    setText(box.firstChild, String(n));
+    const tier = [10, 25, 50, 100].filter((m) => n >= m).length;
+    box.dataset.tier = tier;
+    const far = 1.25 + 0.15 * tier;
+    if (!settings.calm) box.firstChild.animate([{ transform: `scale(${far})` }, { transform: "scale(.94)", offset: .6 }, { transform: "none" }], { duration: 200 });
+  }
+  box.classList.toggle("on", n >= 3);
+  combo = n;
+}
+
+/// Stays a moment after the player has walked on, so it can be read.
+let noticed = 0;
+function notice(text) {
+  const box = $("#notice");
+  if (text) {
+    setText(box.lastChild, text);
+    box.classList.add("on");
+    noticed = performance.now();
+  } else if (performance.now() - noticed > 2200) box.classList.remove("on");
+}
+
 let meals = null;
 function hud() {
   const v = view;
+  count(v.combo);
   feel(v);
   spells(v);
   if (meals !== null && v.meals < meals) say(v.meals ? `Meals left: ${v.meals}` : "That was your last meal");
@@ -172,7 +233,10 @@ function hud() {
   }
   box.classList.toggle("primed", v.primed);
   $("#talk").hidden = !v.talk;
-  setText($("#talk"), v.talk ?? "");
+  setText($("#talk b"), v.speaker ?? "");
+  setText($("#talk span"), v.talk ?? "");
+  answers(v.asks ?? []);
+  notice(v.notice);
   root.classList.toggle("spirit", v.spirit);
   $("#over").hidden = !v.over;
   root.classList.toggle("over", v.over);
@@ -188,20 +252,28 @@ function hud() {
 let shown = "";
 function frame() {
   requestAnimationFrame(frame);
-  if (playing && !busy()) {
+  if (playing && !busy() && !travelling) {
     const now = input.read();
-    if (!mapOpen) game.set_input(...now);
+    if (!mapOpen) {
+      game.set_input(...now);
+      game.set_turn(...input.turn);
+    }
   }
-  for (const n of JSON.parse(game.take_notes())) happened(n);
+  for (const n of JSON.parse(plain(game.take_notes()))) happened(n);
   const save = game.take_save();
   if (save) { store(save); left?.(); }
   const now = game.view();
   if (now && now !== shown) {
     const first = !view;
+    const v0 = view;
     shown = now;
-    view = JSON.parse(now);
+    view = JSON.parse(plain(now));
     hud();
     if (first) entered();
+    if (!travelling) music(view.demo ? null : places.tune(places.byNumber(view.place)));
+    if (v0?.place !== view.place || v0?.ways.join() !== view.ways.join()) lookAhead([view.place, ...view.ways].map(places.byNumber).filter(Boolean));
+    // The test level keeps its own colours.
+    if (v0?.demo !== view.demo) debug.send();
     if (waiting) { waiting = false; menu.draw(); }
   }
 }
@@ -229,13 +301,15 @@ function ask(text, yes, no) {
   });
 }
 
+let intro;
 const apple = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 let install = null;
 
 /// The main menu. It is built anew each time, and gone while the game is played.
 function showTitle() {
+  music("menu");
   title.open({
-    place: stored() && (places.PLACES[place()] ?? places.PLACES.greenmantle).name,
+    place: stored() && (places.PLACES[place()] ?? places.byNumber(1)).name,
     offline: Boolean(install) || (apple && navigator.standalone !== true),
     choose: {
       continue: login,
@@ -260,15 +334,89 @@ async function login() {
   await places.done(begin);
 }
 
-async function fresh() {
+/// A new journey: who will it be, then how they came here.
+function fresh() {
   wake();
-  if (stored()) {
-    if (!await ask("Start a new journey? The one you have will be lost.", "Start anew", "Keep mine")) return;
-    game.command('{"do":"begin"}');
-    waiting = true;
-  }
-  begin();
+  title.close();
+  $("#choice").hidden = false;
+  const close = () => { choice.remove(); $("#choice").hidden = true; };
+  const choice = characterChoice($("#choice"), {
+    base: "ui/choice/",
+    back: () => { close(); showTitle(); },
+    choose: async (who) => {
+      if (stored() && !await ask("Start a new journey? The one you have will be lost.", "Start anew", "Keep mine")) return choice.focus();
+      $("#intro").hidden = false;
+      const told = intro.show(who);
+      setTimeout(close, 500);
+      await told;
+      // The old journey is only gone now, at the very end.
+      game.command(JSON.stringify({ do: "begin", who }));
+      waiting = true;
+      begin();
+      setTimeout(() => { $("#intro").hidden = true; $("#intro .in").replaceChildren(); }, 500);
+    },
+  });
+  // Phones show only the faces; screen readers still get the names.
+  for (const r of choice.el.querySelectorAll("input")) r.ariaLabel = r.parentElement.textContent;
+  choice.focus();
 }
+
+/// From one place to the next. The world waits until the next one can be drawn.
+let arrived = null;
+let travelling = false;
+async function travel(number) {
+  const to = places.byNumber(number);
+  const from = places.byNumber(view.place).key;
+  const ends = to.key.split("-");
+  travelling = true;
+  if (debug.isOpen()) debug.close();
+  input.letGo();
+  music(places.tune(to));
+  places.show(to.key, ends[1] ? "road" : "arrive", ends.find((e) => e !== from));
+  setTimeout(() => { if (travelling && !arrived) cover(true); }, 300);
+  await bring(to, (share) => places.progress(0.85 * share));
+  const there = new Promise((done) => { arrived = done; });
+  cover(false);
+  game.command('{"do":"arrive"}');
+  await there;
+  arrived = null;
+  // A few pictures of the new place are drawn under the painting before it fades.
+  for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
+  travelling = false;
+  await places.done(pace);
+  $("#game").focus();
+  showGoal();
+}
+
+/// Hands the ground and the sky of a place to the game.
+async function bring(place, tell) {
+  let done = 0;
+  const sheets = await Promise.all(places.grounds(place).map(async (f) => {
+    const sheet = await pixels(f);
+    tell(++done / 2);
+    return sheet;
+  }));
+  for (const sheet of sheets) game.add_sheet(...sheet);
+}
+
+/// Fetches what the next places need, so that the way there is short, one file at a time.
+const ahead = new Set();
+let busyAhead = false;
+async function lookAhead(all) {
+  for (const place of all) for (const f of [...places.files(place), ...places.grounds(place), `music/${places.tune(place)}.mp3`]) ahead.add(f);
+  if (busyAhead) return;
+  busyAhead = true;
+  // What is fetched before the offline copy is in charge would not be kept.
+  if (!navigator.serviceWorker?.controller) {
+    await Promise.race([navigator.serviceWorker ? new Promise((r) => navigator.serviceWorker.addEventListener("controllerchange", r, { once: true })) : 0,
+      new Promise((r) => setTimeout(r, 15000))]);
+  }
+  for (const f of ahead) {
+    if (!lookedUp.has(f)) await fetch(f).then((a) => a.blob()).then(() => lookedUp.add(f), () => {});
+  }
+  busyAhead = false;
+}
+const lookedUp = new Set();
 
 /// Saves, shows that, and goes back to the main menu.
 let left;
@@ -278,7 +426,10 @@ async function leave() {
   playing = false;
   pace();
   places.show(place(), "leave");
+  setTimeout(() => cover(true), 300);
   const saved = new Promise((done) => { left = done; });
+  // The test level is never saved. The journey is as it was before.
+  if (view.demo) game.command('{"do":"return"}');
   game.command('{"do":"save"}');
   places.progress(0.5);
   await saved;
@@ -286,7 +437,7 @@ async function leave() {
     $("#hud").hidden = true;
     showTitle();
   });
-  pace();
+  cover(false);
 }
 
 function begin() {
@@ -312,9 +463,11 @@ menu.setup({
 const openDebug = () => { input.letGo(); debug.open(); pace(); };
 debug.setup({
   filter: (table, blur) => game.set_filter(table, blur),
+  command: (c) => game.command(JSON.stringify(c)),
   ready: () => playing && !menu.isOpen(),
   open: openDebug,
   closed: () => { pace(); $("#game").focus(); },
+  mapped: () => settings.colours === "map" && !view?.demo,
 });
 
 function setMap(open) {
@@ -333,6 +486,40 @@ addEventListener("keydown", (e) => {
   if (menu.isOpen() && menu.at() === "Inventory") menu.close();
   else openMenu("Inventory");
 });
+/// What the player can say now. Picked by touch, mouse, number keys or directional pad.
+function answers(says) {
+  const box = $("#asks");
+  const key = says.join("|");
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  box.hidden = !says.length;
+  box.replaceChildren(...says.map((text, n) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = text;
+    b.dataset.n = n + 1;
+    b.addEventListener("click", () => answer(n));
+    return b;
+  }));
+}
+function answer(n) {
+  if (!$("#asks").children[n]) return false;
+  game.command(JSON.stringify({ do: "answer", n }));
+  $("#game").focus();
+  return true;
+}
+input.on("answer", answer);
+addEventListener("keydown", (e) => {
+  const n = /^(?:Digit|Numpad)([1-4])$/.exec(e.code)?.[1];
+  if (!n || e.repeat || e.ctrlKey || e.metaKey || e.altKey || !playing || busy() || !answer(n - 1)) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+}, true);
+
+/// 2.5D or 3D, at any moment.
+const turnView = () => { change({ view: settings.view === "3D" ? "2.5D" : "3D" }); $("#game").focus(); };
+input.on("view", () => { if (!menu.isOpen() && !mapOpen) turnView(); });
+$("#viewButton").addEventListener("click", () => { setMap(false); turnView(); });
 input.on("map", () => { if (!menu.isOpen()) setMap(!mapOpen); });
 addEventListener("keydown", (e) => { if (e.code === "Escape") setMap(false); });
 $("#game").addEventListener("pointerdown", () => setMap(false));
@@ -352,6 +539,8 @@ const touching = (yes) => { $("#touch").hidden = !yes; };
 touching(matchMedia("(pointer: coarse)").matches);
 addEventListener("pointerdown", (e) => touching(e.pointerType === "touch"), true);
 addEventListener("keydown", () => touching(false), true);
+// Browsers stay silent until the first press or tap.
+for (const e of ["pointerdown", "pointerup", "keydown"]) addEventListener(e, wake, true);
 
 // Offline play and installing.
 if ("serviceWorker" in navigator && window.isSecureContext) {
@@ -362,6 +551,15 @@ addEventListener("beforeinstallprompt", (e) => {
   install = e;
   if (title.isOpen()) showTitle();
 });
+
+/// A painting of the land as plain pixels, which is how the game wants it.
+async function pixels(src) {
+  const picture = await createImageBitmap(await (await fetch(src)).blob());
+  const canvas = Object.assign(document.createElement("canvas"), { width: picture.width, height: picture.height });
+  const pen = canvas.getContext("2d", { willReadFrequently: true });
+  pen.drawImage(picture, 0, 0);
+  return [picture.width, new Uint8Array(pen.getImageData(0, 0, picture.width, picture.height).data.buffer)];
+}
 
 async function boot() {
   if (!document.createElement("canvas").getContext("webgl2")) {
@@ -375,23 +573,30 @@ async function boot() {
     places.progress(0.2 * share.drawings + 0.65 * share.game + 0.15 * share.world);
   };
   await places.first(place(), DRAWINGS);
-  const answer = await fetch(new URL("game_bg.wasm", import.meta.url));
-  if (!answer.ok) throw new Error("The game could not be downloaded.");
-  let bytes = 0;
-  const counted = answer.body.pipeThrough(new TransformStream({
-    transform(part, out) {
-      bytes += part.length;
-      tell("game", Math.min(1, bytes / GAME_SIZE));
-      out.enqueue(part);
-    },
-  }));
+  const download = async (cache) => {
+    const answer = await fetch(new URL("game_bg.wasm", import.meta.url), { cache });
+    if (!answer.ok) throw new Error("The game could not be downloaded.");
+    let bytes = 0;
+    const counted = answer.body.pipeThrough(new TransformStream({
+      transform(part, out) {
+        bytes += part.length;
+        tell("game", Math.min(1, bytes / GAME_SIZE));
+        out.enqueue(part);
+      },
+    }));
+    await init({ module_or_path: new Response(counted, { headers: { "content-type": "application/wasm" } }) });
+  };
   let drawn = 0;
+  const told = introduction($("#intro"), "ui/intro/").then((i) => { intro = i; });
   const pictures = DRAWINGS.filter((d) => d.endsWith(".webp"));
   await Promise.all([
-    init({ module_or_path: new Response(counted, { headers: { "content-type": "application/wasm" } }) }),
-    ...["400", "700"].map((w) => document.fonts.load(`${w} 1rem Gaegu`)),
+    told,
+    // A browser whose own store is full breaks off. Then it goes without that store.
+    download("default").catch(() => download("no-store")),
+    ...["400 1rem Gaegu", "700 1rem Gaegu", "700 1rem 'Gaegu as drawn'"].map((f) => document.fonts.load(f)),
     ...pictures.map((d) => places.fetched(d).then(() => tell("drawings", ++drawn / pictures.length))),
   ]);
+  await bring(places.PLACES[place()] ?? places.byNumber(1), () => {});
   loaded = true;
   apply();
   onChange(apply);
@@ -410,6 +615,11 @@ async function boot() {
   tell("world", 1);
   await places.done(showTitle);
   pace();
+  // On a home screen every place has to work offline. In a plain browser window that
+  // would only cost a phone's data.
+  const everything = () => navigator.serviceWorker?.ready.then(() => lookAhead([places.PLACES.noonstead, ...Object.values(places.PLACES)]));
+  if (navigator.standalone || matchMedia("(display-mode: standalone)").matches) everything();
+  addEventListener("appinstalled", everything);
 }
 
 boot().catch((e) => {

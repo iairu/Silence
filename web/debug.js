@@ -1,16 +1,17 @@
-// The debug panel: colour curves and two blurred layers over the whole picture.
+// The debug panel: colour curves and three blurred layers over the whole picture.
 //
 // A curve is a list of points [in, out], each from 0 to 255. Red, green and
 // blue go through their own curve first, then all three through the combined one.
-// The layers come before the curves: one blurs a channel only up and down, the other one
-// only left and right. Each has its own saturation and gradient map.
+// The layers come before the curves: the first and the last blur a channel only up and
+// down, the middle one only left and right. Each has its own saturation and gradient map.
 import { settings, change, LOOK } from "./settings.js";
 import { el } from "./menu.js";
+import { LIST } from "./places-list.js";
 
 const STEPS = 64; // the same number as in filter.rs
 const NAMES = { all: "Combined", r: "Red", g: "Green", b: "Blue" };
 const straight = () => ({ all: [[0, 0], [255, 255]], r: [[0, 0], [255, 255]], g: [[0, 0], [255, 255]], b: [[0, 0], [255, 255]] });
-const LAYERS = { down: "Vertical blur", across: "Horizontal blur" };
+const LAYERS = { down: "Vertical blur", across: "Horizontal blur", tall: "Second vertical blur" };
 const copy = (c) => JSON.parse(JSON.stringify(c));
 const percent = (v) => Math.round(v * 100) + "%";
 const clamp = (v, low, high) => Math.min(high, Math.max(low, v));
@@ -20,6 +21,9 @@ let draft;
 let smear;
 let line = "all";
 let game;
+/// Which curves are in use: those for the colours of the maps, or the earlier ones.
+const which = () => (game.mapped() ? "mapCurves" : "curves");
+const blurs = () => (game.mapped() ? "mapSmear" : "smear");
 
 /// The height of a smooth curve through the points. It never swings past them.
 function bend(points) {
@@ -47,12 +51,12 @@ const parts = (color) => [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16
 
 /// Hands everything to the game: the unsaved ones while the panel is open.
 export function send() {
-  const now = draft ?? settings.curves;
+  const now = draft ?? settings[which()];
   const all = bend(now.all);
   const own = ["r", "g", "b"].map((k) => bend(now[k]));
   const table = new Float32Array(STEPS * 3);
   for (let i = 0; i < STEPS; i++) own.forEach((f, k) => { table[i * 3 + k] = all(f(i / (STEPS - 1) * 255)) / 255; });
-  const layers = Object.keys(LAYERS).map((k) => (smear ?? settings.smear)[k]);
+  const layers = Object.keys(LAYERS).map((k) => (smear ?? settings[blurs()])[k]);
   // Players who ask for high contrast get a sharp picture without layers.
   game.filter(table, new Float32Array(layers.flatMap((s) => ["rgb".indexOf(s.channel), s.size,
     settings.contrast ? 0 : s.opacity, s.saturation, s.map, ...s.colors.flatMap(parts)])));
@@ -61,8 +65,8 @@ export function send() {
 export const isOpen = () => !panel.hidden;
 
 export function open() {
-  draft = copy(settings.curves);
-  smear = copy(settings.smear);
+  draft = copy(settings[which()]);
+  smear = copy(settings[blurs()]);
   line = "all";
   panel.hidden = false;
   draw();
@@ -100,7 +104,7 @@ function remove(i) {
 }
 
 function save() {
-  change({ curves: copy(draft), smear: copy(smear) });
+  change({ [which()]: copy(draft), [blurs()]: copy(smear) });
   note.textContent = "Saved for the whole game.";
 }
 
@@ -132,9 +136,10 @@ function draw() {
     el("div", { className: "row" },
       button("Reset this curve", () => { draft[line] = straight()[line]; changed(); }),
       button("Reset all curves", () => { draft = straight(); changed(); }),
-      button("Back to the game's look", () => { draft = copy(LOOK.curves); smear = copy(LOOK.smear); draw(); })),
+      button("Back to the game's look", () => { draft = copy(LOOK[which()]); smear = copy(LOOK[blurs()]); draw(); })),
     el("p", {}, "Tap the graph to add a point and drag it. Drag a point far outside to remove it. Arrow keys move a chosen point, Delete removes it."),
     ...Object.keys(LAYERS).map(layer),
+    travels(),
     el("label", {}, "Values, to copy", values),
     button("Copy values", take));
   changed();
@@ -164,7 +169,7 @@ function layer(k) {
   show();
   return el("div", { className: "blur", role: "group", "aria-label": name },
     el("strong", {}, name), el("div", { className: "row" }, ...picks),
-    slide("size", "size", 24, 0.5, (v) => v || "Off"),
+    slide("size", "size", 60, 0.5, (v) => v || "Off"),
     slide("opacity", "opacity", 1, 0.05, percent),
     slide("saturation", "saturation", 2, 0.05, percent),
     slide("map", "gradient map", 1, 0.05, (v) => (v ? percent(v) : "Off")),
@@ -191,7 +196,7 @@ function changed(focus = -1) {
 /// Shows the new values, on the game too, and whether they are saved.
 function told() {
   values.value = JSON.stringify({ curves: draft, blur: smear });
-  const saved = JSON.stringify({ curves: settings.curves, blur: settings.smear });
+  const saved = JSON.stringify({ curves: settings[which()], blur: settings[blurs()] });
   note.textContent = values.value === saved ? "Nothing to save." : "Not saved yet.";
   send();
 }
@@ -238,6 +243,14 @@ function nudge(e) {
   else if (e.key !== "Delete" || !remove(i)) return;
   e.preventDefault();
   changed(step ? i : i - 1);
+}
+
+/// For testing: every way opens, and any place can be reached at once.
+function travels() {
+  const all = button("Know every way", () => { game.command({ do: "know_all" }); all.textContent = "Every way is known"; });
+  const go = el("select", { "aria-label": "Go to a place" }, new Option("Go to a place", ""), ...LIST.map((p, i) => new Option(p[1], i + 1)));
+  go.addEventListener("change", () => { const place = Number(go.value); close(); game.command({ do: "go", place }); });
+  return el("div", { className: "row" }, all, go);
 }
 
 export function setup(api) {

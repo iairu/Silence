@@ -1,0 +1,98 @@
+.cc{--ink:#f8e6bd;--gold:#ecb765;--mint:#8df0c8;position:absolute;inset:0;margin:0;box-sizing:border-box;container-type:size;background:#0a1516 center/cover;color:var(--ink);font:700 20px/1.15 "Gaegu as drawn",Gaegu,cursive;word-spacing:-.14em;user-select:none;-webkit-user-select:none;overflow:hidden}
+.cc *{box-sizing:border-box;margin:0;padding:0}
+.cc>*{--u:min(calc(100cqw/1366),calc(100cqh/760));position:absolute}
+.cc-hide{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+/* One wide layout: everyone on the left, the painting in the middle, the words on the right. */
+.cc{--gap:calc(var(--u)*26)}
+.cc-title{left:50%;top:calc(var(--u)*14);width:calc(var(--u)*540);aspect-ratio:1432/240;translate:-50% 0;z-index:2}
+.cc-title img{position:absolute;inset:0;width:100%;height:100%}
+.cc-title span{position:absolute;inset:0;display:grid;place-items:center;font-size:calc(var(--u)*41);line-height:1;padding-bottom:.08em;text-shadow:0 2px 0 #0a0f12,0 0 6px #0a0f12}
+.cc-art{left:calc(50cqw - var(--u)*226);top:calc(var(--u)*118);width:calc(var(--u)*476);height:calc(var(--u)*595);touch-action:pan-y;cursor:grab}
+.cc-art img{position:absolute;inset:calc(var(--u)*3);width:calc(100% - var(--u)*6);height:calc(100% - var(--u)*6);object-fit:cover;opacity:0;transition:opacity .22s;pointer-events:none}
+.cc-art img.on{opacity:1;z-index:1}
+.cc-frame{position:absolute;inset:calc(var(--u)*-8);z-index:2;border:calc(var(--u)*40) solid transparent;border-image:var(--frame) 76 stretch;pointer-events:none}
+.cc-list{border:0;left:calc(50cqw - var(--u)*654);top:calc(var(--u)*112);width:calc(var(--u)*390);display:grid;gap:calc(var(--u)*5)}
+.cc-row{display:grid;grid-template-columns:repeat(3,1fr);justify-items:center}
+.cc-bond{grid-column:1/-1;justify-self:start;color:var(--gold);font-size:max(15px,calc(var(--u)*19));line-height:1;padding-left:calc(var(--u)*17)}
+.cc-pick{position:relative;display:block;width:calc(var(--u)*112);cursor:pointer;text-align:center;-webkit-tap-highlight-color:transparent}
+.cc-pick input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;z-index:3}
+.cc-pick img{display:block;position:absolute;left:11%;top:calc(var(--u)*12);width:78%;aspect-ratio:1;filter:brightness(.82)}
+.cc-pick i{position:relative;display:block;width:100%;aspect-ratio:1;border:calc(var(--u)*16) solid transparent;border-image:var(--slot) 30 stretch}
+.cc-pick .on{position:absolute;left:0;top:0;border-image-source:var(--on);opacity:0}
+.cc-pick b{display:block;font-size:max(14px,calc(var(--u)*19));line-height:1;margin-top:calc(var(--u)*-5);white-space:nowrap;text-shadow:0 1px 0 #0a0f12,0 0 4px #0a0f12}
+.cc-pick:hover img{filter:none}
+.cc-pick:has(:checked) img{filter:brightness(1.06)}
+.cc-pick:has(:checked) .on{opacity:1}
+.cc-pick:has(:checked) b{color:var(--mint)}
+.cc-pick:has(:focus-visible) .on{opacity:1;outline:3px solid #ffe08a;outline-offset:-2px}
+.cc-about{left:calc(50cqw + var(--u)*276);top:calc(var(--u)*118);width:calc(var(--u)*386)}
+.cc-name{height:calc(var(--u)*64);background:var(--name) center/100% 100%;text-align:center;font-size:calc(var(--u)*33);line-height:calc(var(--u)*62)}
+.cc-name span{text-shadow:0 2px 0 #0a0f12}
+.cc-name small{position:absolute;left:0;right:0;top:calc(var(--u)*72);font-size:max(16px,calc(var(--u)*22));line-height:1;color:var(--gold)}
+.cc-facts{margin:calc(var(--u)*44) calc(var(--u)*14) 0;display:grid;gap:calc(var(--u)*17)}
+.cc-facts dt{color:var(--mint);font-size:max(16px,calc(var(--u)*21));line-height:1.1}
+.cc-facts dd{font-size:max(18px,calc(var(--u)*27));line-height:1.12}
+.cc-buttons{left:calc(50cqw + var(--u)*276);width:calc(var(--u)*386);bottom:calc(var(--u)*46);display:grid;gap:calc(var(--u)*8)}
+.cc button{all:unset;position:relative;box-sizing:border-box;min-height:calc(var(--u)*84);text-align:center;cursor:pointer;border:calc(var(--u)*17) solid transparent;border-image:var(--b) 36 fill stretch;display:grid;place-items:center;-webkit-tap-highlight-color:transparent}
+.cc button span{font-size:max(19px,calc(var(--u)*31));line-height:1;white-space:nowrap;text-shadow:0 2px 0 #2a0f14,0 0 5px #2a0f14}
+.cc .cc-back{order:2;min-height:max(44px,calc(var(--u)*58));border:0;border-image:none;color:var(--ink)}
+.cc .cc-back span{font-size:max(18px,calc(var(--u)*25));border-bottom:2px solid #ecb76599;padding:0 .3em .05em}
+.cc .cc-go:hover,.cc .cc-go:focus-visible{border-image-source:var(--bon)}
+.cc .cc-go:active{border-image-source:var(--bdown)}
+.cc button:focus-visible{outline:3px solid #ffe08a;outline-offset:-1px}
+/* A phone held upright: the painting on top, everyone below it in two rows, and the button under the thumb. */
+@container (max-aspect-ratio:1/1){
+ .cc>*{--u:min(calc(100cqw/390),calc(100cqh/780))}
+ .cc-title{width:calc(var(--u)*330);top:max(calc(var(--u)*6),env(safe-area-inset-top))}
+ .cc-title span{font-size:calc(var(--u)*25)}
+ .cc-art{left:calc(var(--u)*16);right:calc(var(--u)*16);width:auto;top:calc(var(--u)*62 + env(safe-area-inset-top));height:calc(100cqh - var(--u)*522 - env(safe-area-inset-top))}
+ .cc-art img{inset:calc(var(--u)*2);width:calc(100% - var(--u)*4);height:calc(100% - var(--u)*4);object-position:50% 8%}
+ .cc-frame{inset:calc(var(--u)*-5);border-width:calc(var(--u)*26)}
+ .cc-about{left:calc(var(--u)*16);right:calc(var(--u)*16);width:auto;top:auto;height:calc(var(--u)*222);bottom:calc(var(--u)*246)}
+ .cc-name{height:calc(var(--u)*42);font-size:calc(var(--u)*24);line-height:calc(var(--u)*40);width:calc(var(--u)*300);margin:0 auto;position:relative}
+ .cc-name small{top:calc(var(--u)*45);font-size:calc(var(--u)*17)}
+ .cc-facts{margin:calc(var(--u)*25) calc(var(--u)*6) 0;gap:calc(var(--u)*5)}
+ .cc-facts dt{font-size:calc(var(--u)*16)}
+ .cc-facts dd{font-size:calc(var(--u)*19);line-height:1.05}
+ .cc-list{left:calc(var(--u)*8);width:auto;right:calc(var(--u)*8);top:auto;bottom:calc(var(--u)*86);grid-template-columns:1fr 1fr;gap:calc(var(--u)*3) calc(var(--u)*6)}
+ .cc-row{column-gap:0}
+ .cc-bond{font-size:calc(var(--u)*15);padding-left:calc(var(--u)*6)}
+ .cc-pick{width:calc(var(--u)*60)}
+ .cc-pick img{top:calc(var(--u)*6.5)}
+ .cc-pick i{border-width:calc(var(--u)*9.5)}
+ .cc-pick b{display:none}
+ .cc-buttons{left:calc(var(--u)*16);right:calc(var(--u)*16);width:auto;bottom:max(calc(var(--u)*10),env(safe-area-inset-bottom));grid-template-columns:auto 1fr;align-items:center}
+ .cc button{min-height:calc(var(--u)*66);border-width:calc(var(--u)*14)}
+ .cc button span{font-size:calc(var(--u)*25)}
+ .cc .cc-back{order:0;padding:0 calc(var(--u)*12)}
+ .cc .cc-back span{font-size:calc(var(--u)*21)}
+}
+/* A phone held sideways: no room for a title board, so the painting fills the height. */
+@container (max-height:480px) and (min-aspect-ratio:1/1){
+ .cc>*{--u:min(calc(100cqw/780),calc(100cqh/372))}
+ .cc-title{clip-path:inset(50%);width:1px;height:1px}
+ .cc-art{left:calc(50cqw - var(--u)*378);top:calc(50cqh - var(--u)*172);width:calc(var(--u)*275);height:calc(var(--u)*344)}
+ .cc-art img{inset:calc(var(--u)*2);width:calc(100% - var(--u)*4);height:calc(100% - var(--u)*4)}
+ .cc-frame{inset:calc(var(--u)*-5);border-width:calc(var(--u)*26)}
+ .cc-list,.cc-about,.cc-buttons{left:calc(50cqw - var(--u)*88);width:calc(var(--u)*462)}
+ .cc-list{top:calc(50cqh - var(--u)*180);grid-template-columns:1fr 1fr;gap:calc(var(--u)*1) calc(var(--u)*10)}
+ .cc-bond{font-size:max(13px,calc(var(--u)*15));padding-left:calc(var(--u)*12)}
+ .cc-pick{width:calc(var(--u)*62)}
+ .cc-pick img{top:calc(var(--u)*6.5)}
+ .cc-pick i{border-width:calc(var(--u)*10)}
+ .cc-pick b{display:none}
+ .cc-about{top:calc(50cqh - var(--u)*19)}
+ .cc-name{height:calc(var(--u)*38);width:calc(var(--u)*270);font-size:calc(var(--u)*22);line-height:calc(var(--u)*36)}
+ .cc-name small{left:calc(var(--u)*280);top:calc(var(--u)*11);right:0;font-size:calc(var(--u)*17);text-align:left}
+ .cc-facts{margin:calc(var(--u)*5) calc(var(--u)*8) 0;gap:calc(var(--u)*1)}
+ .cc-facts div{display:flex;gap:.5em}
+ .cc-facts dt,.cc-facts dd{font-size:calc(var(--u)*17.5);line-height:1.12}
+ .cc-facts dt{white-space:nowrap}
+ .cc-buttons{bottom:calc(50cqh - var(--u)*180);grid-template-columns:auto 1fr;align-items:center}
+ .cc button{min-height:calc(var(--u)*58);border-width:calc(var(--u)*12)}
+ .cc button span{font-size:calc(var(--u)*24)}
+ .cc .cc-back{order:0;padding:0 calc(var(--u)*16)}
+ .cc .cc-back span{font-size:calc(var(--u)*20)}
+}
+@media (prefers-reduced-motion:reduce){.cc-art img{transition:none}}
+@media (forced-colors:active),(prefers-contrast:more){.cc{background-image:none!important;background-color:#000;--ink:#fff;--gold:#ffd27a}}

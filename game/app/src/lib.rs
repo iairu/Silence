@@ -1,10 +1,13 @@
 //! The browser game: draws the rules from `rpg-core` and listens to the page.
+#![recursion_limit = "256"]
 
 mod actors;
 mod bridge;
 mod brushwork;
+mod dress;
 mod filter;
 mod look;
+mod places;
 mod recipes;
 mod stage;
 
@@ -12,10 +15,11 @@ use bevy::prelude::*;
 use bevy::window::WindowResolution;
 use bridge::with;
 use look::{Look, smooth};
-use rpg_core::abilities::ABILITIES;
-use rpg_core::items::{KINDS, RARITIES};
+use rpg_core::abilities::{ABILITIES, LEVELS};
+use rpg_core::items::{FIRST, KINDS, RARITIES};
 use rpg_core::math::V2;
 use rpg_core::skills::{SKILLS, open};
+use rpg_core::who::Who;
 use rpg_core::{Event, STEP, World as Rules};
 use serde_json::{Value, json};
 
@@ -52,6 +56,7 @@ fn run() {
             look::LookPlugin,
             filter::FilterPlugin,
             stage::StagePlugin,
+            places::PlacesPlugin,
             actors::ActorsPlugin,
         ))
         .add_systems(PreUpdate, advance)
@@ -66,8 +71,8 @@ fn advance(time: Res<Time>, mut game: ResMut<Game>, mut look: ResMut<Look>) {
     let (mut input, commands, new_look, speed, paused) =
         with(|b| (b.input, std::mem::take(&mut b.commands), b.look.take(), b.speed, b.paused));
     if let Some(l) = new_look {
-        let (flat, pale) = (look.flat, look.pale);
-        look.set_if_neq(Look { flat, pale, ..l });
+        let Look { flat, pale, deep, light, away, .. } = *look;
+        look.set_if_neq(Look { flat, pale, deep, light, away, ..l });
     }
     for c in commands {
         game.rules.command(c);
@@ -111,7 +116,16 @@ fn rest_eyes(mut camera: Single<&mut Camera, With<Camera3d>>) {
 /// Turns what happened into notes the page can show, play and read out.
 fn note(event: &Event, screen: &dyn Fn(V2) -> Value) -> Option<Value> {
     Some(match event {
-        Event::Swing { heavy } => json!({"k": if *heavy { "heavy" } else { "swing" }}),
+        Event::Swing { heavy, round } => {
+            json!({"k": if *heavy { "heavy" } else if *round { "round" } else { "swing" }})
+        }
+        Event::Dash => json!({"k": "dash"}),
+        Event::Combo { count } => json!({"k": "combo", "n": count}),
+        Event::Flow => json!({"k": "flow"}),
+        Event::Crash { .. } => json!({"k": "crash"}),
+        Event::Caw => json!({"k": "caw"}),
+        Event::Toll => json!({"k": "toll"}),
+        Event::Stole => json!({"k": "stole"}),
         Event::Hit { at, amount, heavy } => {
             json!({"k": "hit", "at": screen(*at), "n": amount, "heavy": heavy})
         }
@@ -138,6 +152,11 @@ fn note(event: &Event, screen: &dyn Fn(V2) -> Value) -> Option<Value> {
             json!({"k": "wait", "n": ability, "left": left.ceil()})
         }
         Event::Ate => json!({"k": "eat"}),
+        Event::Leave { place } => json!({"k": "leave", "n": place}),
+        Event::Arrived => json!({"k": "arrived"}),
+        Event::Learned => json!({"k": "learned"}),
+        Event::Taught { ability } => json!({"k": "taught", "n": ability}),
+        Event::Puff { .. } => json!({"k": "puff"}),
         Event::Saved => return None,
     })
 }
@@ -177,12 +196,14 @@ fn tell_page(
     });
 }
 
-fn item(i: &rpg_core::items::Item) -> Value {
+fn item(i: &rpg_core::items::Item, who: Who) -> Value {
     json!({
         "id": i.id,
-        "name": i.name(),
+        "name": if i.id == FIRST { who.carries().0.into() } else { i.name() },
+        "own": i.id == FIRST,
         "kind": i.kind.name(),
         "rarity": i.rarity as usize,
+        "junk": i.junk,
         "power": i.power,
         "trait": i.special.map(|t| t.text()),
     })
@@ -190,16 +211,20 @@ fn item(i: &rpg_core::items::Item) -> Value {
 
 fn picture(w: &Rules) -> Value {
     let (h, b) = (&w.hero, &w.body);
+    let item = |i: &rpg_core::items::Item| item(i, h.who);
     let boss = w
         .foes
         .iter()
         .find(|f| f.foe == rpg_core::enemy::Foe::Warden && f.in_fight())
-        .map(|f| json!({"name": f.foe.stats().name, "health": f.health / f.max_health}));
+        .map(|f| (f.foe, f.health / f.max_health))
+        .or(w.straw_left().map(|left| (rpg_core::enemy::Foe::Stook, left)))
+        .map(|(foe, left)| json!({"name": foe.stats().name, "health": left}));
     json!({
         "at": [b.at.x, b.at.y],
         "health": b.health.ceil(),
         "maxHealth": h.max_health(),
         "stamina": b.stamina,
+        "combo": b.combo,
         "xp": h.xp as f32 / h.xp_needed() as f32,
         "level": h.level,
         "points": h.points_left(),
@@ -209,14 +234,25 @@ fn picture(w: &Rules) -> Value {
         "primed": b.primed > 0.0,
         "goal": w.goal(),
         "near": w.nearby(),
-        // What the healer says. The price is never sent to the page.
+        // What somebody says. The price is never sent to the page.
         "talk": w.talk.as_ref().map(|t| t.now()),
+        // Answers to pick from, once everything is said.
+        "asks": w.talk.as_ref().filter(|t| t.last()).map(|t| &t.asks),
+        "speaker": w.speaker().map(|s| s.0),
+        "place": w.land().index(),
+        // Why one cannot go on here, and the numbers of the places one can reach from here.
+        "notice": w.notice,
+        "ways": w.ways(),
         "spirit": b.spirit,
         "over": w.over(),
-        "abilities": ABILITIES.iter().zip(b.rests).map(|(a, left)| json!({
+        "demo": w.in_demo(),
+        "abilities": ABILITIES.iter().zip(b.rests).enumerate().map(|(i, (a, left))| json!({
+            "can": w.can(i), "from": LEVELS[i],
             "keys": a.keys, "name": a.name, "text": a.text, "rest": a.rest, "left": left.ceil(),
         })).collect::<Vec<_>>(),
         "boss": boss,
+        "who": h.who.name(),
+        "third": h.who.third(),
         "weapon": item(&h.weapon),
         "armor": h.armor.as_ref().map(item),
         "charm": h.charm.as_ref().map(item),

@@ -11,7 +11,7 @@
 import bevy_pbr::render::{
     forward_io::{Vertex, VertexOutput, FragmentOutput, decompress_vertex},
     mesh_functions,
-    mesh_view_bindings::globals,
+    mesh_view_bindings::{globals, view},
     view_transformations::{direction_view_to_world, position_world_to_clip},
     pbr_fragment::pbr_input_from_standard_material,
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
@@ -32,6 +32,13 @@ struct Blob {
     // x: 0 actor, 1 scenery, 2 ground, y: relief,
     // z: 1 for high contrast, w: 0 to hold the sun shafts still
     more: vec4<f32>,
+    // y: 1 a flat wall or roof.
+    // x: 1 the town's own ground painting, 2 a thing in a town,
+    // z: how far the camera is, if this may hide the player
+    town: vec4<f32>,
+    // What shade multiplies with, and how sunlight tints people.
+    shade: vec4<f32>,
+    sun: vec4<f32>,
 };
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> blob: Blob;
@@ -125,6 +132,12 @@ fn vertex(given: Vertex) -> VertexOutput {
     out.uv_b = v.uv_b;
     out.color = v.color;
     if v.color.z > 0.5 {
+        if blob.town.y > 0.5 {
+            // On a flat wall or roof strokes lie flat, as paint does.
+            let run = (shape * vec4(v.tangent.xyz, 0.0)).xyz;
+            let side = (shape * vec4(cross(v.normal, v.tangent.xyz), 0.0)).xyz;
+            corner += run * v.color.x + side * v.color.y + out.world_normal * (0.02 + 0.02 * fract(v.color.z));
+        } else {
         // Turn the card to the camera, along the longer side of the form here.
         let to_eye = direction_view_to_world(vec3(0.0, 0.0, 1.0));
         var run = (shape * vec4(v.tangent.xyz, 0.0)).xyz;
@@ -154,6 +167,7 @@ fn vertex(given: Vertex) -> VertexOutput {
         } else if is_edge {
             corner += to_eye * 0.3 * wide;
         }
+        }
     }
 }
     out.position = position_world_to_clip(corner);
@@ -164,6 +178,16 @@ fn vertex(given: Vertex) -> VertexOutput {
 
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
+    // What stands between the camera and the player opens, with a ragged edge.
+    if blob.town.z > 0.5 {
+        let eye = view.world_position;
+        let ahead = -direction_view_to_world(vec3(0.0, 0.0, 1.0));
+        let to = in.world_position.xyz - eye;
+        let along = dot(to, ahead);
+        let ragged = textureSampleLevel(masks, masks_sampler, in.world_position.xy * 0.13 + in.world_position.zz * 0.07, 0.0).g;
+        let hole = 1.5 + 2.4 * ragged;
+        if along < blob.town.z - 1.4 && length(to - ahead * along) < hole { discard; }
+    }
     // The brush stroke this dot belongs to, if any.
     var kind = 0.0;
     var streak = 0.5;
@@ -179,11 +203,18 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 }
     var pbr = pbr_input_from_standard_material(in, is_front);
     let flat = blob.look.z;
+    let painted_map = pbr.material.base_color.rgb;
+    let is_picture = blob.town.x > 0.5 && blob.town.x < 1.5;
 
     var uv = in.uv;
     var up = 1.0 - in.uv.y;
     if blob.more.x > 1.5 {
         uv = in.world_position.xz;
+        up = 0.5;
+    } else if blob.town.y > 0.5 {
+        // Walls and roofs are flat, so the pattern lies on the world here too.
+        let at = in.world_position.xyz;
+        uv = vec2(at.x + at.z, at.y * 1.2 + at.z * 0.4) * 0.6;
         up = 0.5;
     } else if blob.more.x > 0.5 {
         // Scenery never turns, so the pattern can face the camera's side.
@@ -261,26 +292,47 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     // The other end of the same gradient, laid over the first shape.
     color = mix(color, blend(6, color, gradient(1.0 - shown)), blob.tone.y * shape * quiet);
     // Colour comes alive in the sun and drains away in the shade.
-    let open = smoothstep(0.3, 0.85, light);
+    // What glows needs no sun.
+    let open = select(smoothstep(0.3, 0.85, light), 1.0, blob.tone.w > 0.1);
     // Scenery is nearly grey until a sunbeam reaches it.
     let full = select(1.0, 0.6, blob.more.x > 0.5);
-    let life = full * mix(0.35, 1.0, open) + 0.45 * sun * open;
+    var life = full * mix(0.35, 1.0, open) + 0.45 * sun * open;
+    // A town shows the colours of its map as they are.
+    if blob.town.x > 0.5 { life = 1.0; }
+    if is_picture {
+        color = painted_map;
+        // Where the ground is sunk the map shows water: pale strokes of light run over it.
+        let deep = smoothstep(-0.35, -0.6, in.world_position.y) * (1.0 - flat);
+        let run = globals.time * 0.012 * blob.more.w;
+        let a = textureSample(masks, masks_sampler, uv * vec2(2.2, 5.0) + vec2(run, run * 0.4)).b;
+        let b = textureSample(masks, masks_sampler, uv * vec2(2.6, 6.1) - vec2(run * 0.7, 0.3)).b;
+        let gleam = 1.0 - smoothstep(0.0, 0.05, abs(a - b));
+        color = mix(color, min(color * 1.25 + 0.10, vec3(1.0)), gleam * deep * 0.6);
+    }
     color = max(mix(vec3(grey(color)), color, life), vec3(0.0));
     // Overlay: a purer version of the colour over itself, in soft pools of light.
     let pure = clamp(mix(vec3(grey(color)), color, 1.9), vec3(0.0), vec3(1.0));
     let pool = smoothstep(0.35, 0.65, p.wide) * 0.6 + 0.4;
-    color = mix(color, blend(3, color, pure), clamp(blob.brush.w * blob.map.w * pool * open, 0.0, 1.0));
+    color = mix(color, blend(3, color, pure), clamp(blob.brush.w * blob.map.w * pool * open * select(1.0, 0.3, blob.town.x > 0.5), 0.0, 1.0));
     // Multiply: strokes in the thing's own dark ink, never plain black.
     let stroke_dot = max(length(dpdx(painted)), length(dpdy(painted)));
     var wet = ink(painted, smoothstep(0.47, 0.53, p.wide)) * (1.0 - 0.85 * smoothstep(0.012, 0.04, stroke_dot));
     // A stroke is flat, so its own bristles take the place of the sheet.
     if kind > 0.5 { wet = smoothstep(0.5, 0.2, streak); }
-    let dye = mix(vec3(0.25), gradient(0.3), 0.75);
-    color = mix(color, blend(1, color, dye), clamp(wet * blob.brush.y * blob.map.z * quiet_ink, 0.0, 1.0));
+    let dye = select(mix(vec3(0.25), gradient(0.3), 0.75), painted_map * 0.8 + 0.1, is_picture);
+    color = mix(color, blend(1, color, dye), clamp(wet * blob.brush.y * blob.map.z * quiet_ink * select(1.0, 0.5, is_picture), 0.0, 1.0));
     // Shade is multiplied with cold blue, sunbeams are dodged in with gold.
-    color = mix(blend(1, color, vec3(0.62, 0.72, 1.0)), color, open);
-    color = mix(color, blend(7, color, vec3(0.42, 0.30, 0.08)), sun * open);
+    color = mix(blend(1, color, blob.shade.rgb), color, open);
+    let beam = select(1.0, 0.35, blob.town.x > 0.5);
+    color = mix(color, blend(7, color, vec3(0.42, 0.30, 0.08)), sun * open * beam);
+    if blob.more.x < 0.5 { color *= blob.sun.rgb; }
     color += gradient(0.85) * blob.tone.w * 0.35;
+
+    // Unfolded as a map, the sheet ends where the town ends.
+    if is_picture {
+        let over = abs(in.uv - 0.5) * 2.0 + (p.middle - 0.5) * 0.06;
+        color *= 1.0 - 0.85 * flat * smoothstep(0.98, 1.02, max(over.x, over.y));
+    }
 
     // To a spirit the world is a pencil drawing on cold paper.
     color = mix(color, vec3(0.80, 0.90, 1.0) * (0.10 + 0.95 * grey(color)), 0.88 * blob.tone.z);

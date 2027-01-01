@@ -1,0 +1,318 @@
+//! Quests: somebody asks for something, the player looks into it, and then
+//! decides what to say about it.
+//!
+//! Every answer pays the same, and nothing ever says which one was right. The
+//! choice is only kept. `scripts/quests.py` writes them all to `data/quests.json`.
+
+use crate::enemy::{Enemy, Foe, Mood};
+use crate::healer::{Speaker, Talk};
+use crate::items::{Kind, Rarity};
+use crate::land::{Land, keep_out};
+use crate::math::{V2, v2};
+use crate::world::{Event, World};
+use serde::{Deserialize, Serialize};
+use std::sync::LazyLock;
+
+#[derive(Debug, Deserialize)]
+pub struct Quest {
+    pub id: String,
+    pub town: String,
+    /// Where things are found: the same town, or a road that leaves it.
+    pub place: String,
+    pub giver: String,
+    pub begin: Vec<String>,
+    /// The one thing to do now, and then where to go with it.
+    pub task: String,
+    pub home: String,
+    /// What is found, one after the other.
+    pub spots: Vec<Spot>,
+    /// What the giver asks in the end.
+    pub back: String,
+    /// It ends at the last spot, and not with the giver.
+    pub here: bool,
+    /// Driving these off around a point solves it too.
+    pub hunt: Option<(Foe, f32, f32, f32)>,
+    /// Who else waits there, whether anybody asked for help or not.
+    pub foes: Vec<(Foe, f32, f32)>,
+    pub choices: Vec<Choice>,
+    /// What the giver says from then on.
+    pub later: String,
+    pub gift: Kind,
+    pub rarity: Rarity,
+    pub xp: u32,
+    pub teaches: Option<usize>,
+    /// The part of the town whose name one learns.
+    pub part: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Spot {
+    #[serde(flatten)]
+    pub at: V2,
+    pub does: String,
+    pub says: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Choice {
+    pub say: String,
+    pub then: Vec<String>,
+    /// How much one must have found to say this.
+    pub needs: usize,
+}
+
+/// How far the player is with one quest.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Progress {
+    pub seen: usize,
+    #[serde(default)]
+    pub beaten: bool,
+    /// What the player said in the end.
+    #[serde(default)]
+    pub said: Option<usize>,
+}
+
+/// What an answer in a conversation is about.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Step {
+    Offer(usize),
+    Look(usize),
+    End(usize),
+}
+
+const OFFER: [&str; 2] = ["I’ll do that.", "Not now."];
+
+/// The nearest place from here where somebody of this size can stand.
+fn room(land: &Land, at: V2, size: f32) -> V2 {
+    let fits = |p: &V2| land.holds(*p) && keep_out(*p, size).dist(*p) < 0.01;
+    (0..400)
+        .map(|i| land.mid + at + V2::from_angle(i as f32 * 2.4) * (0.25 * (i as f32).sqrt() * 1.6))
+        .find(fits)
+        .unwrap_or(land.mid + at)
+}
+
+/// Something people have heard. It points at a big encounter and never says how to beat it.
+#[derive(Deserialize)]
+pub struct Rumour {
+    pub town: String,
+    pub who: String,
+    pub about: String,
+    pub line: String,
+}
+
+pub static RUMOURS: LazyLock<Vec<Rumour>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../data/rumours.json")).expect("rumours are part of it")
+});
+
+pub static QUESTS: LazyLock<Vec<Quest>> = LazyLock::new(|| {
+    let mut all: Vec<Quest> = serde_json::from_str(include_str!("../data/quests.json"))
+        .expect("the quests are part of the game");
+    for q in &mut all {
+        let land = Land::named(&q.place).expect("every quest has a place");
+        q.spots.iter_mut().for_each(|s| s.at = room(land, s.at, 0.7));
+        // Evens always come in threes, side by side.
+        let placed = q.foes.iter().flat_map(|&(foe, x, y)| {
+            let n = if foe == Foe::Even { 3 } else { 1 };
+            (0..n).map(move |k| (foe, v2(x + k as f32 * 1.5, y)))
+        });
+        q.foes = placed
+            .map(|(foe, at)| (foe, room(land, at, foe.stats().size + 0.1)))
+            // Where there is a cart, there are bees.
+            .flat_map(|(foe, at)| {
+                let bees = (foe == Foe::Cart).then_some((Foe::Bees, at.x, at.y));
+                std::iter::once((foe, at.x, at.y)).chain(bees)
+            })
+            .collect();
+        if let Some(h) = &mut q.hunt {
+            (h.1, h.2) = (h.1 + land.mid.x, h.2 + land.mid.y);
+        }
+    }
+    all
+});
+
+impl Quest {
+    /// Whether this enemy is one of those the quest is about.
+    fn hunts(&self, foe: Foe, home: V2) -> bool {
+        self.hunt.is_some_and(|(kind, x, y, far)| kind == foe && home.dist(v2(x, y)) < far)
+    }
+
+    fn asks(&self, seen: usize) -> Vec<&'static str>
+    where
+        Self: 'static,
+    {
+        let all: &'static Quest = &QUESTS[self.index()];
+        all.choices.iter().filter(|c| c.needs <= seen).map(|c| c.say.as_str()).collect()
+    }
+
+    fn index(&self) -> usize {
+        QUESTS.iter().position(|q| q.id == self.id).unwrap_or(0)
+    }
+}
+
+impl World {
+    /// The quests of this place, with their numbers.
+    fn quests_here(&self) -> impl Iterator<Item = (usize, &'static Quest)> + use<> {
+        let (town, demo) = (&self.land().id, self.in_demo());
+        let quests: &'static Vec<Quest> = &QUESTS;
+        quests.iter().enumerate().filter(move |(_, q)| !demo && q.town == *town)
+    }
+
+    /// Those one can do something about here.
+    fn quests_around(&self) -> impl Iterator<Item = (usize, &'static Quest)> + use<> {
+        let (here, demo) = (&self.land().id, self.in_demo());
+        let quests: &'static Vec<Quest> = &QUESTS;
+        let near = move |q: &Quest| !demo && (q.town == *here || q.place == *here);
+        quests.iter().enumerate().filter(move |(_, q)| near(q))
+    }
+
+    fn progress(&self, q: &Quest) -> Option<&Progress> {
+        self.heard.quests.get(&q.id)
+    }
+
+    /// Everything is found out, and only the answer is missing.
+    fn ready(&self, q: &Quest) -> bool {
+        self.progress(q).is_some_and(|p| p.said.is_none() && (p.beaten || p.seen >= q.spots.len()))
+    }
+
+    /// The next thing to look at, for every quest that is under way here.
+    fn next_spots(&self) -> impl Iterator<Item = (usize, &'static Spot)> + '_ {
+        self.quests_around().filter(|(_, q)| q.place == self.land().id).filter_map(|(i, q)| {
+            let p = self.progress(q).filter(|p| p.said.is_none() && !p.beaten)?;
+            q.spots.get(p.seen).map(|s| (i, s))
+        })
+    }
+
+    /// Where something waits to be looked at.
+    pub fn spots(&self) -> Vec<V2> {
+        self.next_spots().map(|s| s.1.at).collect()
+    }
+
+    pub(crate) fn spot(&self) -> Option<(usize, &'static Spot)> {
+        self.next_spots().find(|s| s.1.at.dist(self.body.at) < 1.8)
+    }
+
+    /// What a quest wants the player to do now.
+    pub(crate) fn quest_goal(&self) -> Option<&'static str> {
+        self.quests_around().find_map(|(_, q)| {
+            self.progress(q).filter(|p| p.said.is_none())?;
+            Some(if self.ready(q) { q.home.as_str() } else { q.task.as_str() })
+        })
+    }
+
+    /// What this person says about their quest, if they have one.
+    pub(crate) fn quest_talk(&self, person: usize) -> Option<Talk> {
+        let name = &self.land().people[person].who;
+        let (i, q) = self.quests_here().find(|(_, q)| q.giver == *name)?;
+        let who = Speaker::Person(person);
+        let say = |words: Vec<&'static str>, asks: Vec<&'static str>, step| {
+            Some(Talk { asks, step, ..Talk::new(who, words) })
+        };
+        match self.progress(q) {
+            None => {
+                let words = q.begin.iter().map(String::as_str).collect();
+                say(words, OFFER.to_vec(), Some(Step::Offer(i)))
+            }
+            Some(p) if p.said.is_some() => say(vec![&q.later], vec![], None),
+            Some(p) if self.ready(q) && !q.here => {
+                say(vec![&q.back], q.asks(p.seen), Some(Step::End(i)))
+            }
+            Some(_) => say(vec![q.begin.last()?], vec![], None),
+        }
+    }
+
+    /// Looks at what lies here.
+    pub(crate) fn look_at(&self, i: usize, spot: &'static Spot) -> Talk {
+        let q = &QUESTS[i];
+        let seen = self.progress(q).map_or(0, |p| p.seen);
+        let last = q.here && seen + 1 == q.spots.len();
+        let asks = if last { q.asks(seen + 1) } else { vec![] };
+        let step = Some(if last { Step::End(i) } else { Step::Look(i) });
+        Talk { asks, step, ..Talk::new(Speaker::Spot(spot.at), vec![&spot.says]) }
+    }
+
+    /// It has been looked at. Sometimes that is all it took.
+    pub(crate) fn looked(&mut self, i: usize) {
+        let q = &QUESTS[i];
+        self.heard.quests.entry(q.id.clone()).or_default().seen += 1;
+        if self.ready(q) {
+            for f in self.foes.iter_mut().filter(|f| q.hunts(f.foe, f.home)) {
+                f.mood = Mood::Flee { t: 3.0 };
+            }
+        }
+        self.events.push(Event::Saved);
+    }
+
+    /// The player picks one of the answers on the screen.
+    pub(crate) fn answer(&mut self, n: usize) {
+        let Some(t) = self.talk.as_ref().filter(|t| t.last()) else { return };
+        let (Some(step), Some(&say)) = (t.step, t.asks.get(n)) else { return };
+        let who = t.who;
+        self.talk = None;
+        match step {
+            Step::Offer(i) if n == 0 => {
+                self.heard.quests.entry(QUESTS[i].id.clone()).or_default();
+            }
+            Step::End(i) => {
+                let q = &QUESTS[i];
+                let Some(said) = q.choices.iter().position(|c| c.say == say) else { return };
+                let words = q.choices[said].then.iter().map(String::as_str).collect();
+                self.talk = Some(Talk::new(who, words));
+                let p = self.heard.quests.entry(q.id.clone()).or_default();
+                (p.said, p.seen) = (Some(said), p.seen.max(if q.here { q.spots.len() } else { 0 }));
+                self.pay(q);
+            }
+            _ => {}
+        }
+        self.events.push(Event::Saved);
+    }
+
+    fn pay(&mut self, q: &'static Quest) {
+        self.drop_item(self.body.at + v2(0.0, 1.0), q.gift, q.rarity);
+        self.gain(q.xp);
+        if let Some(ability) = q.teaches.filter(|i| !self.can(*i)) {
+            self.hero.taught.push(ability);
+            self.events.push(Event::Taught { ability });
+        }
+        if !q.part.is_empty() {
+            let part = format!("{}/{}", q.town, q.part);
+            if !self.heard.parts.contains(&part) {
+                self.heard.parts.push(part);
+            }
+        }
+        self.events.push(Event::Learned);
+    }
+
+    /// Those who wait here because of a quest.
+    pub(crate) fn quest_foes(&self) -> Vec<(Foe, V2)> {
+        let here = self.quests_around().filter(|(_, q)| q.place == self.land().id);
+        here.flat_map(|q| q.1.foes.iter().map(|f| (f.0, v2(f.1, f.2)))).collect()
+    }
+
+    /// What somebody here has heard, as long as it is still true.
+    pub(crate) fn rumour(&self, who: &str) -> Option<&'static str> {
+        let here = RUMOURS.iter().filter(|r| r.town == self.land().id && r.who == who);
+        here.filter(|r| r.about != "last-stook" || !self.goals.stook)
+            .map(|r| r.line.as_str())
+            .next()
+    }
+
+    /// Whether it wandered off for good, because somebody found out what it wanted.
+    pub(crate) fn wandered_off(&self, foe: Foe, home: V2) -> bool {
+        self.quests_here().any(|(_, q)| {
+            q.hunts(foe, home) && self.progress(q).is_some_and(|p| p.seen >= q.spots.len())
+        })
+    }
+
+    /// One more is defeated. Was it the last one somebody wanted gone?
+    pub(crate) fn drove_off(&mut self, gone: &Enemy) {
+        for (_, q) in self.quests_here() {
+            let left = self.foes.iter().any(|f| q.hunts(f.foe, f.home));
+            if q.hunts(gone.foe, gone.home)
+                && !left
+                && let Some(p) = self.heard.quests.get_mut(&q.id)
+            {
+                p.beaten = true;
+            }
+        }
+    }
+}

@@ -1,11 +1,15 @@
 use crate::combat::{Moves, Shape, moves};
-use crate::items::{Item, Kind, Slot, Trait};
+use crate::items::{FIRST, Item, Rarity, Slot, Trait};
 use crate::math::{V2, v2};
+use crate::who::Who;
 use serde::{Deserialize, Serialize};
 
 /// What the player keeps between visits.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Hero {
+    /// Who the player chose to be.
+    #[serde(default)]
+    pub who: Who,
     pub level: u32,
     pub xp: u32,
     pub known: Vec<String>,
@@ -16,9 +20,36 @@ pub struct Hero {
     /// Scrap by rarity, commonest first.
     pub scrap: [u32; 4],
     pub meals: u32,
+    /// Abilities somebody taught, before their level.
+    #[serde(default)]
+    pub taught: Vec<usize>,
 }
 
 impl Hero {
+    pub fn new(who: Who) -> Hero {
+        let (_, kind, power) = who.carries();
+        Hero {
+            who,
+            level: 1,
+            xp: 0,
+            known: vec![],
+            bag: vec![],
+            weapon: Item {
+                id: FIRST,
+                kind,
+                rarity: Rarity::Common,
+                power,
+                special: None,
+                junk: false,
+            },
+            armor: None,
+            charm: None,
+            scrap: [0; 4],
+            meals: 3,
+            taught: vec![],
+        }
+    }
+
     pub fn xp_needed(&self) -> u32 {
         30 + 25 * self.level
     }
@@ -79,23 +110,7 @@ impl Hero {
 
 impl Default for Hero {
     fn default() -> Self {
-        Hero {
-            level: 1,
-            xp: 0,
-            known: vec![],
-            bag: vec![],
-            weapon: Item {
-                id: 0,
-                kind: Kind::Blade,
-                rarity: crate::items::Rarity::Common,
-                power: 8,
-                special: None,
-            },
-            armor: None,
-            charm: None,
-            scrap: [0; 4],
-            meals: 3,
-        }
+        Hero::new(Who::default())
     }
 }
 
@@ -105,7 +120,19 @@ pub enum Act {
     Light {
         t: f32,
         landed: bool,
-        wide: bool,
+        /// Which blow of the chain: 0, 1, or 2, which hits all around.
+        blow: u8,
+    },
+    /// Cutting through in a straight line, after a dodge or while running.
+    Dash {
+        t: f32,
+        dir: V2,
+        run: bool,
+    },
+    /// On to the next enemy after one has fallen.
+    Follow {
+        t: f32,
+        foe: u32,
     },
     Charging {
         t: f32,
@@ -138,11 +165,26 @@ pub enum Act {
     },
 }
 
+/// What kind of blow it is. Variety makes flow.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Move {
+    Chain,
+    Round,
+    Charged,
+    Dash,
+    Run,
+    Echo,
+    Ability(usize),
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Echo {
     pub shape: Shape,
     pub left: f32,
 }
+
+/// How long a landed blow carries the player.
+pub const PACE: f32 = 0.6;
 
 /// The player's body in the world, rebuilt on every visit.
 #[derive(Clone, Debug)]
@@ -154,7 +196,31 @@ pub struct Body {
     pub stamina: f32,
     pub stamina_rest: f32,
     pub act: Act,
-    pub combo: u8,
+    /// The next blow of the chain, and how long it can still go on.
+    pub chain: u8,
+    pub chain_left: f32,
+    /// Attack was pressed during the move that plays now.
+    pub queued: bool,
+    /// Seconds in which an attack still counts as coming out of a dodge, or a kill.
+    pub after_dodge: f32,
+    pub after_kill: f32,
+    /// Who the dash has hit.
+    pub cut: Vec<u32>,
+    /// Steps of flow, what built the last one, and how long it holds.
+    pub flow: u8,
+    pub flow_left: f32,
+    pub now: Move,
+    pub last: Option<Move>,
+    /// Blows landed in a row. It ends with the flow.
+    pub combo: u32,
+    /// Blows landed since the last third one.
+    pub tally: u32,
+    /// Leftover push from one's own kick.
+    pub push: V2,
+    /// Seconds of quicker movement after a landed blow. It starts with a tiny drag.
+    pub pace: f32,
+    /// The blow that plays now counts double.
+    pub finisher: bool,
     pub echoes: Vec<Echo>,
     pub primed: f32,
     pub parry_rest: f32,
@@ -170,6 +236,15 @@ pub struct Body {
 }
 
 impl Body {
+    /// A blow never stops the player: it slows them a little, then speeds them up.
+    pub fn tempo(&self) -> f32 {
+        match self.pace {
+            p if p > PACE - 0.07 => 0.7,
+            p if p > 0.0 => 1.0 + 0.3 * p / PACE,
+            _ => 1.0,
+        }
+    }
+
     pub fn new(at: V2, health: f32) -> Body {
         Body {
             at,
@@ -179,7 +254,21 @@ impl Body {
             stamina: 100.0,
             stamina_rest: 0.0,
             act: Act::Free,
+            chain: 0,
+            chain_left: 0.0,
+            queued: false,
+            after_dodge: 0.0,
+            after_kill: 0.0,
+            cut: vec![],
+            flow: 0,
+            flow_left: 0.0,
+            now: Move::Chain,
+            last: None,
             combo: 0,
+            tally: 0,
+            push: V2::default(),
+            pace: 0.0,
+            finisher: false,
             echoes: vec![],
             primed: 0.0,
             parry_rest: 0.0,

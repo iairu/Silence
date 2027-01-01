@@ -1,22 +1,24 @@
 use rpg_core::abilities::*;
 use rpg_core::combat::{Shape, moves};
-use rpg_core::enemy::{Foe, Mood};
-use rpg_core::healer::{HEALERS, Unseen};
+use rpg_core::enemy::{Enemy, Foe, Gift, Mood};
+use rpg_core::healer::Unseen;
 use rpg_core::items::*;
+use rpg_core::land::{Land, MEADOW, NOONSTEAD, keep_out};
 use rpg_core::math::{Rng, v2};
 use rpg_core::player::Act;
-use rpg_core::world::CAMP;
+use rpg_core::quest::QUESTS;
+use rpg_core::who::Who;
 use rpg_core::{Command, Event, Input, World};
 
 /// A world with one enemy right next to the player, in open ground.
 fn duel(foe: Foe) -> World {
-    let mut w = World::new(7);
+    let mut w = World::demo(World::new(7));
     w.foes.retain(|f| f.foe == foe);
     w.foes.truncate(1);
-    w.body.at = v2(-9.0, 0.0);
+    w.body.at = v2(-9.0, -3.0);
     // Shooters need some distance for their bolts to be seen coming.
     let gap = if foe == Foe::Spitter { 5.0 } else { 1.5 };
-    w.foes[0].at = v2(-9.0 + gap, 0.0);
+    w.foes[0].at = v2(-9.0 + gap, -3.0);
     w.foes[0].home = w.foes[0].at;
     w
 }
@@ -113,7 +115,7 @@ fn a_healer_lifts_you_where_you_are_and_keeps_your_progress() {
         w.step(Input::default());
     }
     assert_eq!(w.events.iter().filter(|e| **e == Event::Fell).count(), 1);
-    assert!(w.body.spirit && w.body.at.dist(v2(-9.0, 0.0)) < 1.0, "a spirit where it fell");
+    assert!(w.body.spirit && w.body.at.dist(v2(-9.0, -3.0)) < 1.0, "a spirit where it fell");
     assert!(w.foes.iter().all(|f| f.mood == Mood::Idle), "no enemy sees a spirit");
 
     // A spirit stays one after a reload.
@@ -129,7 +131,7 @@ fn a_healer_lifts_you_where_you_are_and_keeps_your_progress() {
 /// Talks a fallen player back onto their feet; returns what the healer said.
 fn lift(w: &mut World, who: usize) -> Vec<&'static str> {
     w.body.spirit = true;
-    w.body.at = HEALERS[who] + v2(1.2, 0.0);
+    w.body.at = MEADOW.healers[who] + v2(1.2, 0.0);
     let mut said = vec![];
     while w.body.spirit {
         w.step(Input { interact: true, ..Default::default() });
@@ -141,8 +143,10 @@ fn lift(w: &mut World, who: usize) -> Vec<&'static str> {
 
 #[test]
 fn no_enemy_can_see_a_healer() {
-    for f in World::new(1).foes {
-        assert!(HEALERS.iter().all(|h| h.dist(f.home) > f.foe.stats().sight + 1.0));
+    for f in World::new(1).foes.into_iter().chain(World::demo(World::new(1)).foes) {
+        assert!(
+            Land::at(f.home).healers.iter().all(|h| h.dist(f.home) > f.foe.stats().sight + 1.0)
+        );
     }
 }
 
@@ -150,7 +154,7 @@ fn no_enemy_can_see_a_healer() {
 fn blow_near_healer(foe: Foe, shape: Shape, side: f32) -> World {
     let mut w = duel(foe);
     let ahead = if shape == Shape::Slam { 1.5 } else { 2.5 };
-    w.foes[0].at = HEALERS[0] + v2(ahead, side);
+    w.foes[0].at = MEADOW.healers[0] + v2(ahead, side);
     w.foes[0].home = w.foes[0].at;
     w.body.at = w.foes[0].at + v2(-ahead - 1.6, 0.0);
     w.body.health = 1e4;
@@ -183,7 +187,7 @@ fn an_attack_on_the_player_also_hurts_a_healer_in_its_way() {
 fn enemies_leave_healers_alone() {
     let mut w = World::new(1);
     for f in &mut w.foes {
-        f.at = HEALERS[0] + v2(1.5, 0.0);
+        f.at = MEADOW.healers[0] + v2(1.5, 0.0);
         f.home = f.at;
     }
     for _ in 0..600 {
@@ -213,7 +217,7 @@ fn falling_without_a_healer_left_ends_the_game() {
     // A reload changes nothing, and the fire no longer helps.
     let text = serde_json::to_string(&w.save()).unwrap();
     let mut w = World::from_save(serde_json::from_str(&text).unwrap());
-    w.body.at = CAMP + v2(1.5, 0.0);
+    w.body.at = MEADOW.camp + v2(1.5, 0.0);
     w.step(Input { interact: true, ..Default::default() });
     assert!(w.over() && w.nearby().is_none());
     for _ in 0..100 {
@@ -230,7 +234,8 @@ fn a_new_journey_can_start_at_any_time() {
     let mut w = World::new(1);
     w.hero.level = 7;
     w.unseen.wounds = [1.0, 1.0];
-    w.command(Command::Begin);
+    w.command(serde_json::from_str(r#"{"do":"begin","who":"courier"}"#).unwrap());
+    assert!(w.hero.who == Who::Courier && w.hero.moves().ranged);
     assert!(w.hero.level == 1 && w.unseen.anyone() && w.events.contains(&Event::Saved));
 }
 
@@ -251,7 +256,7 @@ fn leaning_on_healers_turns_their_advice_and_the_fire_sets_it_right() {
 
     let lies = w.unseen.lies;
     w.body.spirit = true;
-    w.body.at = CAMP + v2(1.5, 0.0);
+    w.body.at = MEADOW.camp + v2(1.5, 0.0);
     w.step(Input { interact: true, ..Default::default() });
     assert!(!w.body.spirit);
     assert_eq!(w.body.health, w.hero.max_health());
@@ -321,7 +326,7 @@ fn the_same_inputs_give_the_same_game() {
 #[test]
 fn the_warden_can_be_beaten_by_parrying_but_not_by_mashing() {
     let fight = |parries: bool| {
-        let mut w = World::new(5);
+        let mut w = World::demo(World::new(5));
         w.hero.level = 4;
         w.body.health = w.hero.max_health();
         w.foes.retain(|f| f.foe == Foe::Warden);
@@ -452,5 +457,951 @@ fn an_attack_hurts_most_in_its_middle_and_not_at_all_at_its_edge() {
         assert!(lost[0] > lost[1] && lost[1] > lost[2] && lost[2] > 0.0, "{foe:?} {lost:?}");
         assert_eq!(lost[3], 0.0, "{foe:?}");
         println!("{foe:?} {lost:?}");
+    }
+}
+
+/// The journey with one enemy standing `gap` to the right of the player.
+fn meet(foe: Foe, gap: f32) -> World {
+    let mut w = World::new(7);
+    w.foes.retain(|f| f.foe == foe);
+    w.foes.truncate(1);
+    w.body.at = v2(-9.0, -3.0);
+    w.body.facing = v2(1.0, 0.0);
+    w.foes[0].at = w.body.at + v2(gap, 0.0);
+    w.foes[0].home = w.foes[0].at;
+    w
+}
+
+fn swing(w: &mut World) {
+    w.step(Input { attack: true, ..Default::default() });
+    w.step(Input::default());
+}
+
+#[test]
+fn the_start_is_calm_and_the_warden_waits_in_the_test_level() {
+    let mut w = World::new(1);
+    w.hero.meals = 2;
+    w.step(Input::default());
+    assert_eq!(w.foes.len(), 6);
+    assert!(w.foes.iter().all(|f| f.foe != Foe::Warden && f.home.dist(NOONSTEAD.camp) > 10.0));
+    let before = serde_json::to_string(&w.save()).unwrap();
+    w.command(Command::Demo);
+    assert!(w.in_demo() && w.foes.iter().any(|f| f.foe == Foe::Warden));
+    w.hero.meals = 0;
+    w.events.clear();
+    w.command(Command::Save);
+    assert!(w.events.is_empty(), "the test level is never saved");
+    w.command(Command::Return);
+    assert_eq!(serde_json::to_string(&w.save()).unwrap(), before);
+}
+
+#[test]
+fn only_one_enemy_attacks_at_a_time() {
+    let mut w = World::demo(World::new(3));
+    w.foes.retain(|f| f.foe == Foe::Boar);
+    w.body.at = v2(-9.0, -3.0);
+    for (i, f) in w.foes.iter_mut().enumerate() {
+        f.at = w.body.at + v2(2.5, i as f32 - 1.0);
+        f.home = f.at;
+    }
+    let mut attacks = 0;
+    for _ in 0..60 * 12 {
+        w.body.health = 100.0;
+        w.step(Input::default());
+        let busy = |m: &Mood| matches!(m, Mood::Windup { .. } | Mood::Rushing { .. });
+        let now = w.foes.iter().filter(|f| busy(&f.mood)).count();
+        assert!(now < 2);
+        attacks += now;
+    }
+    assert!(attacks > 100);
+}
+
+#[test]
+fn three_quick_presses_make_a_chain_that_ends_all_around() {
+    let mut w = meet(Foe::Nodder, 2.0);
+    (w.foes[0].health, w.foes[0].max_health) = (1e4, 1e4);
+    w.foes[0].mood = Mood::Staggered { t: 99.0 };
+    let mut rounds = vec![];
+    for i in 0..70 {
+        w.step(Input { attack: i % 10 < 2 && i < 40, ..Default::default() });
+        for e in std::mem::take(&mut w.events) {
+            if let Event::Swing { round, .. } = e {
+                rounds.push(round);
+            }
+        }
+    }
+    assert_eq!(rounds[..3], [false, false, true], "{rounds:?}");
+    assert!(w.foes[0].at.dist(w.body.at) > 2.3, "the third blow pushes");
+}
+
+#[test]
+fn an_attack_out_of_a_dodge_cuts_through_and_ends_behind() {
+    let mut w = meet(Foe::Nodder, 5.0);
+    let health = w.foes[0].health;
+    w.step(Input { mv: v2(1.0, 0.0), dodge: true, ..Default::default() });
+    for _ in 0..10 {
+        w.step(Input::default());
+    }
+    swing(&mut w);
+    for _ in 0..40 {
+        w.step(Input::default());
+    }
+    assert!(w.foes[0].health < health);
+    assert!(w.body.at.x > w.foes[0].at.x);
+}
+
+#[test]
+fn different_moves_build_flow_and_being_hit_ends_it() {
+    let mut w = meet(Foe::Nodder, 1.5);
+    (w.foes[0].health, w.foes[0].max_health) = (1e4, 1e4);
+    w.foes[0].mood = Mood::Staggered { t: 99.0 };
+    for i in 0..60 {
+        w.step(Input { attack: i % 10 < 2, ..Default::default() });
+    }
+    assert_eq!(w.body.flow, 2, "chain blows, then the one all around");
+    let mut w2 = meet(Foe::Boar, 1.5);
+    w2.body.flow = 3;
+    w2.body.flow_left = 9.0;
+    for _ in 0..180 {
+        w2.step(Input::default());
+    }
+    assert!(w2.body.health < w2.hero.max_health());
+    assert_eq!(w2.body.flow, 0);
+}
+
+#[test]
+fn a_charging_boar_gets_stuck_on_what_stands_in_its_way() {
+    let mut w = meet(Foe::Boar, 3.0);
+    // The rock at -12, -1.5 is between them.
+    w.body.at = v2(-15.0, -1.5);
+    w.foes[0].at = v2(-9.5, -1.5);
+    w.foes[0].facing = v2(-1.0, 0.0);
+    w.foes[0].mood = Mood::Rushing { t: 0.0, landed: false, grazed: [false; 2] };
+    for _ in 0..30 {
+        w.step(Input::default());
+    }
+    assert!(w.events.iter().any(|e| matches!(e, Event::Crash { .. })));
+    assert!(matches!(w.foes[0].mood, Mood::Staggered { .. }));
+    assert_eq!(w.body.health, w.hero.max_health());
+}
+
+#[test]
+fn a_listener_hears_running_but_not_walking() {
+    let pass = |sprint: bool| {
+        let mut w = meet(Foe::Listener, 3.5);
+        for _ in 0..50 {
+            w.step(Input { mv: v2(0.0, 1.0), sprint, ..Default::default() });
+        }
+        w.foes[0].spot.is_some()
+    };
+    assert!(!pass(false));
+    assert!(pass(true));
+}
+
+#[test]
+fn a_crow_steals_a_meal_and_drops_it_when_hit() {
+    let mut w = meet(Foe::Crow, 2.0);
+    w.hero.meals = 2;
+    for _ in 0..600 {
+        w.step(Input::default());
+        if w.foes.first().is_some_and(|f| f.loot) {
+            break;
+        }
+    }
+    assert_eq!(w.hero.meals, 1);
+    w.foes[0].at = w.body.at + v2(1.2, 0.0);
+    w.foes[0].health = 1e4;
+    w.foes[0].mood = Mood::Staggered { t: 2.0 };
+    swing(&mut w);
+    for _ in 0..50 {
+        w.step(Input::default());
+    }
+    assert_eq!(w.hero.meals, 2);
+}
+
+#[test]
+fn a_nodder_gives_back_the_blow_it_was_hit_with() {
+    let mut w = meet(Foe::Nodder, 1.5);
+    for _ in 0..120 {
+        w.step(Input::default());
+    }
+    assert!(w.foes[0].learned.is_none() && w.body.health == w.hero.max_health());
+    w.step(Input { attack: true, ..Default::default() });
+    for _ in 0..60 {
+        w.step(Input { attack: true, ..Default::default() });
+    }
+    for _ in 0..30 {
+        w.step(Input::default());
+    }
+    assert_eq!(w.foes[0].learned, Some(Shape::Slam), "a charged blow");
+}
+
+#[test]
+fn blows_in_a_row_are_counted_and_never_stop_the_player() {
+    let mut w = meet(Foe::Nodder, 1.5);
+    (w.foes[0].health, w.foes[0].max_health) = (1e4, 1e4);
+    w.foes[0].mood = Mood::Staggered { t: 99.0 };
+    let mut told = vec![];
+    for i in 0..900 {
+        w.foes[0].at = w.body.at + w.body.facing * 1.2;
+        w.step(Input { attack: i % 10 < 2, mv: v2(1.0, 0.0), ..Default::default() });
+        assert!(w.body.moving > 0.5, "always on the move");
+        for e in std::mem::take(&mut w.events) {
+            if let Event::Combo { count } = e {
+                told.push(count);
+            }
+        }
+    }
+    assert_eq!(told[..2], [10, 25]);
+    for _ in 0..260 {
+        w.step(Input::default());
+    }
+    assert_eq!(w.body.combo, 0, "it ends soon after the last blow");
+}
+
+const WALK: Input = Input {
+    mv: v2(0.0, 0.0),
+    aim: None,
+    attack: false,
+    guard: false,
+    sprint: false,
+    dodge: false,
+    interact: false,
+    eat: false,
+    ability: None,
+};
+
+/// Puts the player near an end of this place and walks them to it.
+fn walk_out(w: &mut World, exit: usize) -> Option<usize> {
+    w.foes.clear();
+    let e = &w.land().exits[exit];
+    w.body.at = e.come;
+    w.events.clear();
+    for _ in 0..240 {
+        w.step(Input { mv: (e.at - w.body.at).norm(), ..WALK });
+    }
+    w.events.iter().find_map(|e| if let Event::Leave { place } = e { Some(*place) } else { None })
+}
+
+#[test]
+fn a_way_opens_once_somebody_has_told_it() {
+    let mut w = World::new(1);
+    assert_eq!(walk_out(&mut w, 0), None);
+    assert!(w.notice.unwrap().contains("try asking around"));
+
+    let town = w.land();
+    let road = town.exits[0].to.clone();
+    let i = town.people.iter().position(|p| p.road == road).unwrap();
+    w.body.at = town.people[i].at + v2(0.0, 1.2);
+    for (talk, said) in town.people[i].talk.iter().enumerate() {
+        assert!(!w.knows(&road), "not after {talk} talks");
+        w.step(Input { interact: true, ..WALK });
+        assert_eq!(&w.talk.as_ref().unwrap().now(), said);
+        w.step(Input { interact: true, ..WALK });
+    }
+    assert!(w.knows(&road) && w.events.contains(&Event::Learned));
+
+    w.unseen.wounds = [1.0, 0.5];
+    w.goals.chests[0] = true;
+    let place = walk_out(&mut w, 0).expect("the way is known");
+    w.command(Command::Arrive);
+    assert!(w.land().road && w.land().index() == place && w.events.contains(&Event::Arrived));
+
+    // A save on the road begins again at the end one came in by.
+    let save = serde_json::to_string(&w.save()).unwrap();
+    let again = World::from_save(serde_json::from_str(&save).unwrap());
+    assert_eq!(again.body.at, w.body.at);
+
+    // The far end always leads on, and the town left behind stays as it was.
+    let (back, on) = (w.side, 1 - w.side);
+    walk_out(&mut w, on).unwrap();
+    w.command(Command::Arrive);
+    assert!(w.land().id != town.id && w.unseen.wounds == [0.0; 2] && !w.goals.chests[0]);
+    w.command(Command::Go { place });
+    w.command(Command::Arrive);
+    w.side = on;
+    walk_out(&mut w, back).unwrap();
+    w.command(Command::Arrive);
+    assert!(w.land().id == town.id && w.unseen.wounds == [1.0, 0.5] && w.goals.chests[0]);
+}
+
+#[test]
+fn one_can_run_back_only_in_the_first_third_of_a_road() {
+    for far in [0.2, 0.5] {
+        let mut w = World::new(1);
+        let road = rpg_core::land::lands().iter().position(|l| l.id == "ashmere-noonstead");
+        w.command(Command::Go { place: road.unwrap() });
+        w.command(Command::Arrive);
+        let (e, half) = (&w.land().exits[0], w.land().half.x);
+        w.foes.clear();
+        for _ in 0..10 {
+            w.step(WALK);
+        }
+        w.body.at.x = e.at.x + 2.0 * half * far;
+        w.step(WALK);
+        assert_eq!(w.deep, far > 0.4);
+        w.body.at = e.come;
+        w.step(WALK);
+        let held = w.walked() > 0.3;
+        assert_eq!(held, far > 0.4, "{far}");
+        assert_eq!(w.notice.is_some(), held);
+    }
+}
+
+#[test]
+fn a_spirit_on_a_road_walks_on_to_a_healer() {
+    let mut w = World::new(1);
+    w.command(Command::KnowAll);
+    w.unseen.wounds = [1.0; 2];
+    walk_out(&mut w, 0).unwrap();
+    w.command(Command::Arrive);
+    (w.body.spirit, w.body.health) = (true, 0.0);
+    assert!(!w.over());
+    let back = w.side;
+    assert_eq!(walk_out(&mut w, back), None, "nobody is left there");
+    walk_out(&mut w, 1 - back).unwrap();
+    w.command(Command::Arrive);
+    assert!(w.body.spirit && !w.over() && !w.land().road);
+}
+
+// ---- quests -----------------------------------------------------------------
+
+fn go_to(w: &mut World, place: &str) {
+    if place != w.land().id {
+        w.command(Command::Go { place: Land::named(place).unwrap().index() });
+        w.command(Command::Arrive);
+    }
+}
+
+/// Talks with somebody until they ask for an answer, or until they have said it all.
+fn hear(w: &mut World, who: &str) {
+    let person = w.land().people.iter().find(|p| p.who == who).expect(who);
+    w.foes.clear();
+    w.body.fight = 0.0;
+    w.body.at = person.at + v2(0.0, 1.2);
+    for _ in 0..30 {
+        if w.talk.as_ref().is_some_and(|t| t.last() && !t.asks.is_empty()) {
+            return;
+        }
+        w.step(Input { interact: true, ..WALK });
+    }
+    panic!("{who} asks for nothing");
+}
+
+/// A journey that stands in the town of this quest and has just taken it on.
+fn take_on(i: usize) -> World {
+    let q = &QUESTS[i];
+    let mut w = World::new(3);
+    go_to(&mut w, &q.town);
+    hear(&mut w, &q.giver);
+    w.command(Command::Answer { n: 0 });
+    assert!(w.talk.is_none() && w.goal() == q.task, "{}", q.id);
+    w
+}
+
+fn look_around(w: &mut World, quest: usize) {
+    go_to(w, &QUESTS[quest].place);
+    for spot in &QUESTS[quest].spots {
+        w.foes.clear();
+        w.body.at = spot.at;
+        w.body.fight = 0.0;
+        assert_eq!(w.nearby(), Some(spot.does.as_str()));
+        w.step(Input { interact: true, ..WALK });
+        assert!(w.talk.as_ref().expect(&spot.does).now().len() > 10);
+        if w.nearby().is_some() {
+            w.step(Input { interact: true, ..WALK });
+        }
+    }
+    if !QUESTS[quest].here {
+        go_to(w, &QUESTS[quest].town);
+    }
+}
+
+#[test]
+fn every_answer_to_every_quest_pays_the_same() {
+    for (i, q) in QUESTS.iter().enumerate() {
+        let mut pay = vec![];
+        for n in 0..q.choices.len() {
+            let mut w = take_on(i);
+            look_around(&mut w, i);
+            if !q.here {
+                assert_eq!(w.goal(), q.home);
+                hear(&mut w, &q.giver);
+            }
+            assert_eq!(w.talk.as_ref().unwrap().asks.len(), q.choices.len());
+            w.command(Command::Answer { n });
+            assert_eq!(w.heard.quests[&q.id].said, Some(n));
+            assert!(w.talk.is_some() && q.teaches.is_none_or(|a| w.can(a)));
+            pay.push((w.hero.level, w.hero.xp, w.drops.len()));
+
+            // It is over, and stays over in the save.
+            let save = serde_json::to_string(&w.save()).unwrap();
+            let mut again = World::from_save(serde_json::from_str(&save).unwrap());
+            assert!(again.spots().is_empty());
+            // With nothing else to talk about.
+            again.goals.stook = true;
+            go_to(&mut again, &q.town);
+            let at = again.land().people.iter().find(|p| p.who == q.giver).unwrap().at;
+            again.foes.clear();
+            again.body.at = at + v2(0.0, 1.2);
+            again.step(Input { interact: true, ..WALK });
+            assert_eq!(again.talk.unwrap().now(), q.later);
+        }
+        assert!(pay.iter().all(|p| *p == pay[0]), "{}: {pay:?}", q.id);
+    }
+}
+
+#[test]
+fn driving_off_the_boars_solves_the_furrows_too() {
+    let i = QUESTS.iter().position(|q| q.id == "lines").unwrap();
+    let mut w = take_on(i);
+    w.command(Command::Save);
+    let mut w = World::from_save(w.save());
+    w.body.at = v2(33.0, -40.0) + w.land().mid;
+    let boars: Vec<usize> = (0..w.foes.len()).filter(|k| w.foes[*k].foe == Foe::Boar).collect();
+    assert_eq!(boars.len(), 2);
+    for k in boars {
+        w.foes[k].health = 0.0;
+    }
+    w.foes.retain(|f| f.foe == Foe::Boar);
+    w.step(Input { attack: true, ..WALK });
+    for _ in 0..60 {
+        w.step(WALK);
+    }
+    assert_eq!(w.goal(), QUESTS[i].home);
+    hear(&mut w, "Ploughman");
+    // Without having listened to the ground, there is only one thing to say.
+    assert_eq!(w.talk.as_ref().unwrap().asks, [QUESTS[i].choices[1].say.as_str()]);
+}
+
+#[test]
+fn one_can_say_no_and_ask_again() {
+    let mut w = World::new(3);
+    hear(&mut w, "Ploughman");
+    w.command(Command::Answer { n: 1 });
+    assert!(w.heard.quests.is_empty() && w.spots().is_empty());
+    hear(&mut w, "Ploughman");
+}
+
+/// The player in an open field with only these enemies around.
+fn field(foe: Foe, n: usize) -> World {
+    let mut w = duel(Foe::Boar);
+    let at = w.body.at;
+    w.foes = (0..n)
+        .map(|k| Enemy::new(900 + k as u32, foe, at + v2(k as f32 * 1.5 - 1.5, -1.7), 1.0))
+        .collect();
+    w
+}
+
+#[test]
+fn evens_share_every_blow_until_one_is_out_of_line() {
+    let mut w = field(Foe::Even, 3);
+    w.body.facing = v2(0.0, -1.0);
+    swing(&mut w);
+    for _ in 0..15 {
+        w.step(WALK);
+    }
+    let left: Vec<f32> = w.foes.iter().map(|f| 30.0 - f.health).collect();
+    assert!(left.iter().all(|d| *d > 0.0 && (d - left[0]).abs() <= 1.0), "{left:?}");
+
+    // Each waits for its turn, from left to right.
+    let mut w = field(Foe::Even, 3);
+    let mut turns = vec![];
+    for _ in 0..1800 {
+        w.body.health = 80.0;
+        w.step(WALK);
+        // Straight and evenly spaced, whenever all three are in it.
+        if w.foes.iter().all(|f| !f.loose && f.mood == Mood::Chase && f.wait < 0.1) {
+            let [a, b, c] = [0, 1, 2].map(|k| w.foes[k].at);
+            assert!(((a + c) * 0.5).dist(b) < 0.5, "{a:?} {b:?} {c:?}");
+        }
+        let now: Vec<u32> =
+            w.foes.iter().filter(|f| matches!(f.mood, Mood::Windup { .. })).map(|f| f.id).collect();
+        assert!(now.len() < 2);
+        if let Some(id) = now.first().filter(|id| turns.last() != Some(*id)) {
+            turns.push(*id);
+        }
+    }
+    assert!(turns.len() >= 4, "{turns:?}");
+    assert_eq!(turns[..4], [900, 901, 902, 900]);
+}
+
+#[test]
+fn only_a_hard_blow_clears_the_cloud_of_a_flourling() {
+    let mut w = field(Foe::Flourling, 1);
+    w.foes[0].at = w.body.at + v2(0.0, -1.6);
+    for _ in 0..30 {
+        w.step(WALK);
+    }
+    assert!(w.foes[0].veiled);
+    w.body.facing = v2(0.0, -1.0);
+    w.step(Input { attack: true, aim: Some(v2(0.0, -1.0)), ..WALK });
+    for _ in 0..20 {
+        w.step(WALK);
+    }
+    assert!(w.foes[0].veiled && w.foes[0].health > 20.0, "{:?}", w.foes[0]);
+    w.body.at = w.foes[0].at + v2(0.0, 1.6);
+    press(&mut w, SPIN);
+    assert!(!w.foes[0].veiled && w.foes[0].health < 20.0, "{:?}", w.foes[0]);
+}
+
+/// Every point one can walk to from the fire, on a grid of 40 cm.
+fn walkable(land: &Land) -> std::collections::HashMap<(i32, i32), (i32, i32)> {
+    let point = |c: (i32, i32)| land.camp + v2(1.8, 0.6) + v2(c.0 as f32, c.1 as f32) * 0.4;
+    let mut from = std::collections::HashMap::from([((0, 0), (0, 0))]);
+    let mut next = std::collections::VecDeque::from([(0, 0)]);
+    while let Some(c) = next.pop_front() {
+        for (x, y) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+            let to = (c.0 + x, c.1 + y);
+            let p = point(to);
+            if !from.contains_key(&to) && land.inside(p) && keep_out(p, 0.4).dist(p) < 0.15 {
+                from.insert(to, c);
+                next.push_back(to);
+            }
+        }
+    }
+    from
+}
+
+#[test]
+fn everything_in_a_quest_can_be_walked_to() {
+    let mut lost = vec![];
+    for q in QUESTS.iter() {
+        let land = Land::named(&q.place).unwrap();
+        let ways = walkable(land);
+        let start = land.camp + v2(1.8, 0.6);
+        let giver = land.people.iter().find(|p| p.who == q.giver).map(|p| p.at);
+        let foes = q.foes.iter().map(|f| v2(f.1, f.2));
+        for at in q.spots.iter().map(|s| s.at).chain(giver).chain(foes) {
+            let near = |c: &(i32, i32)| (start + v2(c.0 as f32, c.1 as f32) * 0.4).dist(at) < 1.5;
+            let end = ways.keys().find(|c| near(c));
+            if end.is_none() {
+                lost.push(format!("{}: {:?}", q.id, at - land.mid));
+                continue;
+            }
+            if std::env::var("ROUTES").is_ok() {
+                let (mut c, mut path) = (*end.unwrap(), vec![]);
+                while c != (0, 0) {
+                    path.push(c);
+                    c = ways[&c];
+                }
+                let path = path.iter().rev().step_by(9).chain(end);
+                let path = path.map(|c| start + v2(c.0 as f32, c.1 as f32) * 0.4 - land.mid);
+                let path: Vec<_> = path.map(|p| format!("{:.1},{:.1}", p.x, p.y)).collect();
+                println!("{} {:?} {}", q.id, at - land.mid, path.join(" "));
+            }
+        }
+    }
+    assert!(lost.is_empty(), "no way to {lost:?}");
+}
+
+// ---- the third blow of each character ----------------------------------------
+
+/// The third blow of a chain by `who` has just landed, with maulers standing around.
+fn chain_of(who: Who, around: &[(f32, f32)]) -> World {
+    let mut w = field(Foe::Mauler, around.len());
+    w.hero = rpg_core::player::Hero::new(who);
+    w.body.health = 60.0;
+    for (f, at) in w.foes.iter_mut().zip(around) {
+        f.at = w.body.at + v2(at.0, at.1);
+        (f.wait, f.home) = (9.0, f.at);
+    }
+    w.body.facing = v2(0.0, -1.0);
+    (w.body.chain, w.body.chain_left) = (2, 1.0);
+    for step in 0..40 {
+        w.step(Input { attack: step == 0, aim: Some(v2(0.0, -1.0)), ..WALK });
+        if matches!(w.body.act, Act::Light { landed: true, blow: 2, .. }) {
+            return w;
+        }
+    }
+    panic!("{who:?} never gets to the third blow");
+}
+
+#[test]
+fn every_character_has_a_third_blow_of_their_own() {
+    let close = [(0.0, -1.9), (0.0, -3.9)];
+    let steps = |mut w: World, n: usize| {
+        for _ in 0..n {
+            w.step(WALK);
+        }
+        w
+    };
+    // Throws one into the other.
+    let w = steps(chain_of(Who::Fighter, &close), 30);
+    assert!(w.foes[1].health < w.foes[1].max_health);
+    // A ring that heals.
+    let w = chain_of(Who::Helper, &close[..1]);
+    assert!(w.ground.len() == 1 && !w.ground[0].anvil);
+    let mut w = steps(w, 1);
+    w.foes.clear();
+    let was = w.body.health;
+    assert!(steps(w, 60).body.health > was + 3.0);
+    // Rolls back.
+    let w = chain_of(Who::Traveller, &close[..1]);
+    let was = w.body.at;
+    assert!(steps(w, 30).body.at.y > was.y + 1.2);
+    // Lands three times.
+    let w = chain_of(Who::Warden, &close[..1]);
+    let once = w.foes[0].max_health - w.foes[0].health;
+    let w = steps(w, 25);
+    assert!(w.foes[0].max_health - w.foes[0].health > once * 1.9);
+    // Pulls them together.
+    let w = chain_of(Who::Linkbearer, &[(-4.0, -3.0), (4.0, -3.0)]);
+    let w = steps(w, 35);
+    assert!(w.foes[0].at.dist(w.foes[1].at) < 4.0, "{}", w.foes[0].at.dist(w.foes[1].at));
+    // The anvil rings when struck.
+    let mut w = chain_of(Who::Smith, &close[..1]);
+    assert!(w.ground[0].anvil);
+    w = steps(w, 30);
+    w.events.clear();
+    w.step(Input { attack: true, aim: Some(v2(0.0, -1.0)), ..WALK });
+    w = steps(w, 15);
+    assert!(w.ground.is_empty(), "{:?}", w.ground);
+    // Heals for each it hits.
+    assert!(chain_of(Who::Mender, &close[..1]).body.healing > 3.0);
+    // The lid jumps on.
+    let w = steps(chain_of(Who::Hearthkeeper, &[(0.0, -1.9), (3.0, -5.0)]), 90);
+    assert!(w.foes[1].health < w.foes[1].max_health);
+    // Everything near is staggered.
+    let w = chain_of(Who::Bellringer, &[(0.0, -4.0)]);
+    assert!(matches!(w.foes[0].mood, Mood::Staggered { .. }) && w.events.contains(&Event::Toll));
+    // One arrow goes through both.
+    let w = steps(chain_of(Who::Courier, &close), 20);
+    assert!(w.foes.iter().all(|f| f.health < f.max_health));
+}
+
+#[test]
+fn a_reckoner_counts_and_a_storyteller_copies() {
+    let hit = |tally: u32| {
+        let mut w = field(Foe::Mauler, 1);
+        w.hero = rpg_core::player::Hero::new(Who::Reckoner);
+        w.foes[0].at = w.body.at + v2(0.0, -1.9);
+        (w.body.tally, w.body.chain, w.body.chain_left) = (tally, 2, 1.0);
+        swing(&mut w);
+        for _ in 0..12 {
+            w.step(WALK);
+        }
+        w.foes[0].max_health - w.foes[0].health
+    };
+    assert!(hit(10) > hit(0) * 1.7, "{} {}", hit(10), hit(0));
+
+    let mut w = duel(Foe::Spitter);
+    w.hero = rpg_core::player::Hero::new(Who::Storyteller);
+    for _ in 0..240 {
+        w.step(WALK);
+    }
+    w.shots.clear();
+    w.body.act = Act::Free;
+    (w.body.chain, w.body.chain_left) = (2, 1.0);
+    swing(&mut w);
+    for _ in 0..8 {
+        w.step(WALK);
+    }
+    assert_eq!(w.shots.iter().filter(|s| s.friendly && s.shape == Some(Shape::Bolt)).count(), 3);
+}
+
+#[test]
+fn bees_follow_whoever_is_fastest_and_their_cart_ends_them() {
+    let mut w = field(Foe::Bees, 1);
+    w.foes.push(Enemy::new(950, Foe::Cart, w.foes[0].at, 1.0));
+    let away = v2(0.0, 1.0);
+    for _ in 0..60 {
+        w.step(Input { mv: away * 0.4, ..WALK });
+    }
+    assert_eq!(w.foes[0].mood, Mood::Idle, "walking is safe");
+    w.body.at = w.foes[0].at + v2(0.0, 2.5);
+    for _ in 0..20 {
+        w.step(Input { mv: away, sprint: true, ..WALK });
+    }
+    assert!(w.foes[0].in_fight(), "running is not");
+
+    // A boar that charges past is faster still.
+    let mut w = field(Foe::Bees, 1);
+    let mut boar = Enemy::new(960, Foe::Boar, w.foes[0].at + v2(-4.0, -1.0), 1.0);
+    boar.facing = v2(1.0, 0.0);
+    boar.mood = Mood::Rushing { t: 0.0, landed: true, grazed: [false; 2] };
+    w.foes.push(boar);
+    let after = (0..25).filter_map(|_| {
+        w.step(WALK);
+        w.foes[0].prey
+    });
+    assert_eq!(after.last(), Some(960));
+
+    // Blows only scatter them, and without the cart they leave.
+    let mut w = field(Foe::Bees, 1);
+    w.foes.push(Enemy::new(950, Foe::Cart, w.foes[0].at, 1.0));
+    for _ in 0..8 {
+        w.body.rests = [0.0; COUNT];
+        w.body.stamina = 100.0;
+        press(&mut w, SPIN);
+        for _ in 0..40 {
+            w.step(WALK);
+        }
+    }
+    assert!(w.foes.iter().all(|f| f.foe != Foe::Cart));
+    for _ in 0..240 {
+        w.step(WALK);
+    }
+    assert!(w.foes.is_empty(), "{:?}", w.foes);
+}
+
+#[test]
+fn a_giftbearer_is_only_as_bad_as_its_coin() {
+    // Left alone, it gives up.
+    let mut w = field(Foe::Giftbearer, 1);
+    w.foes[0].at = w.body.at + v2(0.0, -4.0);
+    w.step(WALK);
+    w.step(WALK);
+    assert_eq!((w.foes[0].gift, w.drops.len()), (Gift::Laid, 1));
+    let coin = w.drops[0].at;
+    for _ in 0..600 {
+        w.step(WALK);
+    }
+    assert!(w.drops.is_empty() && !w.foes[0].in_fight());
+
+    // Taken, it follows. Struck back, it reels.
+    for take in [true, false] {
+        let mut w = field(Foe::Giftbearer, 1);
+        w.foes[0].at = w.body.at + v2(0.0, -4.0);
+        w.step(WALK);
+        w.step(WALK);
+        w.body.at = coin + v2(0.0, if take { 0.0 } else { 1.5 });
+        w.body.facing = v2(0.0, -1.0);
+        if !take {
+            w.step(Input { attack: true, aim: Some(v2(0.0, -1.0)), ..WALK });
+        }
+        for _ in 0..15 {
+            w.step(WALK);
+        }
+        assert!(w.drops.is_empty());
+        let expected = if take { Gift::Taken } else { Gift::Refused };
+        assert_eq!(w.foes[0].gift, expected);
+        assert_eq!(matches!(w.foes[0].mood, Mood::Staggered { .. }), !take);
+        assert_eq!(w.hero.scrap[2], take as u32);
+    }
+}
+
+#[test]
+fn a_notekeeper_never_starts_and_learns_what_you_repeat() {
+    let mut w = field(Foe::Notekeeper, 1);
+    w.foes[0].at = w.body.at + v2(0.0, -1.5);
+    for _ in 0..300 {
+        w.step(WALK);
+    }
+    assert_eq!(w.foes[0].mood, Mood::Idle);
+    let mut left = vec![];
+    for _ in 0..5 {
+        w.body.rests = [0.0; COUNT];
+        w.body.stamina = 100.0;
+        w.body.at = w.foes[0].at + v2(0.0, 1.5);
+        w.foes[0].health = 60.0;
+        press(&mut w, SPIN);
+        left.push(w.foes[0].health < 60.0);
+    }
+    assert_eq!(left, [true, true, true, false, false]);
+}
+
+/// Next to the last stook, in its field.
+fn field_of_the_stook() -> World {
+    let mut w = World::new(3);
+    go_to(&mut w, rpg_core::stook::PLACE);
+    w.foes.retain(|f| f.foe.straw());
+    w.body.at = w.foes[0].at + v2(0.0, 2.2);
+    w.body.facing = v2(0.0, -1.0);
+    w
+}
+
+fn count(w: &World, foe: Foe) -> usize {
+    w.foes.iter().filter(|f| f.foe == foe).count()
+}
+
+/// Takes the last health of everything of this size.
+fn cut_down(w: &mut World, foe: Foe) {
+    while let Some(i) = w.foes.iter().position(|f| f.foe == foe) {
+        w.body.health = w.hero.max_health();
+        w.body.rests = [0.0; COUNT];
+        w.body.stamina = 100.0;
+        w.foes[i].health = 1.0;
+        w.body.at = w.foes[i].at + v2(0.0, 1.2);
+        press(w, SPIN);
+        for _ in 0..40 {
+            w.step(WALK);
+        }
+    }
+}
+
+#[test]
+fn the_last_stook_sleeps_and_comes_back_as_two_and_then_four() {
+    let mut w = field_of_the_stook();
+    for _ in 0..300 {
+        w.step(WALK);
+    }
+    assert_eq!(w.foes[0].mood, Mood::Idle);
+    assert_eq!(w.straw_left(), None);
+    swing(&mut w);
+    for _ in 0..20 {
+        w.step(WALK);
+    }
+    assert!(w.foes[0].in_fight() && w.straw_left().unwrap() > 0.9);
+    w.foes[0].health = 1.0;
+    w.body.rests = [0.0; COUNT];
+    press(&mut w, SPIN);
+    for _ in 0..20 {
+        w.step(WALK);
+    }
+    assert_eq!((count(&w, Foe::Stook), count(&w, Foe::Shock)), (0, 2));
+    w.foes.iter_mut().for_each(|f| f.sewn = true);
+    cut_down(&mut w, Foe::Shock);
+    assert_eq!(count(&w, Foe::Sheaf), 4);
+    assert!(!w.goals.stook);
+    cut_down(&mut w, Foe::Sheaf);
+    assert!(w.goals.stook && w.foes.is_empty());
+
+    // It always leaves the sword, and only once.
+    for _ in 0..120 {
+        if let Some(d) = w.drops.first() {
+            w.body.at = d.at;
+        }
+        w.step(WALK);
+    }
+    assert_eq!(w.hero.bag.iter().filter(|i| i.junk).count(), 1);
+    assert_eq!(w.hero.bag.iter().find(|i| i.junk).unwrap().name(), "Junk greatsword");
+    let again = World::from_save(w.save());
+    assert!(again.foes.iter().all(|f| !f.foe.straw()) && again.drops.is_empty());
+}
+
+#[test]
+fn a_sword_that_was_left_behind_still_lies_there() {
+    let mut w = World::new(3);
+    w.goals.stook = true;
+    go_to(&mut w, rpg_core::stook::PLACE);
+    assert_eq!(w.drops.len(), 1);
+}
+
+#[test]
+fn halves_grow_together_once_and_a_blow_stops_it() {
+    let split = || {
+        let mut w = field_of_the_stook();
+        w.foes[0].health = 1.0;
+        press(&mut w, SPIN);
+        for _ in 0..60 {
+            w.step(WALK);
+        }
+        assert_eq!(count(&w, Foe::Shock), 2);
+        w.body.at = w.foes[0].home + v2(0.0, 12.0);
+        w
+    };
+    let side_by_side = |w: &mut World| {
+        let mid = w.foes[0].home;
+        for (k, f) in w.foes.iter_mut().enumerate() {
+            f.at = mid + v2(k as f32 * 1.8, 0.0);
+            f.mood = Mood::Chase;
+            f.wait = 9.0;
+        }
+    };
+    let mut w = split();
+    side_by_side(&mut w);
+    w.foes[0].health = 20.0;
+    w.foes[1].health = 30.0;
+    for _ in 0..200 {
+        w.step(WALK);
+        w.body.health = 100.0;
+    }
+    assert_eq!((count(&w, Foe::Stook), count(&w, Foe::Shock)), (1, 0));
+    assert_eq!(w.foes[0].health, 50.0);
+    assert!(w.foes[0].sewn);
+
+    let mut w = split();
+    side_by_side(&mut w);
+    for k in 0..300 {
+        if k % 100 == 0 {
+            w.foes[0].mood = Mood::Staggered { t: 0.3 };
+        }
+        w.foes.iter_mut().for_each(|f| f.wait = 9.0);
+        w.step(WALK);
+        w.body.health = 100.0;
+    }
+    assert_eq!(count(&w, Foe::Shock), 2);
+}
+
+#[test]
+fn the_stook_is_whole_again_when_the_player_leaves_or_falls() {
+    for fall in [false, true] {
+        let mut w = field_of_the_stook();
+        w.foes[0].health = 1.0;
+        press(&mut w, SPIN);
+        for _ in 0..20 {
+            w.step(WALK);
+        }
+        assert_eq!(count(&w, Foe::Shock), 2);
+        let home = w.foes[0].home;
+        if fall {
+            w.body.health = 1.0;
+            for _ in 0..900 {
+                w.step(WALK);
+            }
+            assert!(w.body.spirit);
+        } else {
+            w.body.at = home - v2(40.0, 0.0);
+            for _ in 0..120 {
+                w.step(WALK);
+            }
+        }
+        assert_eq!(w.foes.len(), 1);
+        assert_eq!((w.foes[0].foe, w.foes[0].mood), (Foe::Stook, Mood::Idle));
+        assert_eq!(w.foes[0].health, w.foes[0].max_health);
+    }
+}
+
+#[test]
+fn halves_that_are_left_alone_find_each_other() {
+    let mut w = field_of_the_stook();
+    w.foes[0].health = 1.0;
+    press(&mut w, SPIN);
+    let home = w.foes[0].home;
+    let grown = (0..60 * 20).find(|k| {
+        // Round the field at a walk, without a blow.
+        let turn = *k as f32 * 0.008;
+        let goal = home + v2(turn.cos(), turn.sin()) * 8.0;
+        w.body.health = 100.0;
+        w.step(Input { mv: (goal - w.body.at).norm(), ..WALK });
+        count(&w, Foe::Stook) == 1 && *k > 60
+    });
+    assert!(grown.is_some());
+}
+
+#[test]
+fn rumours_come_after_the_rest_and_end_with_what_they_are_about() {
+    for r in rpg_core::quest::RUMOURS.iter() {
+        let town = Land::named(&r.town).unwrap();
+        let person = town.people.iter().find(|p| p.who == r.who).expect(&r.who);
+        for beaten in [false, true] {
+            let mut w = World::new(5);
+            go_to(&mut w, &r.town);
+            w.goals.stook = beaten;
+            let mut heard = 0;
+            for talk in 0..person.talk.len() + 4 {
+                w.foes.clear();
+                w.body.at = person.at + v2(0.0, 1.2);
+                for _ in 0..40 {
+                    w.step(Input { interact: true, ..WALK });
+                    if let Some(t) = &w.talk {
+                        let says = t.now();
+                        if says.contains(r.line.as_str()) {
+                            assert!(talk >= person.talk.len());
+                            heard += 1;
+                        }
+                        if !t.asks.is_empty() && t.last() {
+                            w.command(Command::Answer { n: 0 });
+                        }
+                    }
+                    w.step(WALK);
+                    if w.talk.is_none() {
+                        break;
+                    }
+                }
+            }
+            assert_eq!(heard > 0, !beaten, "{}", r.who);
+        }
     }
 }

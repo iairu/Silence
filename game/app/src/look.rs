@@ -1,6 +1,6 @@
 //! The blob material and the blurred masks it cuts its shapes from.
 
-use crate::recipes::{Place, RECIPES};
+use crate::recipes::{PICTURE, Place, RECIPES, Recipe, kind};
 use bevy::asset::{RenderAssetUsages, embedded_asset};
 use bevy::image::{
     CompressedImageFormats, ImageAddressMode, ImageFilterMode, ImageFormat, ImageSampler,
@@ -11,6 +11,7 @@ use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use bevy::render::render_resource::*;
 use bevy::shader::ShaderRef;
+use rpg_core::land::Land;
 use rpg_core::math::Rng;
 
 pub type BlobMaterial = ExtendedMaterial<StandardMaterial, Blob>;
@@ -29,6 +30,12 @@ pub struct Blob {
     pub tone: Vec4,
     #[uniform(100)]
     pub more: Vec4,
+    #[uniform(100)]
+    pub town: Vec4,
+    #[uniform(100)]
+    pub shade: Vec4,
+    #[uniform(100)]
+    pub sun: Vec4,
     #[texture(101)]
     #[sampler(102)]
     pub masks: Handle<Image>,
@@ -71,6 +78,14 @@ pub struct Look {
     pub calm: bool,
     /// Shows enemy health as bars. Off unless the player asks for it.
     pub bars: bool,
+    /// Whether everything takes the colours of the place's map.
+    pub mapped: bool,
+    /// Where the view is heading, and where it is: 0 is 2.5D, 1 is 3D.
+    pub deep_goal: f32,
+    pub deep: f32,
+    /// The light of the place, and how far away the camera is.
+    pub light: Light,
+    pub away: f32,
     /// How far the colour has left the world: 1 while the player is a spirit.
     pub pale: f32,
 }
@@ -88,16 +103,50 @@ impl Default for Look {
             contrast: false,
             calm: false,
             bars: false,
+            mapped: true,
+            deep_goal: 0.0,
+            deep: 0.0,
+            light: MEADOW_LIGHT,
+            away: 0.0,
             pale: 0.0,
         }
     }
 }
 
+/// What shade multiplies everything with, and how sunlight tints those who walk in it.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Light {
+    pub shade: Vec3,
+    pub sun: Vec3,
+}
+
+impl Light {
+    /// The light on a place's map. The test level has no map.
+    pub fn of(land: &Land) -> Light {
+        if land.drawn.paints.is_empty() {
+            return MEADOW_LIGHT;
+        }
+        Light { shade: land.drawn.shade.into(), sun: land.drawn.sun.into() }
+    }
+}
+
+pub const MEADOW_LIGHT: Light =
+    Light { shade: Vec3::new(0.62, 0.72, 1.0), sun: Vec3::new(1.0, 1.0, 1.0) };
+
 /// Every material by name, created once.
 #[derive(Resource, Default)]
 pub struct Paint {
     pub masks: Handle<Image>,
+    strokes: Handle<Image>,
+    dabs: Handle<Image>,
     by_name: HashMap<&'static str, Handle<BlobMaterial>>,
+    /// What the place around the player is painted with.
+    place: Vec<Handle<BlobMaterial>>,
+    ground: Handle<BlobMaterial>,
+    /// The paintings of the place: its ground and its sky.
+    pub sheets: Vec<Handle<Image>>,
+    /// Changes when new materials have to learn how the picture looks now.
+    fresh: bool,
 }
 
 pub const SIZE: usize = 256;
@@ -163,22 +212,21 @@ fn mask_image(blur: f32) -> Image {
     image
 }
 
-/// All gradient maps in one picture, one row each.
-fn gradient_image() -> Image {
+/// Gradient maps in one picture, one row each.
+fn gradient_image(rows: &[Vec<(f32, u32)>]) -> Image {
     const WIDE: usize = 256;
     let color = |c: u32| Color::srgb_u8((c >> 16) as u8, (c >> 8) as u8, c as u8).to_linear();
-    let mut data = Vec::with_capacity(WIDE * RECIPES.len() * 4);
-    for r in &RECIPES {
+    let mut data = Vec::with_capacity(WIDE * rows.len() * 4);
+    for map in rows {
         for x in 0..WIDE {
             let t = x as f32 / (WIDE - 1) as f32;
-            let next = r.map.iter().position(|s| s.0 >= t).unwrap_or(r.map.len() - 1).max(1);
-            let (from, to) = (r.map[next - 1], r.map[next]);
+            let next = map.iter().position(|s| s.0 >= t).unwrap_or(map.len() - 1).max(1);
+            let (from, to) = (map[next - 1], map[next]);
             let share = ((t - from.0) / (to.0 - from.0)).clamp(0.0, 1.0);
             data.extend(Srgba::from(color(from.1).mix(&color(to.1), share)).to_u8_array());
         }
     }
-    let size =
-        Extent3d { width: WIDE as u32, height: RECIPES.len() as u32, depth_or_array_layers: 1 };
+    let size = Extent3d { width: WIDE as u32, height: rows.len() as u32, depth_or_array_layers: 1 };
     Image::new(
         size,
         TextureDimension::D2,
@@ -191,7 +239,7 @@ fn gradient_image() -> Image {
 /// Strokes cut from Ondrej's art: sheets of them, and single ones. Smaller
 /// copies go with each picture, so far strokes stay calm.
 fn picture(png: &[u8]) -> Image {
-    let mut image = Image::from_buffer(
+    let image = Image::from_buffer(
         png,
         ImageType::Format(ImageFormat::Png),
         CompressedImageFormats::NONE,
@@ -200,6 +248,10 @@ fn picture(png: &[u8]) -> Image {
         RenderAssetUsages::RENDER_WORLD,
     )
     .expect("the pictures are part of the game");
+    with_smaller(image)
+}
+
+fn with_smaller(mut image: Image) -> Image {
     let (mut w, mut h) = (image.width() as usize, image.height() as usize);
     let mut data = image.data.take().unwrap_or_default();
     let mut from = 0;
@@ -221,65 +273,138 @@ fn picture(png: &[u8]) -> Image {
     image
 }
 
+/// A painting the page has already read.
+fn sheet(wide: u32, pixels: Vec<u8>) -> Image {
+    let size =
+        Extent3d { width: wide, height: pixels.len() as u32 / 4 / wide, depth_or_array_layers: 1 };
+    let mut image = with_smaller(Image::new(
+        size,
+        TextureDimension::D2,
+        pixels,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    ));
+    image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+        address_mode_u: ImageAddressMode::MirrorRepeat,
+        address_mode_v: ImageAddressMode::MirrorRepeat,
+        mag_filter: ImageFilterMode::Linear,
+        min_filter: ImageFilterMode::Linear,
+        mipmap_filter: ImageFilterMode::Linear,
+        anisotropy_clamp: 8,
+        ..default()
+    });
+    image
+}
+
 impl Paint {
     pub fn get(&self, name: &str) -> Handle<BlobMaterial> {
         self.by_name[name].clone()
     }
 
+    /// The paint with this number in the place around the player.
+    pub fn of_place(&self, n: usize) -> Handle<BlobMaterial> {
+        self.place[n.min(self.place.len() - 1)].clone()
+    }
+
+    pub fn ground(&self) -> Handle<BlobMaterial> {
+        self.ground.clone()
+    }
+
     pub fn mix(images: &mut Assets<Image>, materials: &mut Assets<BlobMaterial>) -> Paint {
-        let masks = images.add(mask_image(1.0));
-        let gradients = images.add(gradient_image());
-        let strokes = images.add(picture(include_bytes!("../assets/strokes.png")));
-        let dabs = images.add(picture(include_bytes!("../assets/dabs.png")));
-        let by_name = RECIPES
+        let rows: Vec<_> = RECIPES.iter().map(|r| r.map.to_vec()).collect();
+        let gradients = images.add(gradient_image(&rows));
+        let mut paint = Paint {
+            masks: images.add(mask_image(1.0)),
+            strokes: images.add(picture(include_bytes!("../assets/strokes.png"))),
+            dabs: images.add(picture(include_bytes!("../assets/dabs.png"))),
+            fresh: true,
+            ..default()
+        };
+        for (row, r) in RECIPES.iter().enumerate() {
+            let row = (row as f32 + 0.5) / rows.len() as f32;
+            paint.by_name.insert(r.name, materials.add(paint.blob(r, row, &gradients)));
+        }
+        paint
+    }
+
+    /// Takes the paintings and the colours of the place the player has come to.
+    /// Without new paintings the old ones stay.
+    pub fn of(
+        &mut self,
+        land: &Land,
+        images: &mut Assets<Image>,
+        materials: &mut Assets<BlobMaterial>,
+    ) {
+        let sheets = crate::bridge::with(|b| std::mem::take(&mut b.sheets));
+        if sheets.len() > 1 {
+            // Only the newest: the ground and the sky.
+            let newest = sheets.into_iter().rev().take(2).rev();
+            self.sheets = newest.map(|(wide, pixels)| images.add(sheet(wide, pixels))).collect();
+        }
+        const STOPS: [f32; 5] = [0.0, 0.25, 0.5, 0.7, 1.0];
+        let hex = |c: &String| u32::from_str_radix(c.trim_start_matches('#'), 16).unwrap_or(0);
+        let mut rows: Vec<Vec<_>> = land
+            .drawn
+            .paints
             .iter()
-            .enumerate()
-            .map(|(row, r)| {
-                let base = StandardMaterial {
-                    perceptual_roughness: r.rough,
-                    metallic: r.metal,
-                    // Lets the ragged ends of strokes fade within a dot.
-                    alpha_mode: match r.name {
-                        "ground" | "far" => AlphaMode::Opaque,
-                        _ => AlphaMode::AlphaToCoverage,
-                    },
-                    ..default()
-                };
-                let place = match r.place {
-                    Place::Actor => 0.0,
-                    Place::Scenery => 1.0,
-                    Place::Ground => 2.0,
-                };
-                let extension = Blob {
-                    layers: std::array::from_fn(|i| {
-                        r.layers.get(i).map_or(Vec4::ZERO, |l| {
-                            Vec4::new(l.pattern as u32 as f32, l.amount, l.cut, l.soft)
-                        })
-                    }),
-                    brush: Vec4::new(
-                        r.brush.stroke as u32 as f32,
-                        r.brush.amount,
-                        r.brush.scale,
-                        r.rich,
-                    ),
-                    map: Vec4::new((row as f32 + 0.5) / RECIPES.len() as f32, 0.0, 0.0, 0.0),
-                    look: Vec4::new(r.scale, 0.0, 0.0, 0.0),
-                    tone: Vec4::new(r.base, r.accent, 0.0, r.glow),
-                    more: Vec4::new(
-                        place,
-                        if r.place == Place::Ground { 0.5 } else { 0.1 },
-                        0.0,
-                        1.0,
-                    ),
-                    masks: masks.clone(),
-                    gradients: gradients.clone(),
-                    strokes: strokes.clone(),
-                    dabs: dabs.clone(),
-                };
-                (r.name, materials.add(BlobMaterial { base, extension }))
-            })
+            .map(|(_, colours)| STOPS.into_iter().zip(colours.iter().map(hex)).collect())
             .collect();
-        Paint { masks, by_name }
+        // The ground's strokes take the colours of its grass.
+        let grass = land.drawn.paints.iter().position(|p| p.0 == "field").unwrap_or(0);
+        rows.push(rows[grass].clone());
+        let gradients = images.add(gradient_image(&rows));
+        let at = |row: usize| (row as f32 + 0.5) / rows.len() as f32;
+        self.place = (land.drawn.paints.iter().enumerate())
+            .map(|(i, (name, _))| materials.add(self.blob(kind(name), at(i), &gradients)))
+            .collect();
+        self.ground = materials.add(self.blob(&PICTURE, at(rows.len() - 1), &gradients));
+        self.fresh = true;
+    }
+
+    fn blob(&self, r: &Recipe, row: f32, gradients: &Handle<Image>) -> BlobMaterial {
+        let picture = r.place == Place::Picture;
+        let base = StandardMaterial {
+            base_color_texture: if picture { self.sheets.first().cloned() } else { None },
+            perceptual_roughness: r.rough,
+            metallic: r.metal,
+            // Lets the ragged ends of strokes fade within a dot.
+            alpha_mode: match r.name {
+                _ if picture => AlphaMode::Opaque,
+                "ground" | "far" => AlphaMode::Opaque,
+                _ => AlphaMode::AlphaToCoverage,
+            },
+            ..default()
+        };
+        let place = match r.place {
+            Place::Actor => 0.0,
+            Place::Scenery | Place::Town => 1.0,
+            Place::Ground | Place::Field | Place::Picture => 2.0,
+        };
+        let town = match r.place {
+            Place::Picture => 1.0,
+            Place::Town | Place::Field => 2.0,
+            _ => 0.0,
+        };
+        let extension = Blob {
+            layers: std::array::from_fn(|i| {
+                r.layers.get(i).map_or(Vec4::ZERO, |l| {
+                    Vec4::new(l.pattern as u32 as f32, l.amount, l.cut, l.soft)
+                })
+            }),
+            brush: Vec4::new(r.brush.stroke as u32 as f32, r.brush.amount, r.brush.scale, r.rich),
+            map: Vec4::new(row, 0.0, 0.0, 0.0),
+            look: Vec4::new(r.scale, 0.0, 0.0, 0.0),
+            tone: Vec4::new(r.base, r.accent, 0.0, r.glow),
+            more: Vec4::new(place, if r.place == Place::Ground { 0.5 } else { 0.1 }, 0.0, 1.0),
+            town: Vec4::new(town, r.flat as u32 as f32, 0.0, 0.0),
+            shade: Vec4::ONE,
+            sun: Vec4::ONE,
+            masks: self.masks.clone(),
+            gradients: gradients.clone(),
+            strokes: self.strokes.clone(),
+            dabs: self.dabs.clone(),
+        };
+        BlobMaterial { base, extension }
     }
 }
 
@@ -288,7 +413,7 @@ fn follow_look(
     time: Res<Time>,
     mut look: ResMut<Look>,
     mut shown: Local<Option<Look>>,
-    paint: Res<Paint>,
+    mut paint: ResMut<Paint>,
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<BlobMaterial>>,
 ) {
@@ -298,16 +423,24 @@ fn follow_look(
         look.flat =
             if gap.abs() <= step { look.flat_goal } else { look.flat + step * gap.signum() };
     }
-    if *shown == Some(*look) {
+    if look.deep != look.deep_goal {
+        let step = if look.calm { 1.0 } else { time.delta_secs() * 1.4 };
+        let gap = look.deep_goal - look.deep;
+        look.deep =
+            if gap.abs() <= step { look.deep_goal } else { look.deep + step * gap.signum() };
+    }
+    if *shown == Some(*look) && !paint.fresh {
         return;
     }
+    paint.fresh = false;
     if shown.is_some_and(|s| s.blur != look.blur) {
         // Same handle, new picture: the materials below pick it up.
         let _ = images.insert(&paint.masks, mask_image(look.blur));
     }
     *shown = Some(*look);
     let flat = smooth(look.flat);
-    for (name, handle) in &paint.by_name {
+    let spirit = paint.get("spirit");
+    for handle in paint.by_name.values().chain(&paint.place).chain([&paint.ground]) {
         if let Some(mut m) = materials.get_mut(handle) {
             let blob = &mut m.extension;
             blob.look.y = look.blend as f32;
@@ -315,7 +448,13 @@ fn follow_look(
             (blob.map.y, blob.map.z, blob.map.w) = (look.step as f32, look.strokes, look.rich);
             // Only high contrast draws an outline, and only around those who act.
             blob.look.w = (look.contrast && blob.more.x < 0.5) as u32 as f32 * 0.95;
-            blob.tone.z = if *name == "spirit" { 0.0 } else { look.pale };
+            blob.tone.z = if *handle == spirit { 0.0 } else { look.pale };
+            let light = if look.mapped { look.light } else { MEADOW_LIGHT };
+            blob.shade = light.shade.extend(1.0);
+            blob.sun = light.sun.extend(1.0);
+            // Only what stands hides the player. In 3D the camera comes closer instead.
+            let cuts = blob.town.x > 1.5 && blob.more.x < 1.5 && flat < 0.5 && look.deep < 0.5;
+            blob.town.z = if cuts { look.away } else { 0.0 };
             blob.more.z = look.contrast as u32 as f32;
             blob.more.w = !look.calm as u32 as f32;
         }

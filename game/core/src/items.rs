@@ -5,6 +5,8 @@ use crate::math::Rng;
 use serde::{Deserialize, Serialize};
 
 pub const BAG_SIZE: usize = 24;
+/// The weapon a character sets out with. Everything found later has a higher number.
+pub const FIRST: u32 = 0;
 /// Scrap of one rarity needed to forge an item of that rarity.
 pub const FORGE_COST: u32 = 3;
 
@@ -105,6 +107,9 @@ pub struct Item {
     pub rarity: Rarity,
     pub power: u32,
     pub special: Option<Trait>,
+    /// Below common: found, not made, and worn out.
+    #[serde(default)]
+    pub junk: bool,
 }
 
 impl Item {
@@ -121,12 +126,13 @@ impl Item {
         let spread = 0.95 + 0.1 * rng.unit();
         let power = (base * tier * (1.0 + 0.08 * (level - 1) as f32) * spread).round() as u32;
         let special = (rarity >= Rarity::Uncommon).then(|| *rng.pick(&TRAITS));
-        Item { id, kind, rarity, power: power.max(1), special }
+        Item { id, kind, rarity, power: power.max(1), special, junk: false }
     }
 
     pub fn name(&self) -> String {
         match self.special {
             Some(t) => format!("{} of {}", self.kind.name(), t.name().to_lowercase()),
+            None if self.junk => format!("Junk {}", self.kind.name().to_lowercase()),
             None => format!("Plain {}", self.kind.name().to_lowercase()),
         }
     }

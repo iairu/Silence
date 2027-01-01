@@ -243,3 +243,193 @@ pub fn tuft() -> Mesh {
     fan.insert_attribute(Mesh::ATTRIBUTE_NORMAL, lit);
     fan
 }
+
+/// The walls of a house or a tower, one unit in size: planks and plaster.
+pub fn walls(mesh: Mesh) -> Mesh {
+    let b = Bristles {
+        flow: Flow::Up,
+        cover: 190,
+        edge: 46,
+        length: 0.2,
+        width: 0.11,
+        inset: Some(0.015),
+    };
+    paint_over(mesh, b)
+}
+
+/// Flat faces with an edge between each two.
+fn sheet(corners: &[[Vec3; 3]]) -> Mesh {
+    let mut points = vec![];
+    let mut normals = vec![];
+    let mut uvs = vec![];
+    for c in corners {
+        let n = (c[1] - c[0]).cross(c[2] - c[0]).normalize_or(Vec3::Y);
+        for p in c {
+            points.push(*p);
+            normals.push(n);
+            uvs.push(Vec2::new(p.x + p.z, p.y));
+        }
+    }
+    let count = points.len() as u32;
+    Mesh::new(
+        bevy::mesh::PrimitiveTopology::TriangleList,
+        bevy::asset::RenderAssetUsages::default(),
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, points)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
+    .with_inserted_indices(Indices::U32((0..count).collect()))
+}
+
+/// Strokes that lie on something flat, such as tiles or planks.
+fn planks(flow: Flow, cover: usize, edge: usize, length: f32, width: f32) -> Bristles {
+    Bristles { flow, cover, edge, length, width, inset: Some(0.015) }
+}
+
+/// A pitched roof over the unit square, its ridge along x. Returns the two
+/// slopes, and the two triangles below them that belong to the walls.
+pub fn roof() -> [Mesh; 2] {
+    let (w, d) = (0.5, 0.5);
+    let [a, b] = [Vec3::new(-w, 1.0, 0.0), Vec3::new(w, 1.0, 0.0)];
+    let [c, e] = [Vec3::new(-w, 0.0, d), Vec3::new(w, 0.0, d)];
+    let [f, g] = [Vec3::new(-w, 0.0, -d), Vec3::new(w, 0.0, -d)];
+    let slopes = sheet(&[[a, c, e], [a, e, b], [b, g, f], [b, f, a]]);
+    let ends = sheet(&[[b, e, g], [a, f, c]]);
+    [
+        paint_over(slopes, planks(Flow::Down, 210, 50, 0.15, 0.1)),
+        paint_over(ends, planks(Flow::Up, 44, 10, 0.2, 0.12)),
+    ]
+}
+
+/// The same with four slopes.
+pub fn hip() -> Mesh {
+    let (w, d, r) = (0.5, 0.5, 0.18);
+    let [a, b] = [Vec3::new(-r, 1.0, 0.0), Vec3::new(r, 1.0, 0.0)];
+    let [c, e] = [Vec3::new(-w, 0.0, d), Vec3::new(w, 0.0, d)];
+    let [f, g] = [Vec3::new(-w, 0.0, -d), Vec3::new(w, 0.0, -d)];
+    let slopes = sheet(&[[a, c, e], [a, e, b], [b, g, f], [b, f, a], [b, e, g], [a, f, c]]);
+    paint_over(slopes, planks(Flow::Down, 210, 50, 0.15, 0.1))
+}
+
+/// Something long and thin: a few strokes are enough.
+pub fn stick() -> Mesh {
+    let b = Bristles {
+        flow: Flow::Slant,
+        cover: 14,
+        edge: 4,
+        length: 0.3,
+        width: 0.3,
+        inset: Some(0.03),
+    };
+    paint_over(Cuboid::new(1.0, 1.0, 1.0).into(), b)
+}
+
+/// A flat triangle that points up, `half` to each side, painted on both faces.
+pub fn pennant(half: f32) -> Mesh {
+    let [a, b, c] = [(-half, -0.5), (half, -0.5), (0.0, 0.5)];
+    let at = |(x, y): (f32, f32), z: f32| Vec3::new(x, y, z);
+    let faces = [[at(a, 0.5), at(b, 0.5), at(c, 0.5)], [at(b, -0.5), at(a, -0.5), at(c, -0.5)]];
+    paint_over(sheet(&faces), planks(Flow::Up, 26, 6, 0.22, 0.16))
+}
+
+/// A boat along x, open at the top: the planks, and the rail on top of them.
+pub fn boat() -> [Mesh; 2] {
+    const STEPS: usize = 8;
+    let rib = |i: usize| {
+        let x = i as f32 / STEPS as f32 - 0.5;
+        let far = (2.0 * x).abs();
+        let wide = 0.5 * (1.0 - far.powi(3)).max(0.02);
+        let rise = 0.35 * far.powi(3);
+        let side = |y: f32, z: f32| Vec3::new(x, y + rise * (1.0 - y), z * wide);
+        [side(0.85 + 0.15 * far, -1.0), side(0.3, -0.75), side(0.0, 0.0), side(0.3, 0.75)]
+            .into_iter()
+            .chain([side(0.85 + 0.15 * far, 1.0)])
+            .collect::<Vec<_>>()
+    };
+    let (mut planks_, mut rail) = (vec![], vec![]);
+    for i in 0..STEPS {
+        let (a, b) = (rib(i), rib(i + 1));
+        for k in 0..4 {
+            let quad = [[a[k], b[k], b[k + 1]], [a[k], b[k + 1], a[k + 1]]];
+            for [p, q, r] in quad {
+                // Seen from outside and from inside.
+                planks_.extend([[p, q, r], [p, r, q]]);
+            }
+        }
+        for k in [0, 4] {
+            let inner = |p: Vec3| Vec3::new(p.x * 0.94, p.y, p.z * 0.8);
+            let up = Vec3::Y * 0.06;
+            let (p, q) = (a[k] + up, b[k] + up);
+            let (r, t) = (inner(a[k]) + up, inner(b[k]) + up);
+            let drop = Vec3::Y * 0.16;
+            for [u, v, w] in [[p, q, t], [p, t, r], [p - drop, q - drop, q], [p - drop, q, p]] {
+                rail.extend([[u, v, w], [u, w, v]]);
+            }
+        }
+    }
+    [
+        paint_over(sheet(&planks_), planks(Flow::Slant, 90, 20, 0.2, 0.12)),
+        paint_over(sheet(&rail), planks(Flow::Slant, 50, 10, 0.12, 0.05)),
+    ]
+}
+
+/// The crowns of the four kinds of trees, one metre in size: round, fir, bare, palm.
+pub fn crowns() -> [Mesh; 4] {
+    let ball = |at: [f32; 3], size: [f32; 3], turn: Quat| {
+        let t = Transform::from_translation(at.into()).with_rotation(turn);
+        Sphere::new(1.0).mesh().uv(12, 8).transformed_by(t.with_scale(size.into()))
+    };
+    let all = |parts: Vec<Mesh>| {
+        let join = |mut all: Mesh, next: Mesh| {
+            all.merge(&next).expect("all parts are alike");
+            all
+        };
+        parts.into_iter().reduce(join).expect("a tree has parts")
+    };
+    let leaves = |cover: usize, length: f32, width: f32, inset: f32| Bristles {
+        flow: Flow::Down,
+        cover,
+        edge: cover / 4,
+        length,
+        width,
+        inset: Some(inset),
+    };
+    let none = Quat::IDENTITY;
+    let round = all(vec![
+        ball([0.0, 2.3, 0.0], [1.05; 3], none),
+        ball([0.7, 1.9, 0.2], [0.7; 3], none),
+        ball([-0.65, 2.0, -0.1], [0.75; 3], none),
+    ]);
+    let tiers = [(1.0, 0.95, 1.3), (1.75, 0.75, 1.2), (2.45, 0.5, 1.1)];
+    let fir = all(tiers
+        .map(|(y, r, h)| {
+            Cone::new(r, h).mesh().resolution(12).build().translated_by(Vec3::Y * (y + 0.1))
+        })
+        .into());
+    let bare = (0..7).map(|i| {
+        let (a, up) = (i as f32 * 2.4, 1.3 + 0.16 * i as f32);
+        let lean = Quat::from_rotation_y(a) * Quat::from_rotation_z(-0.85 + 0.07 * i as f32);
+        let long = 0.95 - 0.08 * i as f32;
+        ball((Vec3::Y * up + lean * Vec3::Y * long * 0.8).into(), [0.07, long, 0.07], lean)
+    });
+    let palm = (0..8).map(|i| {
+        let turn = Quat::from_rotation_y(i as f32 * TAU / 8.0 + 0.2);
+        let lean = turn * Quat::from_rotation_z(-0.35 - 0.2 * (i % 2) as f32);
+        ball((Vec3::Y * 2.5 + lean * Vec3::X * 0.75).into(), [0.85, 0.06, 0.24], lean)
+    });
+    [
+        paint_over(round, leaves(230, 0.42, 0.24, 0.13)),
+        paint_over(fir, leaves(150, 0.36, 0.2, 0.06)),
+        paint_over(all(bare.collect()), leaves(90, 0.3, 0.1, 0.01)),
+        paint_over(all(palm.collect()), leaves(130, 0.34, 0.12, 0.01)),
+    ]
+}
+
+/// Many tufts at once, each at its own place.
+pub fn tufts(places: &[Vec3]) -> Option<Mesh> {
+    let one = tuft();
+    places.iter().map(|p| one.clone().translated_by(*p)).reduce(|mut all, next| {
+        all.merge(&next).expect("all tufts are alike");
+        all
+    })
+}

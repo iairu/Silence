@@ -1,7 +1,7 @@
 # Silence
 
-A small action RPG in 2.5D, drawn in brush strokes. Only the map is 2D. It runs in the
-browser, on phones too, and works offline once installed.
+A small action RPG drawn in brush strokes, switchable between 2.5D and 3D while playing
+(key V). Only the map is 2D. It runs in the browser, on phones too, and works offline once installed.
 
 **The idea to test:** a parry stores an *echo* of the attack you stopped. Your next
 heavy attack lets every stored echo out in the shape of the attack it came from.
@@ -20,14 +20,23 @@ Where to change something:
 
 - How hard the game is: `game/core/src/tuning.rs`
 - Enemies and their attack patterns: `game/core/src/enemy.rs`
+- Quests and their answers: `game/core/src/quest.rs`; written by `scripts/quests.py` from the game design into `game/core/data/quests.json`. What people have heard about big encounters comes from the same script, in `rumours.json`
+- The first big enemy, and how it falls apart: `game/core/src/stook.rs`
+- How bees choose whom to follow: `game/core/src/swarm.rs`
+- What the third blow of each character does: `game/core/src/thirds.rs`
+- The places, and everything that stands in them: `game/core/src/land.rs`; the 25 towns and 43 roads are written from Ondrej's maps by `scripts/towns.py` and `scripts/roads.py` into `game/core/data`, their grounds by `scripts/ground.py` into `web/ui/land`, and raised as 3D things in `game/app/src/places.rs`
+- The colours of the maps, and the earlier look kept beside them: `LOOK` in `web/settings.js`
 - Spirit healers, what they say, their hidden price and their deaths: `game/core/src/healer.rs`
 - What the page shows, and when health is felt: `web/main.js`, `web/style.css`
 - The seven abilities: `game/core/src/abilities.rs`; their keys: `web/settings.js`
 - Weapons and echoes: `game/core/src/combat.rs`
 - Gradient maps, patterns and blend modes of each thing: `game/app/src/recipes.rs`
 - Things built out of strokes, edges included: `game/app/src/brushwork.rs`
-- The painting shown while logging in and leaving, one per place: `web/places.js`, `web/places.css`, `web/ui/places`
+- The paintings that draw themselves while loading, travelling and leaving: `web/places.js`, `web/draw-in.js`, `web/places.css`; their files in `web/ui/places` come from `scripts/screens.py`
+- The music, a tune for each town and each kind of road: `web/sound.js`, `web/music`, taken over by `scripts/music.py`
 - The main menu "By the fire": `web/title.js`, `web/title.css`, `web/ui/title`
+- The character choice and introductions, taken over as drawn by `scripts/screens.sh`: `web/ui/choice`, `web/ui/intro`
+- The twelve characters: what they carry in `game/core/src/who.rs`, what they wear in `game/app/src/dress.rs`
 - The menu screens: `web/menu.js`, `web/menu.css`; the drawn look of everything else: `web/drawn.css`; all drawings in `web/ui` come from `scripts/interface.py`
 - Brush strokes cut from Ondrej's art: `scripts/strokes.py` (sheets) and `scripts/dabs.py` (single ones)
 - Colour curves, blurred layers and their gradient maps over the whole picture: `web/debug.js` (debug panel, F2), `game/app/src/filter.rs`

@@ -14,6 +14,23 @@ let aim = null;
 let padWas = 0;
 const actions = {};
 
+/// 3D: how far the view is turned to the right, and how far it looks down.
+export const turn = [0, 0.3];
+let is3D = false;
+let edge = 0;
+let before = 0;
+
+export function deep(yes) {
+  if (is3D && !yes) document.exitPointerLock?.();
+  is3D = yes;
+  edge = 0;
+}
+
+function look(x, y) {
+  turn[0] += x * settings.turnSpeed;
+  turn[1] = Math.min(1.1, Math.max(0.02, turn[1] + y * settings.turnSpeed));
+}
+
 /// Runs `f` when the player asks for something outside the fight.
 export const on = (name, f) => { actions[name] = f; };
 
@@ -54,7 +71,27 @@ export function listen(canvas, isPlaying) {
     const y = (e.clientY - r.top - r.height / 2) / 0.74;
     aim = [x, y];
   };
-  canvas.addEventListener("pointermove", (e) => { if (e.pointerType === "mouse") point(e); });
+  canvas.addEventListener("pointermove", (e) => {
+    if (e.pointerType === "mouse") point(e);
+    if (!is3D || !isPlaying()) return;
+    if (e.pointerType === "mouse") {
+      look(e.movementX * 0.004, e.movementY * 0.003);
+      // Where a page may not hold the mouse, its edges go on turning.
+      const side = (e.offsetX / canvas.clientWidth - 0.5) * 2;
+      edge = document.pointerLockElement || Math.abs(side) < 0.85 ? 0 : Math.sign(side);
+    } else if (finger?.id === e.pointerId) {
+      look((e.clientX - finger.x) * 0.007, (e.clientY - finger.y) * 0.005);
+      finger = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    }
+  });
+  canvas.addEventListener("pointerleave", () => { edge = 0; });
+  let finger = null;
+  canvas.addEventListener("pointerdown", (e) => {
+    if (!is3D || !isPlaying()) return;
+    if (e.pointerType !== "mouse") finger = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    else if (!document.pointerLockElement) canvas.requestPointerLock?.()?.catch?.(() => {});
+  });
+  for (const end of ["pointerup", "pointercancel"]) addEventListener(end, (e) => { if (finger?.id === e.pointerId) finger = null; });
   canvas.addEventListener("pointerdown", (e) => {
     if (e.pointerType !== "mouse") return;
     document.activeElement?.blur();
@@ -104,6 +141,7 @@ function touch() {
   }
 }
 
+let turnPad = [0, 0];
 function gamepad() {
   const p = navigator.getGamepads?.().find((g) => g?.connected && g.mapping === "standard");
   if (!p) return null;
@@ -113,14 +151,16 @@ function gamepad() {
   const extra = (is(9) ? 1 << 20 : 0) | (is(8) ? 1 << 21 : 0);
   // Directional pad: four abilities, and three more with the right shoulder held.
   const pad = [12, 15, 13, 14].findIndex(is);
-  const ability = pad < 0 ? 0 : is(5) ? (pad < 3 ? 64 << (4 + pad) : 0) : 64 << pad;
+  const fits = pad >= 0 && !(padWas & (64 << pad)) && actions.answer?.(pad);
+  const ability = pad < 0 || fits ? 0 : is(5) ? (pad < 3 ? 64 << (4 + pad) : 0) : 64 << pad;
   const now = held | taps | extra | ability;
   const fresh = now & ~padWas;
   padWas = now;
   if (fresh & (1 << 20)) actions.menu?.();
   if (fresh & (1 << 21)) actions.map?.();
   const [x, y, ax, ay] = p.axes;
-  if (Math.hypot(ax, ay) > 0.4) aim = [ax, ay];
+  if (is3D) turnPad = Math.hypot(ax, ay) > 0.2 ? [ax, ay] : [0, 0];
+  else if (Math.hypot(ax, ay) > 0.4) aim = [ax, ay];
   else if (fresh) aim = null;
   return { mv: Math.hypot(x, y) > 0.2 ? [x, y] : [0, 0], held, fresh: fresh & 0x1fff };
 }
@@ -136,5 +176,14 @@ export function read() {
   pressed = 0;
   const g = gamepad();
   if (g) { x += g.mv[0]; y += g.mv[1]; held |= g.held; taps |= g.fresh; }
-  return [x, y, aim?.[0] ?? 0, aim?.[1] ?? 0, held, taps];
+  const now = performance.now();
+  const time = Math.min(0.1, (now - before) / 1000);
+  before = now;
+  if (!is3D) return [x, y, aim?.[0] ?? 0, aim?.[1] ?? 0, held, taps];
+  // Walking sideways turns the view a little by itself, so that fingers can stay on the stick.
+  const own = settings.calm ? 0 : Math.max(-1, Math.min(1, x)) * 0.5;
+  look((has("lookRight") - has("lookLeft") + edge + turnPad[0] + own) * 2.2 * time, turnPad[1] * 1.4 * time);
+  // Ahead is where the view looks. Blows turn to the nearest enemy, or go ahead.
+  const [s, c] = [Math.sin(turn[0]), Math.cos(turn[0])];
+  return [x * c - y * s, x * s + y * c, 0, 0, held, taps];
 }
