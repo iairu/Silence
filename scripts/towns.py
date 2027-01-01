@@ -1043,9 +1043,14 @@ class Place(Houses, Crafts):
             chests=[[at(c), k, rarity] for c, k in zip(chests, kinds)], props=[[p[0], *at(p[1:3]).values(), p[3]] for p in props],
             exits=[[e["to"] if self.road else road_id(self.name, e["to"]), at(e["at"]), at(e["in"])] for e in exits],
             paints=self.paints, things=self.things, trees=self.trees, border=self.edge_trees(exits), rounds=self.rounds,
-            boxes=self.boxes, bridges=self.bridges, grow=self.grow,
+            boxes=self.boxes, bridges=self.bridges, grow=[[*g[:4], letters(g[4])] for g in self.grow],
             **(dict(bushes=[[b["x"], b["y"], b["size"], b["paint"]] for b in PLACED[self.name]["bushes"]]) if self.name in PLACED else {}),
         )
+
+
+def letters(spots):
+    """One letter for each number, a tenth of a metre apart. It makes the download smaller."""
+    return "".join(chr(0x400 + n if (n := round(v * 10) + 80) < 35 or n in (34, 92) or n > 126 else n) for v in spots)
 
 
 def road_id(a, b):

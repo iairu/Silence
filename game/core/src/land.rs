@@ -169,10 +169,21 @@ pub struct Drawn {
     pub border: Vec<(u8, usize, f32, f32, f32)>,
     /// Plants: paint, size, middle and places around it.
     #[serde(default)]
-    pub grow: Vec<(usize, f32, f32, f32, Vec<f32>)>,
+    pub grow: Vec<(usize, f32, f32, f32, Spots)>,
     /// Every bush, its place, size and paint, where somebody has placed them by hand.
     #[serde(default)]
     pub bushes: Option<Vec<(f32, f32, f32, usize)>>,
+}
+
+/// Places around a plant, in tenths of a metre, one letter for each number.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(from = "String")]
+pub struct Spots(pub Vec<f32>);
+
+impl From<String> for Spots {
+    fn from(all: String) -> Spots {
+        Spots(all.chars().map(|c| ((c as i32 & 0x3ff) - 80) as f32 / 10.0).collect())
+    }
 }
 
 #[derive(Clone, Debug, Deserialize)]

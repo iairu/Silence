@@ -232,7 +232,7 @@ fn bushes(commands: &mut Commands, land: &Land, shapes: &Shapes, paint: &Paint) 
     }
     let mut stood: Vec<V2> = vec![];
     for (colour, size, x, y, spots) in &land.drawn.grow {
-        for &[dx, dy] in spots.as_chunks::<2>().0 {
+        for &[dx, dy] in spots.0.as_chunks::<2>().0 {
             let here = v2(x + dx * size, y + dy * size);
             let at = land.mid + here;
             let (pick, grow, turn, berry) = (rng.unit(), rng.unit(), rng.unit(), rng.unit());
@@ -393,7 +393,7 @@ pub fn raise(
     for (colour, size, x, y, spots) in &drawn.grow {
         let at = land.mid + v2(*x, *y);
         let here = land.high(at);
-        let spots: Vec<Vec3> = (spots.as_chunks::<2>().0.iter())
+        let spots: Vec<Vec3> = (spots.0.as_chunks::<2>().0.iter())
             .map(|&[x, z]| {
                 let up = land.high(at + v2(x, z) * *size) - here;
                 Vec3::new(x, up / size, z)
