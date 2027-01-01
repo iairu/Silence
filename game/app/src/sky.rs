@@ -1,6 +1,7 @@
 //! What is always above the player: the sun, and birds far away.
 
 use crate::Game;
+use crate::filter::Glare;
 use crate::look::{Look, smooth};
 use crate::stage::ground;
 use bevy::asset::RenderAssetUsages;
@@ -135,15 +136,30 @@ fn show(seen: &mut Mut<Visibility>, yes: bool) {
 /// As far away as the sun is, it goes wherever the player goes.
 fn shine(
     look: Res<Look>,
-    eye: Single<&Transform, (With<Camera3d>, Without<Sun>)>,
+    eye: Single<(&Transform, &Camera, &Projection), (With<Camera3d>, Without<Sun>)>,
     sun: Single<(&mut Transform, &mut Visibility), With<Sun>>,
+    mut glare: ResMut<Glare>,
 ) {
+    let (eye, camera, lens) = *eye;
     let (mut at, mut seen) = sun.into_inner();
     show(&mut seen, look.deep > 0.01 && look.flat < 0.5);
     let to = WEST.normalize();
     *at = Transform::from_translation(eye.translation + to * 140.0)
         .looking_to(to, Vec3::Y)
         .with_scale(Vec3::splat(44.0));
+    // Its shafts fall across the picture while it is ahead, or a little beside it.
+    let own = eye.rotation.inverse() * to;
+    let shape = camera.logical_viewport_size().map_or(1.6, |s| s.x / s.y.max(1.0));
+    let on = look.glow && !look.contrast && look.deep > 0.5 && look.flat < 0.1 && look.ease < 1.0;
+    glare.0 = match lens {
+        Projection::Perspective(p) if on && own.z < -0.2 => {
+            let half = (p.fov * 0.5).tan();
+            let at = Vec2::new(own.x / (half * shape), own.y / half) / -own.z;
+            let strength = 0.6 * smooth(((1.9 - at.abs().max_element()) / 0.9).clamp(0.0, 1.0));
+            Vec4::new(at.x * 0.5 + 0.5, 0.5 - at.y * 0.5, strength, shape)
+        }
+        _ => Vec4::ZERO,
+    };
 }
 
 fn fly(

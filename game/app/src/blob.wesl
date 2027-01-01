@@ -39,7 +39,8 @@ struct Blob {
     more: vec4<f32>,
     // y: 1 a flat wall or roof.
     // x: 1 the town's own ground painting, 2 a thing in a town,
-    // z: how far the camera is, if this may hide the player. Below 0 leaves give way to it
+    // z: how far the camera is, if this may hide the player. Below 0 leaves give way to it.
+    // w: how rich the light and the air are
     town: vec4<f32>,
     // What shade multiplies with, and in w how far from the camera the distance begins.
     // Then how sunlight tints people.
@@ -253,7 +254,7 @@ fn parted(at: vec3<f32>) -> f32 {
     let ahead = -direction_view_to_world(vec3(0.0, 0.0, 1.0));
     let to = at - eye;
     let along = dot(to, ahead);
-    let until = dot(blob.walker.xyz + vec3(0.0, 1.5, 0.0) - eye, ahead) - 0.6;
+    let until = dot(blob.walker.xyz + vec3(0.0, 1.5, 0.0) - eye, ahead) + 0.2;
     let beside = smoothstep(0.9, 1.7, length(to - ahead * along));
     return min(smoothstep(1.8, 3.4, length(to)), max(beside, smoothstep(until - 0.8, until, along)));
 }
@@ -264,6 +265,21 @@ fn shafts(p: vec3<f32>) -> f32 {
     let drift = globals.time * 0.004 * blob.more.w;
     let m = textureSample(masks, masks_sampler, vec2(across * 0.012 + drift, 0.37)).r;
     return smoothstep(0.5, 0.62, m);
+}
+
+// How much of the teal light this dot of an edge stroke gets. It starts quickly and thins
+// out slowly, and is thinner where the form turns away from the sun.
+fn teal(normal: vec3<f32>, dab: vec2<f32>, name: f32) -> f32 {
+    let luck = fract(sin(name * vec2(127.1, 311.7)) * 437.585);
+    let sun = lights.directional_lights[0].direction_to_light.xyz;
+    let side = smoothstep(0.1, 0.6, dot(normalize(normal), normalize(vec3(sun.x, 0.35, sun.z))));
+    if luck.x > 0.6 || side < 0.05 { return 0.0; }
+    let inside = fract(dab * vec2(2.0, 8.0));
+    let along = select(inside.x, 1.0 - inside.x, luck.y > 0.5);
+    let wide = (0.16 + 0.16 * luck.y) * side * smoothstep(0.08, 0.25, along) * pow(1.0 - along, 0.6);
+    let off = abs(inside.y - 0.5 - 0.10 * (along - 0.5));
+    let soft = max(fwidth(dab.y) * 8.0, 0.02);
+    return 1.0 - smoothstep(wide - soft, wide + soft, off);
 }
 
 @vertex
@@ -554,6 +570,37 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         color *= 1.0 - 0.85 * flat * smoothstep(0.98, 1.02, max(over.x, over.y));
     }
 
+    // Richer light: a bright edge towards the sun, leaves it shines through, and air that
+    // turns what is far into the light of the place.
+    let rich = blob.town.w * (1.0 - flat);
+    if rich > 0.01 {
+        let to_sun = lights.directional_lights[0].direction_to_light.xyz;
+        let sight = normalize(in.world_position.xyz - view.world_position);
+        let level = normalize(vec3(to_sun.x, 0.25, to_sun.z));
+        let towards = max(dot(sight, level), 0.0);
+        let gold = blob.sun.rgb * vec3(1.0, 0.80, 0.48);
+        let cool = blob.shade.rgb / max(grey(blob.shade.rgb), 0.05);
+        // The sky lights what the sun does not reach, so no shade is ever dead.
+        color += cool * (0.030 + 0.22 * color) * (1.0 - open) * rich * select(0.6, 1.0, is_picture);
+        if blob.more.x < 1.5 {
+            let n = normalize(in.world_normal);
+            let edge = 1.0 - abs(dot(n, sight));
+            let rim = edge * edge * smoothstep(-0.2, 0.5, dot(n, level)) * (0.3 + 0.7 * open);
+            color += gold * (0.9 * color + 0.10) * rim * rich;
+@if(VERTEX_COLORS) {
+            if in.color.w > 1.5 && in.color.w < 3.5 {
+                let bright = gradient(min(shown + 0.42, 0.95)) * (0.75 + 0.5 * streak);
+                let top = smoothstep(-0.4, 0.9, n.y);
+                color = mix(color, bright * (0.6 + 0.4 * gold), (0.60 * towards * towards * (0.35 + 0.65 * top) + 0.16 * top) * rich);
+            }
+}
+        }
+        let away = distance(view.world_position, in.world_position.xyz);
+        let air = (0.58 * smoothstep(12.0, 95.0, away) + 0.10 * towards * smoothstep(4.0, 30.0, away)) * rich;
+        let haze = mix(cool * 0.40, gold * 0.80, towards * towards * 0.85);
+        color = mix(color, haze, air);
+    }
+
     color = calm_reds(color);
 
     // To a spirit the world is a pencil drawing on cold paper.
@@ -562,6 +609,13 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     // A dark rim keeps characters readable against any ground.
     let rim = 1.0 - abs(dot(normalize(pbr.world_normal), pbr.V));
     color *= 1.0 - blob.look.w * smoothstep(0.62, 0.72, rim);
+@if(VERTEX_COLORS) {
+    // Ondrej's teal light: here and there one tapered stroke by hand, only on the side
+    // towards the sun. Trees and bushes stay without it.
+    if kind > 2.5 && flat < 0.5 && (blob.more.x < 0.5 || in.color.w > 3.5) {
+        color = mix(color, vec3(0.125, 0.791, 0.527) * (0.55 + 0.45 * open), 0.9 * teal(in.world_normal, in.uv_b, fract(kind)) * (1.0 - blob.tone.z));
+    }
+}
 
     out.color = main_pass_post_lighting_processing(pbr, vec4(color, cover));
     // The distance is left in the last few steps of the alpha, for the filter to blur.

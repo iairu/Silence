@@ -2015,3 +2015,30 @@ fn a_thrown_hammer_comes_back() {
     let back = after(&mut w, 90);
     assert!(out > 0.0 && back > out && w.shots.is_empty(), "{out} {back} {:?}", w.shots);
 }
+
+// ---- names of places ------------------------------------------------------------
+
+#[test]
+fn parts_show_what_one_sees_until_somebody_tells_their_name() {
+    use rpg_core::zones::zone;
+    let mut w = World::new(1);
+    let all = zone("noonstead").unwrap();
+    let mid = w.land().mid;
+    for p in &all.parts {
+        w.body.at = mid + v2(p.x, p.y);
+        assert_eq!(w.part(), Some(p.before.as_str()));
+        w.heard.parts.push(format!("noonstead/{}", p.id));
+        assert_eq!(w.part(), Some(p.name.as_str()));
+    }
+    // All but the test level.
+    for land in rpg_core::land::lands().iter().filter(|l| l.id != "meadow") {
+        let zone = zone(&land.id).unwrap_or_else(|| panic!("{} has no names", land.id));
+        assert!(if land.road { zone.along.len() == 3 } else { zone.parts.len() > 3 });
+        if land.road {
+            w.body.at = land.exits[0].at;
+            let near = w.part().expect("a road has parts").to_string();
+            w.body.at = land.exits[1].at;
+            assert_ne!(Some(near.as_str()), w.part(), "{}", land.id);
+        }
+    }
+}

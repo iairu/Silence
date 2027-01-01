@@ -72,7 +72,7 @@ const SPARKS: usize = 5;
 const SMOKE: usize = 7;
 
 /// A tongue of flame: round below, drawn out above, soft all around.
-fn tongue() -> Image {
+pub fn tongue() -> Image {
     const N: usize = 48;
     let data = (0..N * N)
         .flat_map(|i| {

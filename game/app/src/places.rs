@@ -223,6 +223,13 @@ fn foot(
 /// soft: one can walk through them. Each takes the colour of the nearest tree.
 fn bushes(commands: &mut Commands, land: &Land, shapes: &Shapes, paint: &Paint) {
     let mut rng = Rng::new(0xB054 + land.index() as u32);
+    if let Some(placed) = &land.drawn.bushes {
+        for &(x, y, size, leaves) in placed {
+            let chance = (rng.unit(), rng.unit());
+            bush(commands, (shapes, paint), land.mid + v2(x, y), (leaves, size), chance);
+        }
+        return;
+    }
     let mut stood: Vec<V2> = vec![];
     for (colour, size, x, y, spots) in &land.drawn.grow {
         for &[dx, dy] in spots.as_chunks::<2>().0 {
@@ -341,7 +348,8 @@ pub fn raise(
         let wet = land.high(at) < -0.5;
         // Bushes grow at the foot of most trees, except where many trees already hide it.
         let last = border && !(n - drawn.trees.len()).is_multiple_of(3);
-        for _ in 0..if wet || last || rows > 900 { 0 } else { 2 } {
+        let placed = !border && land.drawn.bushes.is_some();
+        for _ in 0..if wet || last || placed || rows > 900 { 0 } else { 2 } {
             let (a, far, grow) = (rng.unit() * TAU, 0.75 + 0.4 * rng.unit(), rng.unit());
             let (pick, berry) = (rng.unit(), rng.unit());
             let to = at + v2(a.cos(), a.sin()) * (far * size);

@@ -170,6 +170,9 @@ pub struct Drawn {
     /// Plants: paint, size, middle and places around it.
     #[serde(default)]
     pub grow: Vec<(usize, f32, f32, f32, Vec<f32>)>,
+    /// Every bush, its place, size and paint, where somebody has placed them by hand.
+    #[serde(default)]
+    pub bushes: Option<Vec<(f32, f32, f32, usize)>>,
 }
 
 #[derive(Clone, Debug, Deserialize)]

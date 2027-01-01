@@ -22,6 +22,7 @@ pub mod tuning;
 pub mod weapons;
 pub mod who;
 pub mod world;
+pub mod zones;
 
 pub use math::V2;
 pub use world::{Command, Event, Input, Save, World};

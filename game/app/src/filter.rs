@@ -35,7 +35,13 @@ pub struct Filter {
     people: [Vec4; 2],
     /// How soft everything around them is, and how wide they are.
     soft: Vec4,
+    /// Where the sun stands in the picture, how strong its shafts are, and the picture's shape.
+    sun: Vec4,
 }
+
+/// The same for the shader, from whoever hangs the sun.
+#[derive(Resource, Default)]
+pub struct Glare(pub Vec4);
 
 /// A conversation the camera has moved up to.
 #[derive(Resource, Default, PartialEq, Clone, Copy)]
@@ -53,6 +59,7 @@ impl Default for Filter {
             map: [Vec4::ZERO; 3 * LAYERS],
             people: [Vec4::ZERO; 2],
             soft: Vec4::ZERO,
+            sun: Vec4::ZERO,
         }
     }
 }
@@ -112,15 +119,16 @@ fn follow_page(mut commands: Commands, camera: Query<Entity, With<Camera3d>>) {
 fn follow_scene(
     mut commands: Commands,
     scene: Res<Scene>,
+    glare: Res<Glare>,
     camera: Single<(Entity, Option<&mut Filter>), With<Camera3d>>,
 ) {
     let (camera, filter) = camera.into_inner();
     let soft = Vec4::new(scene.amount, scene.wide, 0.0, 0.0);
     match filter {
-        Some(mut f) if f.soft != soft || f.people != scene.people => {
-            (f.soft, f.people) = (soft, scene.people);
+        Some(mut f) if f.soft != soft || f.people != scene.people || f.sun != glare.0 => {
+            (f.soft, f.people, f.sun) = (soft, scene.people, glare.0);
         }
-        None if scene.amount > 0.0 => {
+        None if scene.amount > 0.0 || glare.0.z > 0.0 => {
             commands.entity(camera).insert(Filter::default());
         }
         _ => {}
@@ -134,6 +142,7 @@ impl Plugin for FilterPlugin {
         embedded_asset!(app, "filter.wesl");
         app.add_plugins(FullscreenMaterialPlugin::<Filter>::default())
             .init_resource::<Scene>()
+            .init_resource::<Glare>()
             .add_systems(Update, follow_page)
             .add_systems(PostUpdate, follow_scene);
     }

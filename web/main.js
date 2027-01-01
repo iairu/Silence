@@ -5,6 +5,7 @@ import * as input from "./input.js";
 import * as menu from "./menu.js";
 import * as debug from "./debug.js";
 import * as places from "./places.js";
+import * as zones from "./zones.js";
 import * as title from "./title.js";
 import { characterChoice } from "./ui/choice/character-choice.js";
 import { introduction } from "./ui/intro/introduction.js";
@@ -40,7 +41,7 @@ function fit() {
 /// How the world is painted.
 function look() {
   const s = settings;
-  game.set_look(mapOpen, s.base, s.step, s.strokes, s.rich, debug.reds(), s.blur, s.contrast, s.calm, s.bars, s.colours === "map", s.view === "3D", s.far);
+  game.set_look(mapOpen, s.base, s.step, s.strokes, s.rich, debug.reds(), s.blur, s.contrast, s.calm, s.bars, s.colours === "map", s.view === "3D", s.far, s.glow);
 }
 
 /// A setting: nobody in a town can be struck.
@@ -333,6 +334,12 @@ function hud() {
   }
 }
 
+/// The names of places, as one walks into them.
+function zone() {
+  const quiet = playing && !travelling && !view.talk && !view.pressed && !view.over && !view.spirit && !mapOpen && !busy() && !document.querySelector("#place.on");
+  zones.walk(view, places.byNumber(view.place)?.name ?? "", quiet, settings.zones && !view.demo);
+}
+
 /// In 3D the cross stands ahead. In 2.5D it is where the mouse is, or a few steps before the player.
 function cross() {
   const box = $("#cross");
@@ -350,7 +357,7 @@ let shown = "";
 function frame() {
   requestAnimationFrame(frame);
   tick();
-  if (view) { compass(settings.view === "3D" && !mapOpen ? input.turn[0] : 0, view.facing); cross(); }
+  if (view) { compass(settings.view === "3D" && !mapOpen ? input.turn[0] : 0, view.facing); cross(); zone(); }
   if (busy() && !debug.isOpen()) input.menuPad(document.querySelector("dialog[open]"), () => document.querySelector("dialog[open]").close());
   if (playing && view && named !== input.device) hud();
   if (playing && !busy() && !travelling) {
@@ -564,6 +571,7 @@ const lookedUp = new Set();
 let left;
 async function leave() {
   playing = false;
+  zones.clear();
   resume();
   menu.close();
   input.letGo();

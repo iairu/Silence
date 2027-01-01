@@ -44,7 +44,7 @@ export const LOOK = {
 };
 
 const start = {
-  bars: false, strike: true, far: true, rate: true, base: 0, step: 0, strokes: 1, rich: 1, blur: 1, contrast: matchMedia("(prefers-contrast: more)").matches,
+  bars: false, strike: true, far: true, zones: true, glow: true, rate: true, base: 0, step: 0, strokes: 1, rich: 1, blur: 1, contrast: matchMedia("(prefers-contrast: more)").matches,
   calm: matchMedia("(prefers-reduced-motion: reduce)").matches, speed: 1, volume: 0.5, music: 0.6, size: 1,
   colours: "map", view: "2.5D", turnSpeed: 1, curves: LOOK.curves, mapCurves: LOOK.mapCurves, smear: LOOK.smear, mapSmear: LOOK.mapSmear, mirror: false, sharp: false, reds: LOOK.reds, keys: { ...KEYS },
 };

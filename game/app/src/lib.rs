@@ -2,6 +2,7 @@
 #![recursion_limit = "256"]
 
 mod actors;
+mod air;
 mod bridge;
 mod brushwork;
 mod detail;
@@ -71,6 +72,7 @@ fn run() {
             edges::EdgesPlugin,
             flame::FlamePlugin,
             sky::SkyPlugin,
+            air::AirPlugin,
             far::FarPlugin,
             ripples::RipplesPlugin,
             actors::ActorsPlugin,
@@ -279,6 +281,9 @@ fn picture(w: &Rules) -> Value {
         "old": w.talk.as_ref().filter(|t| t.last()).map(|t| &t.old),
         "speaker": w.speaker().map(|s| s.0),
         "place": w.land().index(),
+        "part": w.part(),
+        "under": rpg_core::zones::zone(&w.land().id).map_or("", |z| &z.under),
+        "pressed": w.pressed(),
         // Why one cannot go on here, and the numbers of the places one can reach from here.
         "notice": w.notice,
         "ways": w.ways(),

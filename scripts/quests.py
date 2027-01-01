@@ -144,3 +144,17 @@ json.dump(dict(
 MOVES = json.load(open(f"{sys.argv[1]}/game-design/weapons/moves.json"))["weapons"]
 json.dump([dict(name=w["name"], idea=w["idea"], normal=w["normal"], charged=w["charged"], sprinting=w["sprinting"], **w["numbers"]) for w in MOVES],
           open(f"{sys.argv[2]}/weapons.json", "w"), ensure_ascii=False, indent=1)
+
+# What appears on the screen when one walks into a town, a road, or a part of either.
+ZONES = json.load(open(f"{sys.argv[1]}/game-design/zones/zones.json"))
+zones = {}
+for town, z in ZONES["towns"].items():
+    spots = {p["id"]: p for p in MAPS[town]["places"]}
+    parts = [dict(id=p["id"], name=p["name"], before=p["untilTold"], **{k: round(v, 1) for k, v in
+             dict(x=spots[p["id"]]["x"] * 144 - 72, y=(spots[p["id"]]["y"] - 0.5) * 900 / 7, r=spots[p["id"]]["r"] * 144).items()})
+             for p in z["parts"] if p["id"] in spots]
+    zones[town] = dict(under=z["land"], parts=parts)
+for z in ZONES["roads"]:
+    names = {p["at"]: p["name"] for p in z["parts"]}
+    zones[road(z["a"], z["b"])] = dict(under=z["underneath"], a=z["a"], along=[names["nearA"], names["middle"], names["nearB"]])
+json.dump(zones, open(f"{sys.argv[2]}/zones.json", "w"), ensure_ascii=False, indent=1)

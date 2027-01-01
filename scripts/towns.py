@@ -26,6 +26,10 @@ TOLD = TOLD if isinstance(TOLD, dict) else {t["id"]: t for t in TOLD}
 FOLK = json.load(open(f"{SHARED}/game-design/people/people.json"))["towns"]
 ROADS = {f"{r['a']}-{r['b']}": r for r in json.load(open(f"{SHARED}/game-design/roads/roads.json"))["roads"]}
 # What waits on the dangerous roads. On every other road there is nobody to fight.
+# Where Ondrej has put trees, bushes and ridges on the placing page. Whole lists, for the places that were changed.
+PLACED = json.load(open(f"{SHARED}/browser-game/layout.json"))
+# Places whose ridges were moved as well. All others keep their own.
+RAISED = ["noonstead"]
 LEAVING = json.load(open(f"{SHARED}/game-design/leaving/leaving.json"))
 DANGER = {k: d for k, r in ROADS.items() for d in LEAVING["dangerousRoads"] if d["road"] == r["name"]}
 # Monsters the game does not have yet are stood in for by the nearest ones it has.
@@ -121,6 +125,8 @@ class Place(Houses):
             build = getattr(self, "do_" + o["what"], None)
             if build:
                 build(o)
+        if self.name in PLACED:
+            self.place(PLACED[self.name]["trees"])
         self.plants()
 
     # ---- colours -------------------------------------------------------------
@@ -158,6 +164,14 @@ class Place(Houses):
             elif "a" in o and isinstance(o["a"], (list, tuple)) and len(o["a"]) == 2 and isinstance(o.get("b"), (list, tuple)):
                 cv2.line(busy, *(tuple(int(v) for v in o[k]) for k in "ab"), 1, 40)
         away = cv2.distanceTransform(1 - busy, cv2.DIST_L2, 5)
+        if self.name in RAISED:
+            # A ridge over a ridge is a double ridge, and one below zero is a hole.
+            steps = np.zeros((900, 1440), np.float32)
+            for r in PLACED[self.name]["ridges"]:
+                one = np.zeros((900, 1440), np.uint8)
+                cv2.fillPoly(one, [np.int32([[x * 10 + 720, y * 7 + 450] for x, y in r["q"]])], 1)
+                steps += one * r["h"]
+            return steps * smooth((away - 8) / 22)
         noise = np.random.default_rng(sum(map(ord, self.name)) * 7919).normal(size=(900, 1440)).astype(np.float32)
         soft = cv2.GaussianBlur(noise, (0, 0), 52)
         soft = (soft - soft.mean()) / soft.std()
@@ -721,6 +735,16 @@ class Place(Houses):
         self.trees.append([kind, self.paint("crown", o["pal"]), round(x, 2), round(y, 2), round(size, 2)])
         self.solid(o["x"], o["y"], size * 0.3, size * (2.2 if kind in (0, 2) else 2.5))
 
+    def place(self, trees):
+        """These trees instead of those on the map."""
+        for _, _, x, y, size in self.trees:
+            self.rounds = [r for r in self.rounds if r[:3] != [x, y, round(size * 0.3, 2)]]
+        self.trees = []
+        for t in trees:
+            kind = ["round", "fir", "bare", "palm"].index(t["kind"])
+            self.trees.append([kind, t["paint"], t["x"], t["y"], t["size"]])
+            self.solid(t["x"] * 10 + 720, t["y"] * 7 + 450, t["size"] * 0.3, t["size"] * (2.2 if kind in (0, 2) else 2.5))
+
     def grassy(self):
         return cv2.resize(self.kit.tuftmask.astype(np.uint8), (1440, 900), interpolation=cv2.INTER_NEAREST) > 0
 
@@ -994,6 +1018,7 @@ class Place(Houses):
             exits=[[e["to"] if self.road else road_id(self.name, e["to"]), at(e["at"]), at(e["in"])] for e in exits],
             paints=self.paints, things=self.things, trees=self.trees, border=self.edge_trees(exits), rounds=self.rounds,
             boxes=self.boxes, bridges=self.bridges, grow=self.grow,
+            **(dict(bushes=[[b["x"], b["y"], b["size"], b["paint"]] for b in PLACED[self.name]["bushes"]]) if self.name in PLACED else {}),
         )
 
 

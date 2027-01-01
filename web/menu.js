@@ -181,6 +181,8 @@ function options() {
     choice("Colours", "colours", [["Like the map", "map"], ["As before", "before"]]),
     toggle("Bars and numbers", "bars"),
     toggle("Something far away", "far"),
+    toggle("Rich light and air", "glow"),
+    toggle("Names of places on the screen", "zones"),
     toggle("Held blows can strike townsfolk", "strike"),
     choice("Game speed", "speed", [["Full", 1], ["85%", 0.85], ["70%", 0.7], ["50%", 0.5]]),
     choice("Text size", "size", [["Normal", 1], ["Large", 1.25], ["Largest", 1.5]]),

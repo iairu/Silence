@@ -93,6 +93,8 @@ pub struct Look {
     /// The light of the place, and how far away the camera is.
     pub light: Light,
     pub away: f32,
+    /// Whether light and air are richer: bright edges, glowing leaves, haze and motes.
+    pub glow: bool,
     /// How much detail distant things give up for speed, from 0 to 1. The page decides.
     pub ease: f32,
     /// How far the colour has left the world: 1 while the player is a spirit.
@@ -119,6 +121,7 @@ impl Default for Look {
             deep: 0.0,
             light: MEADOW_LIGHT,
             away: 0.0,
+            glow: true,
             ease: 0.0,
             pale: 0.0,
         }
@@ -481,10 +484,16 @@ fn follow_look(
                 true => -1.0,
                 false => 0.0,
             };
+            blob.town.w = if look.glow && !look.contrast { mix_deep(look.deep) } else { 0.0 };
             blob.more.z = look.contrast as u32 as f32;
             blob.more.w = !look.calm as u32 as f32;
         }
     }
+}
+
+/// The camera of 2.5D looks down on everything, so there is less air in between.
+fn mix_deep(deep: f32) -> f32 {
+    0.5 + 0.5 * deep
 }
 
 /// Everything the wind moves, and what gives way to the player's feet.

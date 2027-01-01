@@ -14,6 +14,8 @@ struct Filter {
     // Two who talk: where their feet and heads are. Then how soft the rest is, and how wide they are.
     people: array<vec4<f32>, 2>,
     soft: vec4<f32>,
+    // Where the sun stands in the picture, how strong its shafts are, and how wide the picture is.
+    sun: vec4<f32>,
 }
 
 @group(0) @binding(0) var picture: texture_2d<f32>;
@@ -179,10 +181,32 @@ fn distant(uv: vec2<f32>, sharp: vec4<f32>) -> vec3<f32> {
     return sum / whole;
 }
 
+// Shafts of sunlight: bright sky, drawn out away from the sun for as far as nothing is in
+// its way. Ten looks, and only while the sun is ahead.
+fn shafts(uv: vec2<f32>, at: vec2<f32>) -> vec3<f32> {
+    let to = filter_with.sun.xy - uv;
+    let far = length(to * vec2(filter_with.sun.w, 1.0));
+    let fade = filter_with.sun.z * (1.0 - smoothstep(0.1, 1.25, far));
+    if fade < 0.01 { return vec3(0.0); }
+    // Every dot begins a little elsewhere, so no steps show.
+    let grain = fract(52.9829 * fract(dot(floor(at), vec2(0.06711, 0.00584))));
+    var sum = 0.0;
+    for (var i = 0; i < 10; i++) {
+        let p = uv + to * (f32(i) + grain) * 0.085;
+        let c = textureSampleLevel(picture, picture_sampler, clamp(p, vec2(0.001), vec2(0.999)), 0.0).rgb;
+        sum += smoothstep(0.34, 0.72, dot(c, vec3(0.3, 0.45, 0.25))) * (1.0 - f32(i) * 0.06);
+    }
+    return vec3(1.0, 0.76, 0.42) * sum * 0.1 * fade;
+}
+
 @fragment
 fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     var light = textureSample(picture, picture_sampler, in.uv);
     light = vec4(distant(in.uv, light), 1.0);
+    if filter_with.sun.z > 0.0 {
+        // As paint does: light on light never burns out.
+        light = vec4(1.0 - (1.0 - min(light.rgb, vec3(1.0))) * (1.0 - shafts(in.uv, in.position.xy)), 1.0);
+    }
     let at_pixel = vec2<i32>(in.position.xy);
     if filter_with.soft.x > 0.0 { light = vec4(background(in.uv, light.rgb), light.a); }
     // Each channel as the blurs alone leave it.

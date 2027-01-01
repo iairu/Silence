@@ -106,6 +106,7 @@ pub fn set_look(
     mapped: bool,
     deep: bool,
     far: bool,
+    glow: bool,
 ) {
     let near = |v: f32, low: f32, high: f32| if v.is_finite() { v.clamp(low, high) } else { 1.0 };
     with(|b| {
@@ -122,6 +123,7 @@ pub fn set_look(
             calm,
             bars,
             far,
+            glow,
             mapped,
             deep_goal: deep as u32 as f32,
             ..Look::default()
