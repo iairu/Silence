@@ -12,7 +12,7 @@ use bevy::prelude::*;
 use rpg_core::Event;
 use rpg_core::abilities::{CAST_TIME, LEAP_TIME, MEND, SPIN, SPIN_REACH, SPIN_TIME, WARD};
 use rpg_core::combat::{Shape, Zone, moves, strength};
-use rpg_core::enemy::{Enemy, Foe, Mood};
+use rpg_core::enemy::{Enemy, Foe, Gift, Mood};
 use rpg_core::items::{FIRST, Kind, Rarity};
 use rpg_core::land::Prop;
 use rpg_core::math::V2;
@@ -73,7 +73,7 @@ pub struct Kit {
     paint: HashMap<&'static str, Handle<BlobMaterial>>,
 }
 
-const FOES: [Foe; 9] = [
+const FOES: [Foe; 12] = [
     Foe::Boar,
     Foe::Spitter,
     Foe::Mauler,
@@ -83,6 +83,9 @@ const FOES: [Foe; 9] = [
     Foe::Nodder,
     Foe::Even,
     Foe::Flourling,
+    Foe::Bees,
+    Foe::Giftbearer,
+    Foe::Notekeeper,
 ];
 
 const PAINTS: [&str; 28] = [
@@ -230,7 +233,7 @@ fn prepare(
         rarity: [
             see_through(Color::srgb(0.95, 0.95, 0.95)),
             see_through(Color::srgb(0.35, 0.85, 0.5)),
-            see_through(Color::srgb(0.35, 0.6, 1.0)),
+            see_through(Color::srgb(0.62, 0.86, 1.0)),
             see_through(Color::srgb(0.78, 0.45, 1.0)),
         ],
         paint: PAINTS.iter().map(|&n| (n, paint.get(n))).collect(),
@@ -775,6 +778,9 @@ fn spawn_foe(commands: &mut Commands, kit: &Kit, f: &Enemy) -> Rig {
         Foe::Nodder => 2.2,
         Foe::Even => 2.1,
         Foe::Flourling => 1.8,
+        Foe::Cart => 1.7,
+        Foe::Bees | Foe::Giftbearer => 2.2,
+        Foe::Notekeeper => 2.6,
     };
     let root = commands
         .spawn((Stands(f.at), Secret))
@@ -792,6 +798,10 @@ fn spawn_foe(commands: &mut Commands, kit: &Kit, f: &Enemy) -> Rig {
                         Foe::Nodder => nodder(p, kit),
                         Foe::Even => even(p, kit),
                         Foe::Flourling => flourling(p, kit),
+                        Foe::Cart => cart(p, kit),
+                        Foe::Bees => bees(p, kit),
+                        Foe::Giftbearer => giftbearer(p, kit),
+                        Foe::Notekeeper => notekeeper(p, kit),
                     };
                 })
                 .id();
@@ -1009,6 +1019,102 @@ fn even(p: &mut ChildSpawnerCommands, kit: &Kit) -> Entity {
         .id()
 }
 
+/// An old apple cart with a few apples left in it.
+fn cart(p: &mut ChildSpawnerCommands, kit: &Kit) -> Entity {
+    p.spawn(kit.part("slab", "wood", [0.0, 0.72, 0.0], [1.1, 0.12, 1.7]));
+    for s in [-1.0, 1.0] {
+        p.spawn(kit.part("slab", "wood", [0.55 * s, 0.95, 0.0], [0.1, 0.4, 1.7]));
+        p.spawn(kit.part("slab", "wood", [0.0, 0.95, 0.85 * s], [1.1, 0.4, 0.1]));
+        p.spawn(kit.part("slab", "brown", [0.4 * s, 0.6, 1.35], [0.09, 0.09, 1.1]));
+        p.spawn(kit.part("ball", "brown", [0.68 * s, 0.52, -0.1], [0.09, 0.52, 0.52]));
+        p.spawn(kit.part("ball", "wood", [0.74 * s, 0.52, -0.1], [0.07, 0.36, 0.36]));
+    }
+    for (i, paint) in ["crimson", "green", "crimson", "gold", "green"].into_iter().enumerate() {
+        let (s, c) = (i as f32 * 1.3).sin_cos();
+        p.spawn(kit.part("ball", paint, [s * 0.28, 0.94, c * 0.5], [0.17; 3]));
+    }
+    p.spawn((Transform::default(), Visibility::default())).id()
+}
+
+/// Bees strung along one loose stroke. The arm holds them all and turns.
+fn bees(p: &mut ChildSpawnerCommands, kit: &Kit) -> Entity {
+    p.spawn((Transform::from_xyz(0.0, 1.35, 0.0), Visibility::default()))
+        .with_children(|p| {
+            for i in 0..18 {
+                let (s, c) = (i as f32 * 0.62).sin_cos();
+                let far = 0.35 + 0.05 * i as f32;
+                let at = [s * far, 0.35 * (i as f32 * 1.1).sin(), c * far];
+                p.spawn(kit.part("dot", "gold", at, [0.1, 0.09, 0.14]));
+                let back = [at[0], at[1], at[2] - 0.1];
+                p.spawn(kit.part("dot", "dark", back, [0.08, 0.08, 0.07]));
+                let wings = [at[0], at[1] + 0.1, at[2]];
+                p.spawn(kit.part("slab", "bone", wings, [0.24, 0.02, 0.08]));
+            }
+        })
+        .id()
+}
+
+/// A polite beetle. Its arms hold the parcel, and swing it.
+fn giftbearer(p: &mut ChildSpawnerCommands, kit: &Kit) -> Entity {
+    p.spawn(kit.part("ball", "ginger", [0.0, 0.85, 0.1], [0.42, 0.56, 0.36]));
+    p.spawn(kit.part("ball", "crimson", [0.0, 0.9, -0.14], [0.5, 0.62, 0.38]));
+    p.spawn(kit.part("ball", "violet", [0.0, 1.5, 0.18], [0.3, 0.28, 0.28]));
+    eyes(p, kit, 1.54, 0.42, 0.11, 0.08);
+    for s in [-1.0, 1.0] {
+        p.spawn(turned(
+            kit.part("slab", "dark", [0.16 * s, 1.88, 0.2], [0.05, 0.4, 0.05]),
+            Quat::from_rotation_z(-0.35 * s),
+        ));
+        p.spawn(kit.part("pill", "violet", [0.2 * s, 0.22, 0.05], [0.13, 0.22, 0.13]));
+        p.spawn(kit.part("ball", "dark", [0.2 * s, 0.07, 0.12], [0.14, 0.09, 0.2]));
+    }
+    p.spawn((Transform::from_xyz(0.0, 1.1, 0.0), Visibility::default()))
+        .with_children(|p| {
+            p.spawn(kit.part("slab", "cream", [0.0, 0.3, -0.62], [0.56, 0.44, 0.48]));
+            p.spawn(kit.part("slab", "teal", [0.0, 0.3, -0.62], [0.59, 0.46, 0.11]));
+            p.spawn(kit.part("slab", "teal", [0.0, 0.3, -0.62], [0.12, 0.47, 0.51]));
+            p.spawn(kit.part("ball", "teal", [0.0, 0.58, -0.62], [0.2, 0.09, 0.1]));
+            for s in [-1.0, 1.0] {
+                p.spawn(kit.part("slab", "violet", [0.44 * s, -0.05, 0.2], [0.12, 0.12, 0.56]));
+            }
+        })
+        .id()
+}
+
+/// A heron folded out of written pages. The arm is its neck.
+fn notekeeper(p: &mut ChildSpawnerCommands, kit: &Kit) -> Entity {
+    p.spawn(turned(
+        kit.part("slab", "cream", [0.0, 1.15, -0.1], [0.44, 0.42, 1.0]),
+        Quat::from_rotation_x(0.2),
+    ));
+    p.spawn(kit.part("slab", "bone", [0.0, 1.0, -0.72], [0.3, 0.06, 0.6]));
+    for s in [-1.0, 1.0] {
+        p.spawn(turned(
+            kit.part("slab", "bone", [0.3 * s, 1.2, -0.15], [0.07, 0.5, 1.05]),
+            Quat::from_rotation_z(0.3 * s),
+        ));
+        for y in [1.05, 1.2, 1.35] {
+            p.spawn(kit.part("slab", "dark", [0.37 * s, y, -0.15], [0.04, 0.03, 0.7]));
+        }
+        p.spawn(kit.part("slab", "dark", [0.13 * s, 0.48, 0.0], [0.05, 0.96, 0.05]));
+        p.spawn(kit.part("slab", "dark", [0.13 * s, 0.03, 0.1], [0.14, 0.05, 0.34]));
+    }
+    p.spawn((Transform::from_xyz(0.0, 1.3, 0.34), Visibility::default()))
+        .with_children(|p| {
+            p.spawn(turned(
+                kit.part("slab", "cream", [0.0, 0.35, 0.06], [0.16, 0.8, 0.16]),
+                Quat::from_rotation_x(0.2),
+            ));
+            p.spawn(kit.part("ball", "bone", [0.0, 0.8, 0.18], [0.2, 0.18, 0.26]));
+            eyes(p, kit, 0.86, 0.3, 0.11, 0.06);
+            p.spawn(turned(
+                kit.part("cone", "dark", [0.0, 0.76, 0.66], [0.13, 0.72, 0.13]),
+                Quat::from_rotation_x(FRAC_PI_2),
+            ));
+        })
+        .id()
+}
+
 /// A grinning heap of flour. The arm is its cloud, which grows out of it.
 fn flourling(p: &mut ChildSpawnerCommands, kit: &Kit) -> Entity {
     p.spawn(kit.part("ball", "flour", [0.0, 0.62, 0.0], [0.5, 0.58, 0.44]));
@@ -1138,6 +1244,8 @@ fn draw_foes(
             }
             // Until it hears something it is a scarecrow.
             Foe::Listener if f.mood == Mood::Idle => squash.y = 1.0,
+            // A bow, with the coin on the ground between you.
+            Foe::Giftbearer if f.gift == Gift::Laid && f.mood == Mood::Idle => lean = 0.35,
             // In step with the others.
             Foe::Even if f.mood == Mood::Chase && !f.loose => {
                 lift = (now * 7.0).sin().abs() * 0.12;
@@ -1158,7 +1266,20 @@ fn draw_foes(
             m.translation.y = lift;
         }
         if let Ok((mut m, _)) = transforms.get_mut(rig.arm) {
-            if f.foe == Foe::Flourling {
+            if f.foe == Foe::Bees {
+                // The loose stroke tightens into a point. Scattered, it falls apart.
+                let form = match f.mood {
+                    Mood::Windup { .. } | Mood::Rushing { .. } => Vec3::new(0.3, 0.4, 1.5),
+                    Mood::Staggered { .. } => Vec3::new(2.0, 1.6, 2.0),
+                    _ => Vec3::ONE,
+                };
+                m.scale = m.scale.lerp(form, ease * 0.5);
+                if form.x == 0.3 {
+                    m.rotation = m.rotation.slerp(Quat::IDENTITY, ease);
+                } else if !look.calm {
+                    m.rotate_y(3.2 * time.delta_secs());
+                }
+            } else if f.foe == Foe::Flourling {
                 // The cloud turns, faster when something is about to jump out of it.
                 let hurry = matches!(f.mood, Mood::Windup { .. }) as u32 as f32;
                 let big = if f.veiled { 1.0 } else { 0.01 };
@@ -1340,24 +1461,27 @@ fn draw_loot(
         let (rarity, big) = match &d.loot {
             Loot::Item(i) => (i.rarity, 0.3),
             Loot::Scrap(r) => (*r, 0.16),
+            Loot::Coin(_) => (Rarity::Rare, 0.2),
         };
         let tint = kit.rarity[rarity as usize].clone();
+        let coin = matches!(d.loot, Loot::Coin(_));
+        let body = if coin { kit.bar_fill.clone() } else { tint.clone() };
         let e = commands
             .spawn((Stands(d.at), Secret))
             .with_children(|p| {
                 p.spawn((
-                    Mesh3d(kit.ball.clone()),
-                    MeshMaterial3d(tint.clone()),
+                    Mesh3d(kit.dot.clone()),
+                    MeshMaterial3d(body),
                     Transform::from_xyz(0.0, bob, 0.0).with_scale(Vec3::splat(big)),
                 ));
                 if rarity >= Rarity::Uncommon {
                     // A beam, so good loot is seen from afar without its colour.
                     p.spawn((
-                        Mesh3d(kit.slab.clone()),
+                        Mesh3d(kit.dot.clone()),
                         MeshMaterial3d(tint),
                         Transform::from_xyz(0.0, 1.6, 0.0).with_scale(Vec3::new(
-                            0.05 * rarity as u32 as f32,
-                            2.4,
+                            0.03 * rarity as u32 as f32,
+                            1.2,
                             0.03,
                         )),
                         NotShadowCaster,

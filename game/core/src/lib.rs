@@ -11,6 +11,7 @@ pub mod math;
 pub mod player;
 pub mod quest;
 pub mod skills;
+pub mod swarm;
 pub mod thirds;
 pub mod tuning;
 pub mod who;

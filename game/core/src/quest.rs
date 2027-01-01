@@ -104,7 +104,11 @@ pub static QUESTS: LazyLock<Vec<Quest>> = LazyLock::new(|| {
         });
         q.foes = placed
             .map(|(foe, at)| (foe, room(land, at, foe.stats().size + 0.1)))
-            .map(|(foe, at)| (foe, at.x, at.y))
+            // Where there is a cart, there are bees.
+            .flat_map(|(foe, at)| {
+                let bees = (foe == Foe::Cart).then_some((Foe::Bees, at.x, at.y));
+                std::iter::once((foe, at.x, at.y)).chain(bees)
+            })
             .collect();
         if let Some(h) = &mut q.hunt {
             (h.1, h.2) = (h.1 + land.mid.x, h.2 + land.mid.y);

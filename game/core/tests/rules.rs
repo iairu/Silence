@@ -1,6 +1,6 @@
 use rpg_core::abilities::*;
 use rpg_core::combat::{Shape, moves};
-use rpg_core::enemy::{Enemy, Foe, Mood};
+use rpg_core::enemy::{Enemy, Foe, Gift, Mood};
 use rpg_core::healer::Unseen;
 use rpg_core::items::*;
 use rpg_core::land::{Land, MEADOW, NOONSTEAD, keep_out};
@@ -807,12 +807,14 @@ fn look_around(w: &mut World, quest: usize) {
         w.body.fight = 0.0;
         assert_eq!(w.nearby(), Some(spot.does.as_str()));
         w.step(Input { interact: true, ..WALK });
-        assert!(w.talk.as_ref().unwrap().now().len() > 10);
+        assert!(w.talk.as_ref().expect(&spot.does).now().len() > 10);
         if w.nearby().is_some() {
             w.step(Input { interact: true, ..WALK });
         }
     }
-    go_to(w, &QUESTS[quest].town);
+    if !QUESTS[quest].here {
+        go_to(w, &QUESTS[quest].town);
+    }
 }
 
 #[test]
@@ -836,6 +838,7 @@ fn every_answer_to_every_quest_pays_the_same() {
             let save = serde_json::to_string(&w.save()).unwrap();
             let mut again = World::from_save(serde_json::from_str(&save).unwrap());
             assert!(again.spots().is_empty());
+            go_to(&mut again, &q.town);
             let at = again.land().people.iter().find(|p| p.who == q.giver).unwrap().at;
             again.foes.clear();
             again.body.at = at + v2(0.0, 1.2);
@@ -960,6 +963,7 @@ fn walkable(land: &Land) -> std::collections::HashMap<(i32, i32), (i32, i32)> {
 
 #[test]
 fn everything_in_a_quest_can_be_walked_to() {
+    let mut lost = vec![];
     for q in QUESTS.iter() {
         let land = Land::named(&q.place).unwrap();
         let ways = walkable(land);
@@ -969,7 +973,10 @@ fn everything_in_a_quest_can_be_walked_to() {
         for at in q.spots.iter().map(|s| s.at).chain(giver).chain(foes) {
             let near = |c: &(i32, i32)| (start + v2(c.0 as f32, c.1 as f32) * 0.4).dist(at) < 1.5;
             let end = ways.keys().find(|c| near(c));
-            assert!(end.is_some(), "{}: no way to {:?}", q.id, at - land.mid);
+            if end.is_none() {
+                lost.push(format!("{}: {:?}", q.id, at - land.mid));
+                continue;
+            }
             if std::env::var("ROUTES").is_ok() {
                 let (mut c, mut path) = (*end.unwrap(), vec![]);
                 while c != (0, 0) {
@@ -983,6 +990,7 @@ fn everything_in_a_quest_can_be_walked_to() {
             }
         }
     }
+    assert!(lost.is_empty(), "no way to {lost:?}");
 }
 
 // ---- the third blow of each character ----------------------------------------
@@ -1088,4 +1096,105 @@ fn a_reckoner_counts_and_a_storyteller_copies() {
         w.step(WALK);
     }
     assert_eq!(w.shots.iter().filter(|s| s.friendly && s.shape == Some(Shape::Bolt)).count(), 3);
+}
+
+#[test]
+fn bees_follow_whoever_is_fastest_and_their_cart_ends_them() {
+    let mut w = field(Foe::Bees, 1);
+    w.foes.push(Enemy::new(950, Foe::Cart, w.foes[0].at, 1.0));
+    let away = v2(0.0, 1.0);
+    for _ in 0..60 {
+        w.step(Input { mv: away * 0.4, ..WALK });
+    }
+    assert_eq!(w.foes[0].mood, Mood::Idle, "walking is safe");
+    w.body.at = w.foes[0].at + v2(0.0, 2.5);
+    for _ in 0..20 {
+        w.step(Input { mv: away, sprint: true, ..WALK });
+    }
+    assert!(w.foes[0].in_fight(), "running is not");
+
+    // A boar that charges past is faster still.
+    let mut w = field(Foe::Bees, 1);
+    let mut boar = Enemy::new(960, Foe::Boar, w.foes[0].at + v2(-4.0, -1.0), 1.0);
+    boar.facing = v2(1.0, 0.0);
+    boar.mood = Mood::Rushing { t: 0.0, landed: true, grazed: [false; 2] };
+    w.foes.push(boar);
+    let after = (0..25).filter_map(|_| {
+        w.step(WALK);
+        w.foes[0].prey
+    });
+    assert_eq!(after.last(), Some(960));
+
+    // Blows only scatter them, and without the cart they leave.
+    let mut w = field(Foe::Bees, 1);
+    w.foes.push(Enemy::new(950, Foe::Cart, w.foes[0].at, 1.0));
+    for _ in 0..8 {
+        w.body.rests = [0.0; COUNT];
+        w.body.stamina = 100.0;
+        press(&mut w, SPIN);
+        for _ in 0..40 {
+            w.step(WALK);
+        }
+    }
+    assert!(w.foes.iter().all(|f| f.foe != Foe::Cart));
+    for _ in 0..240 {
+        w.step(WALK);
+    }
+    assert!(w.foes.is_empty(), "{:?}", w.foes);
+}
+
+#[test]
+fn a_giftbearer_is_only_as_bad_as_its_coin() {
+    // Left alone, it gives up.
+    let mut w = field(Foe::Giftbearer, 1);
+    w.foes[0].at = w.body.at + v2(0.0, -4.0);
+    w.step(WALK);
+    w.step(WALK);
+    assert_eq!((w.foes[0].gift, w.drops.len()), (Gift::Laid, 1));
+    let coin = w.drops[0].at;
+    for _ in 0..600 {
+        w.step(WALK);
+    }
+    assert!(w.drops.is_empty() && !w.foes[0].in_fight());
+
+    // Taken, it follows. Struck back, it reels.
+    for take in [true, false] {
+        let mut w = field(Foe::Giftbearer, 1);
+        w.foes[0].at = w.body.at + v2(0.0, -4.0);
+        w.step(WALK);
+        w.step(WALK);
+        w.body.at = coin + v2(0.0, if take { 0.0 } else { 1.5 });
+        w.body.facing = v2(0.0, -1.0);
+        if !take {
+            w.step(Input { attack: true, aim: Some(v2(0.0, -1.0)), ..WALK });
+        }
+        for _ in 0..15 {
+            w.step(WALK);
+        }
+        assert!(w.drops.is_empty());
+        let expected = if take { Gift::Taken } else { Gift::Refused };
+        assert_eq!(w.foes[0].gift, expected);
+        assert_eq!(matches!(w.foes[0].mood, Mood::Staggered { .. }), !take);
+        assert_eq!(w.hero.scrap[2], take as u32);
+    }
+}
+
+#[test]
+fn a_notekeeper_never_starts_and_learns_what_you_repeat() {
+    let mut w = field(Foe::Notekeeper, 1);
+    w.foes[0].at = w.body.at + v2(0.0, -1.5);
+    for _ in 0..300 {
+        w.step(WALK);
+    }
+    assert_eq!(w.foes[0].mood, Mood::Idle);
+    let mut left = vec![];
+    for _ in 0..5 {
+        w.body.rests = [0.0; COUNT];
+        w.body.stamina = 100.0;
+        w.body.at = w.foes[0].at + v2(0.0, 1.5);
+        w.foes[0].health = 60.0;
+        press(&mut w, SPIN);
+        left.push(w.foes[0].health < 60.0);
+    }
+    assert_eq!(left, [true, true, true, false, false]);
 }

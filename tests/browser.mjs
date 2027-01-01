@@ -291,6 +291,8 @@ try {
   await page.keyboard.up("d");
   await picture("low-health");
   await level("Back to my journey");
+  // Coming back saves the journey, so the save may only be changed after that.
+  await page.waitForFunction(async () => !JSON.parse((await import("./game.js")).view()).demo);
 
   // Falling with no healer left ends the game; F starts a new one.
   await page.evaluate(() => {

@@ -417,7 +417,13 @@
   "back": "You’re warmer already. Look at you.",
   "here": false,
   "hunt": null,
-  "foes": [],
+  "foes": [
+   [
+    "Giftbearer",
+    43,
+    -25
+   ]
+  ],
   "choices": [
    {
     "say": "Thank you. I’ll take good care of it.",
@@ -617,6 +623,611 @@
   "gift": "Charm",
   "rarity": "Uncommon",
   "xp": 45,
+  "teaches": null,
+  "part": ""
+ },
+ {
+  "id": "bees",
+  "town": "honeyfold",
+  "place": "honeyfold-noonstead",
+  "giver": "Beekeeper",
+  "begin": [
+   "There was an orchard all along that road. Carts came home so full that the wheels sang.",
+   "Then the trees went, and my bees moved into the carts.",
+   "I’m too slow for the boars, and everybody else is too fast for the bees."
+  ],
+  "task": "Look for the bees on Orchard End. Walk slowly",
+  "home": "Go back to the beekeeper",
+  "spots": [
+   {
+    "x": -18,
+    "y": 3,
+    "does": "Watch the bees",
+    "says": "They follow whatever moves fastest. Just now, that’s a boar."
+   },
+   {
+    "x": 22,
+    "y": 3,
+    "does": "Look at the blossom",
+    "says": "There are still blossoms at the far end. That’s why they stayed."
+   }
+  ],
+  "back": "You came back slowly. That’s a good sign.",
+  "here": false,
+  "hunt": null,
+  "foes": [
+   [
+    "Cart",
+    -12,
+    5
+   ],
+   [
+    "Cart",
+    4,
+    -5
+   ],
+   [
+    "Cart",
+    28,
+    5
+   ],
+   [
+    "Boar",
+    12,
+    8
+   ]
+  ],
+  "choices": [
+   {
+    "say": "Smoke the bees, and pull the carts to the new orchard.",
+    "then": [
+     "They’ll sulk for a week. Then they’ll find the blossom."
+    ],
+    "needs": 0
+   },
+   {
+    "say": "Mark a slow path, and leave the bees.",
+    "then": [
+     "A road that makes people walk slowly. I know some who need one."
+    ],
+    "needs": 0
+   },
+   {
+    "say": "Plant something beside the carts first.",
+    "then": [
+     "You’d wait that long? …Then so will I."
+    ],
+    "needs": 0
+   }
+  ],
+  "later": "Did you hear it? The wheels are singing again. Or it’s the bees.",
+  "gift": "Armor",
+  "rarity": "Rare",
+  "xp": 80,
+  "teaches": 2,
+  "part": ""
+ },
+ {
+  "id": "page",
+  "town": "ashmere",
+  "place": "ashmere",
+  "giver": "Librarian",
+  "begin": [
+   "You haven’t seen a page, have you? About this big.",
+   "The window was open. The wind isn’t a careful reader.",
+   "The birds at Reed Bank collect paper. They’re very tidy about it."
+  ],
+  "task": "Look for the page at Reed Bank",
+  "home": "Go back to the librarian",
+  "spots": [
+   {
+    "x": 39,
+    "y": 28,
+    "does": "Look at the bird",
+    "says": "The Notekeeper taps the page with its beak and looks at your bag."
+   },
+   {
+    "x": 42,
+    "y": 31,
+    "does": "Wait for dusk",
+    "says": "At dusk it puts the page down, straightens it and steps back."
+   }
+  ],
+  "back": "You’ve got ink on your sleeve. Did you find it?",
+  "here": false,
+  "hunt": null,
+  "foes": [
+   [
+    "Notekeeper",
+    47,
+    32
+   ]
+  ],
+  "choices": [
+   {
+    "say": "Here it is. I didn’t read it.",
+    "then": [
+     "Thank you. Most people would have been curious."
+    ],
+    "needs": 0
+   },
+   {
+    "say": "Here it is. I read it.",
+    "then": [
+     "…And?",
+     "No. Don’t say anything. Thank you for telling me."
+    ],
+    "needs": 0
+   },
+   {
+    "say": "What are you writing?",
+    "then": [
+     "Oh.",
+     "Nobody has asked me that. Not in all this time. Come back when it’s quieter. I know. It’s always quiet."
+    ],
+    "needs": 0
+   }
+  ],
+  "later": "The window stays shut now. I miss the wind a little.",
+  "gift": "Charm",
+  "rarity": "Uncommon",
+  "xp": 45,
+  "teaches": null,
+  "part": ""
+ },
+ {
+  "id": "lamps",
+  "town": "ashmere",
+  "place": "ashmere-noonstead",
+  "giver": "Lamp trimmer",
+  "begin": [
+   "I fell off the ladder. The ladder is fine.",
+   "Nineteen lamps, and it gets dark whether I can climb or not.",
+   "Light the last one last. That’s all I ask."
+  ],
+  "task": "Light the lamps along the road, the last one last",
+  "home": "Go back to the lamp trimmer",
+  "spots": [
+   {
+    "x": -57,
+    "y": -3,
+    "does": "Light the first lamp",
+    "says": "The wick takes the flame at once."
+   },
+   {
+    "x": -32,
+    "y": -4,
+    "does": "Light the next lamp",
+    "says": "The crows like anything that shines. Keep moving."
+   },
+   {
+    "x": -7,
+    "y": 0,
+    "does": "Light the next lamp",
+    "says": "It flares up, then it holds."
+   },
+   {
+    "x": 18,
+    "y": -5,
+    "does": "Light the last lamp",
+    "says": "By the nineteenth lamp, far off, somebody is waving with their whole arm."
+   }
+  ],
+  "back": "I counted from here, but my eyes water. Did they all burn?",
+  "here": true,
+  "hunt": null,
+  "foes": [
+   [
+    "Crow",
+    -20,
+    4
+   ],
+   [
+    "Crow",
+    -19,
+    5
+   ]
+  ],
+  "choices": [
+   {
+    "say": "Wave back.",
+    "then": [
+     "(Far away, somebody laughs out loud and runs home to tell the others.)"
+    ],
+    "needs": 0
+   },
+   {
+    "say": "Walk over and say who you are.",
+    "then": [
+     "Oh. I thought… It doesn’t matter. It’s a good light. Did you do them all?"
+    ],
+    "needs": 0
+   },
+   {
+    "say": "Put out your light, and wait.",
+    "then": [
+     "(They stand there for a long time. Then they go home slowly, looking back.)"
+    ],
+    "needs": 0
+   }
+  ],
+  "later": "All nineteen? I counted them from my bed.",
+  "gift": "Charm",
+  "rarity": "Rare",
+  "xp": 80,
+  "teaches": 1,
+  "part": ""
+ },
+ {
+  "id": "word",
+  "town": "quayle",
+  "place": "quayle",
+  "giver": "Net mender",
+  "begin": [
+   "I sold a promise once. It was only a small one. “I’ll come home.”",
+   "I needed the money for the journey home. That’s the silly part.",
+   "It’s out on the barges now. Third hand, maybe fourth. Would you ask around?"
+  ],
+  "task": "Ask around on the barges",
+  "home": "Go back to the net mender",
+  "spots": [
+   {
+    "x": -28.5,
+    "y": 6,
+    "does": "Look through the slips",
+    "says": "Each barge has a tray of folded slips, sorted by size. The small ones are the cheapest."
+   },
+   {
+    "x": -38,
+    "y": 36,
+    "does": "Look at the last barge",
+    "says": "The one you want is in a beetle’s parcel, out on the last barge."
+   },
+   {
+    "x": -36,
+    "y": 38,
+    "does": "Turn the slip over",
+    "says": "On the back stand four names, and next to each one is a price. It went up every time."
+   }
+  ],
+  "back": "Softly. Have you got it?",
+  "here": false,
+  "hunt": null,
+  "foes": [
+   [
+    "Giftbearer",
+    -46,
+    32
+   ]
+  ],
+  "choices": [
+   {
+    "say": "Buy it with a promise of your own.",
+    "then": [
+     "What did you give for it? …Oh. Oh, you shouldn’t have. Which one?"
+    ],
+    "needs": 0
+   },
+   {
+    "say": "Trade work for it.",
+    "then": [
+     "You carried boxes? All day? Nobody pays like that any more."
+    ],
+    "needs": 0
+   },
+   {
+    "say": "Take it back from the beetle, and pay nobody.",
+    "then": [
+     "I don’t ask how. It’s mine. It was always mine, wasn’t it?"
+    ],
+    "needs": 0
+   },
+   {
+    "say": "Tell her to keep it without the slip.",
+    "then": [
+     "Just… do it? Without the paper?",
+     "…I suppose that’s how it used to work."
+    ],
+    "needs": 0
+   }
+  ],
+  "later": "The boat leaves on Friday. I’ve told them that I’m coming. I said it out loud, for nothing.",
+  "gift": "Charm",
+  "rarity": "Uncommon",
+  "xp": 45,
+  "teaches": null,
+  "part": ""
+ },
+ {
+  "id": "tenth",
+  "town": "rootover",
+  "place": "rootover",
+  "giver": "Cairn keeper",
+  "begin": [
+   "Nine people were carried down that road. So there should be nine stones.",
+   "Every spring there’s a tenth. I take it off. And then there’s a tenth again.",
+   "Somebody can’t count, or I can’t. Would you go and have a look?"
+  ],
+  "task": "Look at the tracks on the road",
+  "home": "Go back to the cairn keeper",
+  "spots": [
+   {
+    "x": -30,
+    "y": 34,
+    "does": "Count the tracks",
+    "says": "There are ten tracks in the dried mud. Nine are deep and close together. One goes back up, and down again, nine times."
+   },
+   {
+    "x": -34,
+    "y": 31,
+    "does": "Look at the smallest track",
+    "says": "The smallest track belongs to a child, and it walks beside the deep one."
+   },
+   {
+    "x": 2,
+    "y": 5,
+    "does": "Look beside the broom",
+    "says": "The boots that made the deep tracks stand beside a broom in the Song Hall. They’ve been mended many times."
+   }
+  ],
+  "back": "So? Nine, or ten?",
+  "here": false,
+  "hunt": null,
+  "foes": [
+   [
+    "Crow",
+    -40,
+    40
+   ],
+   [
+    "Crow",
+    -39,
+    41
+   ]
+  ],
+  "choices": [
+   {
+    "say": "Put a tenth stone on, and say nothing.",
+    "then": [
+     "Ten again! …Did you do that?",
+     "Then there’s a reason. I’ll leave it there."
+    ],
+    "needs": 0
+   },
+   {
+    "say": "Ask the Sweeper about the boots.",
+    "then": [
+     "(Halla) They’re good boots.",
+     "(Halla) They needed a hero, love. They were so cold. I only needed them to get home."
+    ],
+    "needs": 0
+   },
+   {
+    "say": "Tell the Singer in front of everybody.",
+    "then": [
+     "(Valdis) That’s… not how it goes.",
+     "(In the silence you can hear a broom stop.)"
+    ],
+    "needs": 0
+   },
+   {
+    "say": "Ask Halla what she would like.",
+    "then": [
+     "(Halla) For somebody to lift their feet without being asked.",
+     "(Halla) …And perhaps the last line. Just the last line. It’s wrong."
+    ],
+    "needs": 0
+   }
+  ],
+  "later": "Ten stones. I’ve counted them, and it’s right.",
+  "gift": "Charm",
+  "rarity": "Rare",
+  "xp": 80,
+  "teaches": null,
+  "part": ""
+ },
+ {
+  "id": "minute",
+  "town": "ochrelle",
+  "place": "ochrelle",
+  "giver": "Herb gatherer",
+  "begin": [
+   "I picked this for Ama. It helps you sleep.",
+   "I’ve been carrying it for nine days. Each time I get to the door, the music starts up, and I think: well, not now, then.",
+   "You could bring it. You don’t know the song yet."
+  ],
+  "task": "Bring the herbs to Ama",
+  "home": "Go back to the herb gatherer",
+  "spots": [
+   {
+    "x": 6,
+    "y": 6,
+    "does": "Listen to the drums",
+    "says": "The drums are louder on this side of the square than on the other."
+   },
+   {
+    "x": -6,
+    "y": 6,
+    "does": "Look at the drummer",
+    "says": "Kofi has cloth in both ears. So do the dancers."
+   },
+   {
+    "x": 23,
+    "y": -18,
+    "does": "Open the plain door",
+    "says": "Behind the plain door a second cup is standing on the table. It’s been there for a while."
+   }
+  ],
+  "back": "Your hands are empty. Did you knock?",
+  "here": false,
+  "hunt": null,
+  "foes": [],
+  "choices": [
+   {
+    "say": "Leave the herbs at the door.",
+    "then": [
+     "You knocked? Did she hear it?",
+     "…No. Nobody would."
+    ],
+    "needs": 0
+   },
+   {
+    "say": "Go in and ask how she is.",
+    "then": [
+     "(Ama) You want the long answer?",
+     "(Ama) …It is long. You can put the cup down somewhere."
+    ],
+    "needs": 0
+   },
+   {
+    "say": "Ask Kofi to stop for one minute.",
+    "then": [
+     "Stop? We’ve never stopped. What if… what would we hear?",
+     "(He lifts his hands. It’s the longest minute in Ochrelle. Then a door opens.)"
+    ],
+    "needs": 0
+   }
+  ],
+  "later": "We stop every evening now. Just for a minute. It makes the music better, too.",
+  "gift": "Charm",
+  "rarity": "Common",
+  "xp": 20,
+  "teaches": null,
+  "part": ""
+ },
+ {
+  "id": "notebook",
+  "town": "cupfall",
+  "place": "cupfall",
+  "giver": "Cup keeper",
+  "begin": [
+   "Hold the ruler for me. Lower. There.",
+   "Don’t read it out. Just nod when it’s straight.",
+   "I do this every morning, and every morning I write it down. And then I say that it’s a lovely day."
+  ],
+  "task": "Hold the ruler for the cup keeper",
+  "home": "Go back to the cup keeper",
+  "spots": [
+   {
+    "x": -9,
+    "y": 1,
+    "does": "Hold the ruler",
+    "says": "The notebook is full of numbers, and they all go the same way."
+   },
+   {
+    "x": -15,
+    "y": 2,
+    "does": "Look at the last page",
+    "says": "On the last page a day is circled. It isn’t far away."
+   },
+   {
+    "x": -9,
+    "y": -5,
+    "does": "Look up at the stone",
+    "says": "There are marks on the stone, much higher than your head."
+   }
+  ],
+  "back": "Is it straight?",
+  "here": false,
+  "hunt": null,
+  "foes": [],
+  "choices": [
+   {
+    "say": "Nod, and say nothing.",
+    "then": [
+     "Straight? Good. A lovely day, then."
+    ],
+    "needs": 0
+   },
+   {
+    "say": "Ask which day it is.",
+    "then": [
+     "…You read upside down. I’d hoped that somebody would.",
+     "I’ve known it for two years. It’s heavier than the water."
+    ],
+    "needs": 0
+   },
+   {
+    "say": "Offer to be there when she tells them.",
+    "then": [
+     "They’ll be frightened.",
+     "…So am I. That makes it easier, doesn’t it? If I say that first."
+    ],
+    "needs": 0
+   }
+  ],
+  "later": "There are nine of us measuring now. Zsofi holds the ruler. She’s very strict.",
+  "gift": "Charm",
+  "rarity": "Common",
+  "xp": 20,
+  "teaches": null,
+  "part": ""
+ },
+ {
+  "id": "page81",
+  "town": "goldmere",
+  "place": "goldmere",
+  "giver": "Window cleaner",
+  "begin": [
+   "I clean the glass over the Open Book. Every day at noon they turn the page.",
+   "I can’t read fast, but I can count. Eighty. Eighty-two.",
+   "I’m sure that it’s nothing. It’s just that you can’t get a smear like that off with a cloth. It’s in the paper."
+  ],
+  "task": "Find out about page eighty-one",
+  "home": "Go back to the window cleaner",
+  "spots": [
+   {
+    "x": 4,
+    "y": -21,
+    "does": "Listen to the guide",
+    "says": "Every guide uses the same words at the same place, and smiles just before it."
+   },
+   {
+    "x": 3,
+    "y": 1,
+    "does": "Look at the open book",
+    "says": "Where the page was, a thin edge of paper is left. It was cut with a ruler."
+   },
+   {
+    "x": -4,
+    "y": -21,
+    "does": "Ask about page eighty-one",
+    "says": "If you ask about page eighty-one, you’re told how honest the glass is."
+   }
+  ],
+  "back": "Did you count them too?",
+  "here": false,
+  "hunt": null,
+  "foes": [],
+  "choices": [
+   {
+    "say": "Praise the book and move on.",
+    "then": [
+     "Yes. It’s a beautiful book. That’s what it’s for."
+    ],
+    "needs": 0
+   },
+   {
+    "say": "Ask the Guide, in front of the visitors.",
+    "then": [
+     "(Aurelio) That’s a very good question. Eighty is… and then, as you see, eighty-two.",
+     "(For the first time, nobody in the Glass Hall is looking at the glass.)"
+    ],
+    "needs": 0
+   },
+   {
+    "say": "Ask Lucretia alone, after closing.",
+    "then": [
+     "(Lucretia) I turn it at the same speed. I practised.",
+     "(Lucretia) You’re the first one who waited until the others had gone. Thank you for that."
+    ],
+    "needs": 0
+   }
+  ],
+  "later": "Somebody has put a blank sheet in, with “81” on it. Just the number. People stop there now.",
+  "gift": "Charm",
+  "rarity": "Common",
+  "xp": 20,
   "teaches": null,
   "part": ""
  },

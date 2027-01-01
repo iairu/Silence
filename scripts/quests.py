@@ -23,13 +23,31 @@ GAME = {
     "door": dict(task="Look for the right door", does=["Look at the step", "Touch the handle", "Look at the sill"],
                  at=[(-8, 8), (16, 8), (16, -6)], gift="Charm", who=[None, None, "Junia"]),
     "row": dict(task="Follow the crooked row", does=["Look along the row", "Look closer"], at=[(31, 47), (39, 50)], foes=[("Even", 36, 42)], gift="Armor", teaches=4),
-    "coat": dict(task="Carry the plates to the tables", does=["Serve the first table", "Serve the next table"], at=[(-9, 9), (10, 9)], gift="Armor", part="storehouse"),
+    "coat": dict(task="Carry the plates to the tables", does=["Serve the first table", "Serve the next table"], at=[(-9, 9), (10, 9)], foes=[("Giftbearer", 43, -25)], gift="Armor", part="storehouse"),
     "flour": dict(task="Find out who brings the flour", does=["Look at the sack", "Wait for dawn", "Watch the steps"],
                   at=[(0, -27), (16, -27), (3, -15)],
                   foes=[("Flourling", -2, -33), ("Flourling", 25, -17)], gift="Charm", teaches=3),
     "spoon": dict(task="Look for Nib and the flour", does=["Look at the table", "Look at the clean bowl", "Look behind the steps"],
                   at=[(5, 3), (-5, 2), (-9, -46)],
                   foes=[("Flourling", -12, -38), ("Flourling", 6, -40)], gift="Charm"),
+    "bees": dict(place="honeyfold-noonstead", task="Look for the bees on Orchard End. Walk slowly", does=["Watch the bees", "Look at the blossom"],
+                 at=[(-18, 3), (22, 3)], foes=[("Cart", -12, 5), ("Cart", 4, -5), ("Cart", 28, 5), ("Boar", 12, 8)], gift="Armor", teaches=2),
+    "page": dict(task="Look for the page at Reed Bank", does=["Look at the bird", "Wait for dusk"], at=[(39, 28), (42, 31)],
+                 foes=[("Notekeeper", 47, 32)], gift="Charm"),
+    "lamps": dict(place="ashmere-noonstead", task="Light the lamps along the road, the last one last",
+                  does=["Light the first lamp", "Light the next lamp", "Light the next lamp", "Light the last lamp"],
+                  at=[(-57, -3), (-32, -4), (-7, 0), (18, -5)], says=["The wick takes the flame at once.", 0, "It flares up, then it holds.", 1],
+                  foes=[("Crow", -20, 4), ("Crow", -19, 5)], here=True, gift="Charm", teaches=1),
+    "word": dict(task="Ask around on the barges", does=["Look through the slips", "Look at the last barge", "Turn the slip over"],
+                 at=[(-28.5, 6), (-38, 36), (-36, 38)], foes=[("Giftbearer", -46, 32)], gift="Charm"),
+    "tenth": dict(task="Look at the tracks on the road", does=["Count the tracks", "Look at the smallest track", "Look beside the broom"],
+                  at=[(-30, 34), (-34, 31), (2, 5)], foes=[("Crow", -40, 40), ("Crow", -39, 41)], gift="Charm"),
+    "minute": dict(task="Bring the herbs to Ama", does=["Listen to the drums", "Look at the drummer", "Open the plain door"],
+                   at=[(6, 6), (-6, 6), (23, -18)], gift="Charm"),
+    "notebook": dict(task="Hold the ruler for the cup keeper", does=["Hold the ruler", "Look at the last page", "Look up at the stone"],
+                     at=[(-9, 1), (-15, 2), (-9, -5)], gift="Charm"),
+    "page81": dict(task="Find out about page eighty-one", does=["Listen to the guide", "Look at the open book", "Ask about page eighty-one"],
+                   at=[(4, -21), (3, 1), (-4, -21)], gift="Charm"),
     "report": dict(task="Take the report across the line", does=["Hand it over", "Look at the envelopes"], at=[(8, 14), (12, 11)], gift="Charm"),
 }
 
@@ -38,7 +56,7 @@ out = []
 for key, own in GAME.items():
     t = TALKS[key]
     # One more find than places: the last two belong together.
-    finds = t["find"]
+    finds = [t["find"][s] if isinstance(s, int) else s for s in own.get("says", range(len(t["find"])))]
     while len(finds) > len(own["at"]):
         finds = [*finds[:-2], finds[-2] + " " + finds[-1]]
     assert len(finds) == len(own["at"]) == len(own["does"]), key

@@ -1,5 +1,6 @@
 use crate::combat::{BOLT_RADIUS, SLAM_RADIUS, Shape, Zone};
 use crate::math::V2;
+use crate::player::Move;
 use crate::world::BODY;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Deserialize)]
@@ -18,6 +19,22 @@ pub enum Foe {
     Even,
     /// White dust that hides in a cloud of itself. Only a hard blow clears it.
     Flourling,
+    /// An old apple cart, and the bees that live in it. See `swarm.rs`.
+    Cart,
+    Bees,
+    /// Lays a coin at your feet. Whoever takes it is followed, and hit harder.
+    Giftbearer,
+    /// Never starts. It learns any move it has seen three times.
+    Notekeeper,
+}
+
+/// What became of a Giftbearer's coin.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Gift {
+    Kept,
+    Laid,
+    Taken,
+    Refused,
 }
 
 pub struct FoeStats {
@@ -126,6 +143,46 @@ impl Foe {
                 xp: 16,
                 pattern: &[Rush],
             },
+            Foe::Cart => FoeStats {
+                name: "Cartbees",
+                health: 40.0,
+                damage: 0.0,
+                speed: 0.0,
+                size: 0.9,
+                sight: 0.0,
+                xp: 24,
+                pattern: &[Rush],
+            },
+            Foe::Bees => FoeStats {
+                name: "Cartbees",
+                health: 999.0,
+                damage: 8.0,
+                speed: 5.5,
+                size: 0.4,
+                sight: 8.0,
+                xp: 0,
+                pattern: &[Rush],
+            },
+            Foe::Giftbearer => FoeStats {
+                name: "Giftbearer",
+                health: 35.0,
+                damage: 12.0,
+                speed: 2.8,
+                size: 0.6,
+                sight: 6.0,
+                xp: 20,
+                pattern: &[Slam],
+            },
+            Foe::Notekeeper => FoeStats {
+                name: "Notekeeper",
+                health: 60.0,
+                damage: 12.0,
+                speed: 3.2,
+                size: 0.5,
+                sight: 7.0,
+                xp: 30,
+                pattern: &[Bolt, Bolt, Rush],
+            },
         }
     }
 
@@ -208,6 +265,13 @@ pub struct Enemy {
     pub veiled: bool,
     /// Seconds in which it flies, and takes others down.
     pub thrown: f32,
+    /// How fast it moved in the last step.
+    pub pace: f32,
+    /// Whom bees are after.
+    pub prey: Option<u32>,
+    pub gift: Gift,
+    /// How often a Notekeeper was hit with each move.
+    pub notes: Vec<(Move, u8)>,
 }
 
 impl Enemy {
@@ -231,6 +295,10 @@ impl Enemy {
             loose: false,
             veiled: false,
             thrown: 0.0,
+            pace: 0.0,
+            prey: None,
+            gift: Gift::Kept,
+            notes: vec![],
         }
     }
 
@@ -275,7 +343,7 @@ impl Enemy {
         match self.foe {
             Foe::Crow => 3.4,
             Foe::Nodder => 2.6,
-            Foe::Spitter => 6.5,
+            Foe::Spitter | Foe::Notekeeper => 6.0,
             Foe::Even => 3.4,
             _ => 4.6,
         }

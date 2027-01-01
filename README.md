@@ -21,6 +21,7 @@ Where to change something:
 - How hard the game is: `game/core/src/tuning.rs`
 - Enemies and their attack patterns: `game/core/src/enemy.rs`
 - Quests and their answers: `game/core/src/quest.rs`; written by `scripts/quests.py` from the game design into `game/core/data/quests.json`
+- How bees choose whom to follow: `game/core/src/swarm.rs`
 - What the third blow of each character does: `game/core/src/thirds.rs`
 - The places, and everything that stands in them: `game/core/src/land.rs`; the 25 towns and 43 roads are written from Ondrej's maps by `scripts/towns.py` and `scripts/roads.py` into `game/core/data`, their grounds by `scripts/ground.py` into `web/ui/land`, and raised as 3D things in `game/app/src/places.rs`
 - The colours of the maps, and the earlier look kept beside them: `LOOK` in `web/settings.js`

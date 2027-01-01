@@ -188,6 +188,8 @@ pub enum Event {
 pub enum Loot {
     Item(Item),
     Scrap(Rarity),
+    /// The coin of the Giftbearer with this number.
+    Coin(u32),
 }
 
 #[derive(Clone, Debug)]
@@ -1183,6 +1185,7 @@ impl World {
         let damage = self.hero.strength() * mult;
         let (from, facing) = (self.body.at, self.body.facing);
         self.strike_anvil(reach);
+        self.strike_coin(reach, arc);
         if self.hero.moves().ranged {
             // A bow's third shot is three arrows.
             let fan: &[f32] = if round { &[-0.3, 0.0, 0.3] } else { &[0.0] };
@@ -1221,6 +1224,21 @@ impl World {
             }
         }
         self.bury();
+    }
+
+    /// A coin that is struck flies back to whoever laid it.
+    fn strike_coin(&mut self, reach: f32, arc: f32) {
+        let (from, facing) = (self.body.at, self.body.facing);
+        let hit = |d: &Drop| match d.loot {
+            Loot::Coin(who) => in_arc(from, facing, reach.min(3.0), arc, d.at, 0.3).then_some(who),
+            _ => None,
+        };
+        let Some(who) = self.drops.iter().find_map(hit) else { return };
+        self.drops.retain(|d| !matches!(d.loot, Loot::Coin(w) if w == who));
+        if let Some(f) = self.foes.iter_mut().find(|f| f.id == who) {
+            (f.gift, f.mood) = (Gift::Refused, Mood::Staggered { t: 2.0 });
+            self.events.push(Event::Crash { at: f.at });
+        }
     }
 
     /// A blow landed. Only a move unlike the one before adds to the flow.
@@ -1322,6 +1340,27 @@ impl World {
         self.flow();
         let spread = 0.95 + 0.1 * self.rng.unit();
         let f = &mut self.foes[i];
+        if f.foe == Foe::Bees {
+            // Nothing to hit. They are only gone for a moment.
+            f.mood = Mood::Staggered { t: 2.0 };
+            return;
+        }
+        if f.foe == Foe::Notekeeper {
+            f.mood = if f.mood == Mood::Idle { Mood::Chase } else { f.mood };
+            let now = self.body.now;
+            let known = f.notes.iter().position(|n| n.0 == now).unwrap_or_else(|| {
+                f.notes.push((now, 0));
+                f.notes.len() - 1
+            });
+            f.notes[known].1 += 1;
+            if f.notes[known].1 > 3 {
+                // It has read this one before.
+                let at = f.at;
+                f.at += v2(-f.facing.y, f.facing.x) * 0.5;
+                self.events.push(Event::Blocked { at });
+                return;
+            }
+        }
         let mut d = damage * spread;
         if self.body.finisher {
             d *= 2.0;
@@ -1352,10 +1391,10 @@ impl World {
         let f = &mut self.foes[i];
         let amount = d.round().max(1.0);
         f.health -= amount;
-        if f.foe != Foe::Warden {
+        if !matches!(f.foe, Foe::Warden | Foe::Cart) {
             f.push = (f.at - self.body.at).norm() * (if heavy { 6.0 } else { 2.5 } * push);
         }
-        if f.mood == Mood::Idle && f.foe != Foe::Listener {
+        if f.mood == Mood::Idle && !matches!(f.foe, Foe::Listener | Foe::Cart) {
             f.mood = Mood::Chase;
         }
         if knocks && matches!(f.foe, Foe::Even | Foe::Flourling) {
@@ -1420,6 +1459,11 @@ impl World {
                     other.mood = Mood::Flee { t: 3.0 };
                 }
             }
+            if f.foe == Foe::Cart {
+                let gone = |o: &&mut Enemy| o.foe == Foe::Bees && o.home.dist(f.home) < 1.0;
+                self.foes.iter_mut().filter(gone).for_each(|o| o.mood = Mood::Flee { t: 3.0 });
+            }
+            self.drops.retain(|d| !matches!(d.loot, Loot::Coin(who) if who == f.id));
             self.events.push(Event::Died { at: f.at, foe: f.foe });
             if f.foe == Foe::Warden {
                 self.goals.warden = true;
@@ -1608,7 +1652,9 @@ impl World {
     fn move_foes(&mut self) {
         let mut i = 0;
         while i < self.foes.len() {
+            let was = self.foes[i].at;
             self.move_foe(i);
+            self.foes[i].pace = self.foes[i].at.dist(was) / STEP;
             i += 1;
         }
         self.foes.retain(|f| f.mood != Mood::Flee { t: 0.0 });
@@ -1617,7 +1663,8 @@ impl World {
             for b in a + 1..self.foes.len() {
                 let gap = self.foes[a].at - self.foes[b].at;
                 let want = self.foes[a].foe.stats().size + self.foes[b].foe.stats().size;
-                if gap.len() < want {
+                let light = |k: usize| matches!(self.foes[k].foe, Foe::Bees | Foe::Cart);
+                if gap.len() < want && !light(a) && !light(b) {
                     let shift = gap.norm() * ((want - gap.len()) * 0.5);
                     self.foes[a].at += shift;
                     self.foes[b].at = self.foes[b].at - shift;
@@ -1634,6 +1681,12 @@ impl World {
             self.foes.iter().enumerate().any(|(k, f)| {
                 k != i && matches!(f.mood, Mood::Windup { .. } | Mood::Rushing { .. })
             });
+        match (self.foes[i].foe, self.foes[i].mood) {
+            (Foe::Cart, _) => return self.foes[i].mood = Mood::Idle,
+            (Foe::Bees, Mood::Idle | Mood::Chase) => return self.swarm(i, taken),
+            (Foe::Giftbearer, Mood::Idle) => self.offer(i),
+            _ => {}
+        }
         let noise = self.noise;
         let healers = [0, 1].map(|who| self.land().healer(who));
         let row = (self.foes[i].foe == Foe::Even).then(|| self.row(i, target));
@@ -1668,6 +1721,11 @@ impl World {
                     if f.spot.is_some() {
                         f.mood = Mood::Chase;
                     }
+                } else if matches!(f.foe, Foe::Giftbearer | Foe::Notekeeper) {
+                    // They only look, until something happens.
+                    if dist < stats.sight {
+                        f.facing = to.norm();
+                    }
                 } else if dist < stats.sight {
                     f.mood = Mood::Chase;
                 }
@@ -1701,7 +1759,7 @@ impl World {
                     Foe::Even => !taken && f.wait == 0.0 && !f.loose && row.is_some_and(|r| r.1),
                     _ => !taken && f.wait == 0.0,
                 };
-                if f.home.dist(target) > stats.sight + 9.0 {
+                if f.home.dist(target) > stats.sight + 9.0 && f.gift != Gift::Taken {
                     // Gave up the chase: back home and whole again.
                     f.mood = Mood::Idle;
                     f.health = f.max_health;
@@ -1819,6 +1877,28 @@ impl World {
         }
     }
 
+    /// A Giftbearer bows and lays a coin down. Left alone, it gives up after a while.
+    fn offer(&mut self, i: usize) {
+        let (at, hero) = (self.foes[i].at, self.body.at);
+        let to = hero - at;
+        let id = self.id();
+        let f = &mut self.foes[i];
+        f.wait = (f.wait - STEP).max(0.0);
+        match f.gift {
+            Gift::Kept if to.len() < 5.0 && !self.body.spirit => {
+                (f.gift, f.wait) = (Gift::Laid, 9.0);
+                let at = keep_out(at + to.norm() * 1.6, 0.3);
+                self.drops.push(Drop { id, at, loot: Loot::Coin(f.id) });
+            }
+            Gift::Laid if f.wait == 0.0 => {
+                f.gift = Gift::Refused;
+                let who = f.id;
+                self.drops.retain(|d| !matches!(d.loot, Loot::Coin(w) if w == who));
+            }
+            _ => {}
+        }
+    }
+
     /// Where this Even belongs in the line, and whether it is its turn.
     fn row(&self, i: usize, target: V2) -> (V2, bool) {
         let line: Vec<usize> = (0..self.foes.len())
@@ -1843,6 +1923,7 @@ impl World {
         for k in (0..self.foes.len()).filter(|k| *k != i) {
             let f = &mut self.foes[k];
             let hit = f.at.dist(at) < size + f.foe.stats().size + 0.1;
+            let hit = hit && f.foe != Foe::Bees;
             if hit && !matches!(f.mood, Mood::Staggered { .. }) && f.foe != Foe::Warden {
                 f.health -= 12.0;
                 f.push = (f.at - at).norm() * 7.0;
@@ -1857,7 +1938,8 @@ impl World {
             let f = &self.foes[i];
             (f.at, f.facing, f.foe, f.enraged())
         };
-        let damage = foe.stats().damage;
+        let more = if self.foes[i].gift == Gift::Taken { 1.5 } else { 1.0 };
+        let damage = foe.stats().damage * more;
         self.seen = Some(shape);
         self.foes[i].mood = Mood::Recover { t: if enraged { 0.6 } else { 1.0 } };
         self.foes[i].wait = match foe {
@@ -2082,6 +2164,8 @@ impl World {
         drops.retain_mut(|d| {
             let full = matches!(d.loot, Loot::Item(_)) && self.hero.bag.len() >= BAG_SIZE;
             let dist = d.at.dist(at);
+            // A coin has to be picked up on purpose.
+            let pull = if matches!(d.loot, Loot::Coin(_)) { 0.8 } else { pull };
             if full || dist > pull {
                 return true;
             }
@@ -2097,6 +2181,13 @@ impl World {
                 Loot::Scrap(r) => {
                     self.got(format!("{r:?} scrap"));
                     self.hero.scrap[*r as usize] += 1;
+                }
+                Loot::Coin(from) => {
+                    self.got("a shining coin, worth one Rare scrap".into());
+                    self.hero.scrap[Rarity::Rare as usize] += 1;
+                    if let Some(f) = self.foes.iter_mut().find(|f| f.id == *from) {
+                        (f.gift, f.mood) = (Gift::Taken, Mood::Chase);
+                    }
                 }
             }
             self.events.push(Event::Saved);
