@@ -35,12 +35,14 @@
   <p id="goal"></p>
   <div id="boss" hidden><span></span><div class="bar"><i></i></div></div>
   <nav class="corner">
+    <button id="viewButton" type="button" aria-label="3D view" aria-pressed="false">2.5D</button>
     <button id="mapButton" type="button" aria-label="Map" aria-pressed="false"><img src="ui/icon-map.webp" alt=""></button>
     <button id="menuButton" type="button" aria-label="Menu"><img src="ui/icon-menu.webp" alt=""></button>
   </nav>
   <p id="talk" role="status" aria-live="polite" hidden></p>
   <section id="over" role="alert" hidden><h2>Game over</h2><p>The last healer is dead. Nobody can lift you now.</p></section>
   <button id="near" type="button" hidden></button>
+  <div id="combo" aria-hidden="true"><b></b><span>hits</span></div>
   <div id="feed" role="status" aria-live="polite"></div>
   <div id="numbers" aria-hidden="true"></div>
   <div id="spells" role="group" aria-label="Abilities"></div>

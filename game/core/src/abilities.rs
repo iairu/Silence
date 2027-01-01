@@ -6,7 +6,7 @@
 use crate::combat::Shape;
 use crate::enemy::{Foe, Mood};
 use crate::math::V2;
-use crate::player::{Act, Echo};
+use crate::player::{Act, Echo, Move};
 use crate::world::{Event, World};
 
 pub const COUNT: usize = 7;
@@ -58,10 +58,18 @@ pub const CAST_TIME: f32 = 0.3;
 const SHOUT_RADIUS: f32 = 6.0;
 const WARD_TIME: f32 = 3.0;
 
+/// The level at which each one is learned, until quests hand them out.
+pub const LEVELS: [u32; COUNT] = [1, 2, 3, 4, 5, 1, 6];
+
 impl World {
+    /// Whether the player has ability `i`. The test level has them all.
+    pub fn can(&self, i: usize) -> bool {
+        self.in_demo() || self.hero.level >= LEVELS[i]
+    }
+
     /// Tries to use ability `i`, `aim` being the direction to go or face.
     pub(crate) fn use_ability(&mut self, i: usize, aim: V2) {
-        let Some(ability) = ABILITIES.get(i) else { return };
+        let Some(ability) = ABILITIES.get(i).filter(|_| self.can(i)) else { return };
         if matches!(self.body.act, Act::Dodge { .. } | Act::Hurt { .. } | Act::Leap { .. }) {
             return;
         }
@@ -74,6 +82,8 @@ impl World {
         self.body.rests[i] = ability.rest;
         self.body.facing = aim;
         self.body.act = Act::Cast { t: 0.0 };
+        self.body.now = Move::Ability(i);
+        self.make_noise(if i == SHOUT { 14.0 } else { 5.0 });
         let at = self.body.at;
         self.events.push(Event::Cast { ability: i, at });
         match i {
@@ -123,7 +133,7 @@ impl World {
         let damage = self.hero.strength() * mult;
         for i in 0..self.foes.len() {
             if self.foes[i].at.dist(at) < radius + self.foes[i].foe.stats().size {
-                self.hit_foe(i, damage, true, 1.0);
+                self.hit_foe(i, damage, true, 1.0, Shape::Slam);
             }
         }
         self.bury();

@@ -4,6 +4,7 @@ const KEY = "untitled-rpg.settings";
 export const KEYS = {
   up: "KeyW", down: "KeyS", left: "KeyA", right: "KeyD", attack: "KeyJ", guard: "KeyK",
   dodge: "Space", sprint: "ShiftLeft", eat: "KeyC", map: "KeyM", menu: "Tab",
+  view: "KeyV", lookLeft: "Comma", lookRight: "Period",
 };
 
 /// These never change, whatever the other keys are set to. Y and Z trade places
@@ -18,6 +19,13 @@ export const FIXED = {
 /// (r, g or b) blurred only up and down, the other only left and right. Each has its own
 /// saturation and a gradient map from dark to light, used as strongly as `map` says.
 export const LOOK = {
+  // For places that take their colours from their own map: the curves are in the map already.
+  mapCurves: { all: [[0, 0], [255, 255]], r: [[0, 0], [255, 255]], g: [[0, 0], [255, 255]], b: [[0, 0], [255, 255]] },
+  mapSmear: {
+    down: { channel: "b", size: 20.5, opacity: 0.95, saturation: 1, map: 0, colors: ["#1d1430", "#b68c2f", "#ffe3a8"] },
+    across: { channel: "r", size: 13, opacity: 0.2, saturation: 1, map: 0, colors: ["#0f1f33", "#3f7f78", "#f2ecd0"] },
+  },
+  // For everything else, and for everything when "Colours" is set to "As before".
   curves: {
     all: [[0, 0], [26, 5], [54, 46], [117, 115], [157, 161], [197, 184], [255, 255]],
     r: [[0, 0], [21, 43], [63, 60], [94, 104], [146, 171], [155, 238], [255, 255]],
@@ -33,7 +41,7 @@ export const LOOK = {
 const start = {
   bars: false, base: 0, step: 0, strokes: 1, rich: 1, blur: 1, contrast: matchMedia("(prefers-contrast: more)").matches,
   calm: matchMedia("(prefers-reduced-motion: reduce)").matches, speed: 1, volume: 0.5, size: 1,
-  curves: LOOK.curves, smear: LOOK.smear, mirror: false, sharp: false, keys: { ...KEYS },
+  colours: "map", view: "2.5D", turnSpeed: 1, curves: LOOK.curves, mapCurves: LOOK.mapCurves, smear: LOOK.smear, mapSmear: LOOK.mapSmear, mirror: false, sharp: false, keys: { ...KEYS },
 };
 
 function read() {
@@ -42,7 +50,10 @@ function read() {
 
 const saved = read();
 export const settings = { ...start, ...saved, keys: { ...KEYS } };
-for (const k of ["down", "across"]) settings.smear[k] = { ...start.smear[k], ...saved.smear?.[k] };
+for (const set of ["smear", "mapSmear"]) {
+  settings[set] = {};
+  for (const k of ["down", "across"]) settings[set][k] = { ...start[set][k], ...saved[set]?.[k] };
+}
 // Versions before this look kept "nothing chosen" as null.
 settings.curves ??= LOOK.curves;
 // Only keys that still do something are taken over.

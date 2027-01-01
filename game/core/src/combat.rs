@@ -35,6 +35,10 @@ pub const ECHO_LIFE: f32 = 10.0;
 pub const PRIMED: f32 = 2.0;
 /// Seconds between two raises of the guard that both count as parries.
 pub const PARRY_REST: f32 = 0.45;
+/// Different moves in a row until the next charged blow counts double.
+pub const FLOW: u8 = 4;
+/// Blows in a row that the whole picture feels.
+pub const MILESTONES: [u32; 4] = [10, 25, 50, 100];
 pub const DODGE_TIME: f32 = 0.38;
 /// Part of the dodge, from its start, in which nothing can hit you.
 pub const DODGE_SAFE: f32 = 0.28;
@@ -103,7 +107,7 @@ use crate::items::Kind;
 pub fn moves(kind: Kind) -> Moves {
     match kind {
         Kind::Greatsword => Moves {
-            light_time: 0.5,
+            light_time: 0.44,
             light_reach: 2.6,
             light_mult: 1.0,
             heavy_reach: 3.3,
@@ -114,7 +118,7 @@ pub fn moves(kind: Kind) -> Moves {
             blocks: false,
         },
         Kind::Bow => Moves {
-            light_time: 0.42,
+            light_time: 0.36,
             light_reach: 11.0,
             light_mult: 1.0,
             heavy_reach: 15.0,
@@ -125,7 +129,7 @@ pub fn moves(kind: Kind) -> Moves {
             blocks: false,
         },
         _ => Moves {
-            light_time: 0.3,
+            light_time: 0.28,
             light_reach: 2.0,
             light_mult: 1.0,
             heavy_reach: 2.5,

@@ -13,7 +13,7 @@ use bevy::prelude::*;
 use bevy::window::WindowResolution;
 use bridge::with;
 use look::{Look, smooth};
-use rpg_core::abilities::ABILITIES;
+use rpg_core::abilities::{ABILITIES, LEVELS};
 use rpg_core::items::{FIRST, KINDS, RARITIES};
 use rpg_core::math::V2;
 use rpg_core::skills::{SKILLS, open};
@@ -68,8 +68,8 @@ fn advance(time: Res<Time>, mut game: ResMut<Game>, mut look: ResMut<Look>) {
     let (mut input, commands, new_look, speed, paused) =
         with(|b| (b.input, std::mem::take(&mut b.commands), b.look.take(), b.speed, b.paused));
     if let Some(l) = new_look {
-        let (flat, pale) = (look.flat, look.pale);
-        look.set_if_neq(Look { flat, pale, ..l });
+        let Look { flat, pale, deep, light, away, .. } = *look;
+        look.set_if_neq(Look { flat, pale, deep, light, away, ..l });
     }
     for c in commands {
         game.rules.command(c);
@@ -113,7 +113,15 @@ fn rest_eyes(mut camera: Single<&mut Camera, With<Camera3d>>) {
 /// Turns what happened into notes the page can show, play and read out.
 fn note(event: &Event, screen: &dyn Fn(V2) -> Value) -> Option<Value> {
     Some(match event {
-        Event::Swing { heavy } => json!({"k": if *heavy { "heavy" } else { "swing" }}),
+        Event::Swing { heavy, round } => {
+            json!({"k": if *heavy { "heavy" } else if *round { "round" } else { "swing" }})
+        }
+        Event::Dash => json!({"k": "dash"}),
+        Event::Combo { count } => json!({"k": "combo", "n": count}),
+        Event::Flow => json!({"k": "flow"}),
+        Event::Crash { .. } => json!({"k": "crash"}),
+        Event::Caw => json!({"k": "caw"}),
+        Event::Stole => json!({"k": "stole"}),
         Event::Hit { at, amount, heavy } => {
             json!({"k": "hit", "at": screen(*at), "n": amount, "heavy": heavy})
         }
@@ -204,6 +212,7 @@ fn picture(w: &Rules) -> Value {
         "health": b.health.ceil(),
         "maxHealth": h.max_health(),
         "stamina": b.stamina,
+        "combo": b.combo,
         "xp": h.xp as f32 / h.xp_needed() as f32,
         "level": h.level,
         "points": h.points_left(),
@@ -217,7 +226,9 @@ fn picture(w: &Rules) -> Value {
         "talk": w.talk.as_ref().map(|t| t.now()),
         "spirit": b.spirit,
         "over": w.over(),
-        "abilities": ABILITIES.iter().zip(b.rests).map(|(a, left)| json!({
+        "demo": w.in_demo(),
+        "abilities": ABILITIES.iter().zip(b.rests).enumerate().map(|(i, (a, left))| json!({
+            "can": w.can(i), "from": LEVELS[i],
             "keys": a.keys, "name": a.name, "text": a.text, "rest": a.rest, "left": left.ceil(),
         })).collect::<Vec<_>>(),
         "boss": boss,

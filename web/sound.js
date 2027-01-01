@@ -24,6 +24,12 @@ function tone(type, from, to, time, loud, wait = 0) {
 const sounds = {
   swing: () => tone("sine", 420, 180, 0.09, 0.12),
   heavy: () => tone("sine", 300, 80, 0.2, 0.3),
+  round: () => tone("sine", 260, 620, 0.16, 0.22),
+  dash: () => tone("sine", 700, 160, 0.16, 0.2),
+  flow: () => [660, 880, 1320].forEach((f, i) => tone("sine", f, f, 0.16, 0.14, i * 0.05)),
+  crash: () => { tone("square", 120, 45, 0.2, 0.25); tone("triangle", 90, 40, 0.3, 0.4); },
+  caw: () => { tone("sawtooth", 620, 430, 0.12, 0.1); tone("sawtooth", 600, 400, 0.14, 0.1, 0.16); },
+  stole: () => tone("sawtooth", 500, 900, 0.18, 0.12),
   hit: () => tone("triangle", 220, 90, 0.1, 0.35),
   hurt: () => tone("sawtooth", 160, 60, 0.22, 0.25),
   block: () => tone("square", 180, 140, 0.08, 0.12),

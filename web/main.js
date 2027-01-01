@@ -1,6 +1,6 @@
 // Starts the game and keeps the page around it up to date.
 import init, * as game from "./game.js";
-import { settings, onChange } from "./settings.js";
+import { settings, change, onChange } from "./settings.js";
 import * as input from "./input.js";
 import * as menu from "./menu.js";
 import * as debug from "./debug.js";
@@ -36,7 +36,7 @@ function fit() {
 function apply() {
   fit();
   const s = settings;
-  game.set_look(mapOpen, s.base, s.step, s.strokes, s.rich, s.blur, s.contrast, s.calm, s.bars);
+  game.set_look(mapOpen, s.base, s.step, s.strokes, s.rich, s.blur, s.contrast, s.calm, s.bars, s.colours === "map", s.view === "3D");
   root.classList.toggle("contrast", settings.contrast);
   root.classList.toggle("calm", settings.calm);
   root.classList.toggle("mirror", settings.mirror);
@@ -44,6 +44,9 @@ function apply() {
   root.classList.toggle("bars", settings.bars);
   root.classList.toggle("map", mapOpen);
   $("#mapButton").setAttribute("aria-pressed", mapOpen);
+  $("#viewButton").setAttribute("aria-pressed", s.view === "3D");
+  setText($("#viewButton"), s.view === "3D" ? "3D" : "2.5D");
+  input.deep(s.view === "3D" && !mapOpen);
   debug.send();
   pace();
 }
@@ -86,6 +89,7 @@ function happened(n) {
   play(n.k);
   switch (n.k) {
     case "hit": return float(n.at, n.n, n.heavy ? "heavy" : "");
+    case "combo": return navigator.vibrate?.(30 + n.n);
     case "hurt": navigator.vibrate?.(40); return float(n.at, "−" + n.n, "hurt");
     case "parry": navigator.vibrate?.(20); return float(n.at, "Parry: " + n.text, "word");
     case "got": return say("Found " + n.text);
@@ -93,8 +97,13 @@ function happened(n) {
       const a = view.abilities[n.n];
       return say(n.left ? `${a.name}: ready in ${n.left} s` : a.name === "Let go" ? "No echo to let go" : "Too tired", "wait");
     }
-    case "level": return say(`Level ${n.n}. You have a skill point`);
-    case "rest": return say("Rested. The meadow is full again");
+    case "level": {
+      say(`Level ${n.n}. You have a skill point`);
+      const a = !view.demo && view.abilities.find((a) => a.from === n.n);
+      return a && say(`You learned ${a.name}. Key ${a.keys}`);
+    }
+    case "rest": return say("Rested. The enemies are back");
+    case "stole": return say("A crow took a meal. Hit it to get it back");
     case "lost": return say("A healer has died");
     case "began": meals = null; return say("A new journey begins");
     case "fell": return say("You fell. Your things are safe");
@@ -137,6 +146,7 @@ function spells(v) {
     }));
   }
   v.abilities.forEach((a, i) => {
+    box.children[i].hidden = !a.can;
     box.children[i].classList.toggle("resting", a.left > 0);
     // Nothing on the screen says so, so a quiet sound does.
     if (resting[i] && !a.left && a.rest > 5) play("ready");
@@ -144,9 +154,26 @@ function spells(v) {
   });
 }
 
+/// The combo counter. Each hit thuds through it, more at every milestone.
+let combo = 0;
+function count(n) {
+  const box = $("#combo");
+  if (n === combo) return;
+  if (n >= 3) {
+    setText(box.firstChild, String(n));
+    const tier = [10, 25, 50, 100].filter((m) => n >= m).length;
+    box.dataset.tier = tier;
+    const far = 1.25 + 0.15 * tier;
+    if (!settings.calm) box.firstChild.animate([{ transform: `scale(${far})` }, { transform: "scale(.94)", offset: .6 }, { transform: "none" }], { duration: 200 });
+  }
+  box.classList.toggle("on", n >= 3);
+  combo = n;
+}
+
 let meals = null;
 function hud() {
   const v = view;
+  count(v.combo);
   feel(v);
   spells(v);
   if (meals !== null && v.meals < meals) say(v.meals ? `Meals left: ${v.meals}` : "That was your last meal");
@@ -192,7 +219,10 @@ function frame() {
   requestAnimationFrame(frame);
   if (playing && !busy()) {
     const now = input.read();
-    if (!mapOpen) game.set_input(...now);
+    if (!mapOpen) {
+      game.set_input(...now);
+      game.set_turn(...input.turn);
+    }
   }
   for (const n of JSON.parse(game.take_notes())) happened(n);
   const save = game.take_save();
@@ -200,10 +230,13 @@ function frame() {
   const now = game.view();
   if (now && now !== shown) {
     const first = !view;
+    const v0 = view;
     shown = now;
     view = JSON.parse(now);
     hud();
     if (first) entered();
+    // The test level keeps its own colours.
+    if (v0?.demo !== view.demo) debug.send();
     if (waiting) { waiting = false; menu.draw(); }
   }
 }
@@ -299,6 +332,8 @@ async function leave() {
   pace();
   places.show(place(), "leave");
   const saved = new Promise((done) => { left = done; });
+  // The test level is never saved. The journey is as it was before.
+  if (view.demo) game.command('{"do":"return"}');
   game.command('{"do":"save"}');
   places.progress(0.5);
   await saved;
@@ -335,6 +370,7 @@ debug.setup({
   ready: () => playing && !menu.isOpen(),
   open: openDebug,
   closed: () => { pace(); $("#game").focus(); },
+  mapped: () => settings.colours === "map" && !view?.demo,
 });
 
 function setMap(open) {
@@ -353,6 +389,10 @@ addEventListener("keydown", (e) => {
   if (menu.isOpen() && menu.at() === "Inventory") menu.close();
   else openMenu("Inventory");
 });
+/// 2.5D or 3D, at any moment.
+const turnView = () => { change({ view: settings.view === "3D" ? "2.5D" : "3D" }); $("#game").focus(); };
+input.on("view", () => { if (!menu.isOpen() && !mapOpen) turnView(); });
+$("#viewButton").addEventListener("click", () => { setMap(false); turnView(); });
 input.on("map", () => { if (!menu.isOpen()) setMap(!mapOpen); });
 addEventListener("keydown", (e) => { if (e.code === "Escape") setMap(false); });
 $("#game").addEventListener("pointerdown", () => setMap(false));
@@ -382,6 +422,15 @@ addEventListener("beforeinstallprompt", (e) => {
   install = e;
   if (title.isOpen()) showTitle();
 });
+
+/// A painting of the land as plain pixels, which is how the game wants it.
+async function pixels(src) {
+  const picture = await createImageBitmap(await (await fetch(src)).blob());
+  const canvas = Object.assign(document.createElement("canvas"), { width: picture.width, height: picture.height });
+  const pen = canvas.getContext("2d", { willReadFrequently: true });
+  pen.drawImage(picture, 0, 0);
+  return [picture.width, new Uint8Array(pen.getImageData(0, 0, picture.width, picture.height).data.buffer)];
+}
 
 async function boot() {
   if (!document.createElement("canvas").getContext("webgl2")) {
@@ -414,6 +463,7 @@ async function boot() {
     ...["400 1rem Gaegu", "700 1rem Gaegu", "700 1rem 'Gaegu as drawn'"].map((f) => document.fonts.load(f)),
     ...pictures.map((d) => places.fetched(d).then(() => tell("drawings", ++drawn / pictures.length))),
   ]);
+  for (const name of ["noonstead", "noonstead-sky"]) game.add_sheet(...await pixels(`ui/land/${name}.webp`));
   loaded = true;
   apply();
   onChange(apply);

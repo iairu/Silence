@@ -22,6 +22,10 @@ pub struct Bridge {
     /// Something covers the whole world, so it need not be drawn.
     pub covered: bool,
     pub start_from: Option<Save>,
+    /// The paintings of the town, as the page read them: width and pixels.
+    pub sheets: Vec<(u32, Vec<u8>)>,
+    /// Where the 3D camera looks: around, and down.
+    pub turn: (f32, f32),
     pub view: String,
     pub notes: Vec<String>,
     pub save: String,
@@ -89,6 +93,8 @@ pub fn set_look(
     contrast: bool,
     calm: bool,
     bars: bool,
+    mapped: bool,
+    deep: bool,
 ) {
     let near = |v: f32, low: f32, high: f32| if v.is_finite() { v.clamp(low, high) } else { 1.0 };
     with(|b| {
@@ -103,9 +109,27 @@ pub fn set_look(
             contrast,
             calm,
             bars,
-            pale: 0.0,
+            mapped,
+            deep_goal: deep as u32 as f32,
+            ..Look::default()
         })
     });
+}
+
+/// One painting of the town, as plain pixels: first the ground, then the sky.
+#[wasm_bindgen]
+pub fn add_sheet(wide: u32, pixels: Vec<u8>) {
+    if wide > 0 && !pixels.is_empty() && pixels.len().is_multiple_of(wide as usize * 4) {
+        with(|b| b.sheets.push((wide, pixels)));
+    }
+}
+
+/// Turns the 3D camera: radians around the player, and down onto them.
+#[wasm_bindgen]
+pub fn set_turn(around: f32, down: f32) {
+    if around.is_finite() && down.is_finite() {
+        with(|b| b.turn = (around, down.clamp(-0.1, 1.2)));
+    }
 }
 
 /// Colour curves for the whole picture: red, green and blue for each step from

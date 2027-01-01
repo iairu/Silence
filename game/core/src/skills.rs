@@ -19,7 +19,7 @@ const fn s(
 /// Within a branch each skill needs the one before it.
 pub const SKILLS: [Skill; 12] = [
     s("quick_draw", "Strike", "Quick draw", "Heavy attacks charge 25% faster."),
-    s("wide_arc", "Strike", "Wide arc", "Every third light attack hits all around you."),
+    s("wide_arc", "Strike", "Wide arc", "The third blow of a chain staggers everyone it hits."),
     s("steady", "Strike", "Steady", "Take 30% less damage while charging."),
     s("sundering", "Strike", "Sundering", "Heavy attacks deal 50% more to staggered enemies."),
     s("open_ear", "Echo", "Open ear", "The parry window is 40% longer."),

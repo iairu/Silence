@@ -123,8 +123,8 @@ function skills() {
       el("strong", {}, `${v.points} points to spend`),
       button("Take all points back", () => send({ do: "forget_all" }))),
     el("h2", {}, "Abilities"),
-    el("div", { className: "items" }, ...v.abilities.map((a, i) => el("div", { className: "item" },
-      icon(ABILITY[i]), el("strong", {}, a.name), el("span", { className: "key" }, "Key " + a.keys), el("small", {}, a.text), el("small", {}, `Ready again after ${a.rest} s`)))),
+    el("div", { className: "items" }, ...v.abilities.map((a, i) => el("div", { className: "item" + (a.can ? "" : " empty") },
+      icon(ABILITY[i]), el("strong", {}, a.name), el("span", { className: "key" }, "Key " + a.keys), el("small", {}, a.text), el("small", {}, a.can ? `Ready again after ${a.rest} s` : `You learn this at level ${a.from}`)))),
     el("h2", {}, "Skill points"),
     el("p", {}, "You gain a point with every level. Taking points back is always free."),
     ...branches.flatMap((b) => [
@@ -161,6 +161,9 @@ function toggle(label, key) {
 
 function options() {
   return [
+    choice("View", "view", [["2.5D", "2.5D"], ["3D", "3D"]]),
+    slider("Turning speed in 3D", "turnSpeed", 0.3, 2.5, 0.1),
+    choice("Colours", "colours", [["Like the map", "map"], ["As before", "before"]]),
     toggle("Bars and numbers", "bars"),
     choice("Game speed", "speed", [["Full", 1], ["85%", 0.85], ["70%", 0.7], ["50%", 0.5]]),
     choice("Text size", "size", [["Normal", 1], ["Large", 1.25], ["Largest", 1.5]]),
@@ -177,6 +180,10 @@ function options() {
     slider("Overlay colour", "rich", 0, 2, 0.25),
     slider("Blur radius", "blur", 0.4, 2.6, 0.2),
     game.playing() ? el("div", { className: "setting" }, el("span", {}, "Debug: curves and blur (F2)"), button("Open", () => game.debug(), { "aria-label": "Open the debug panel" })) : null,
+    game.playing() ? el("h2", {}, "Testing") : null,
+    game.playing() ? el("div", { className: "setting" },
+      el("span", {}, game.view().demo ? "You are in the Warden's meadow. Nothing here counts." : "The Warden's meadow, with every ability. Nothing in it counts."),
+      button(game.view().demo ? "Back to my journey" : "Play the test level", () => { send({ do: game.view().demo ? "return" : "demo" }); close(); })) : null,
     el("h2", {}, "Progress"),
     el("div", { className: "setting" }, el("span", {}, "Progress is saved on this device."),
       game.playing() ? button("Save and leave", () => game.leave()) : null),
@@ -187,6 +194,7 @@ const NAMES = {
   up: "Up", down: "Down", left: "Left", right: "Right", attack: "Attack, hold for a heavy one",
   guard: "Guard, just in time to parry", dodge: "Dodge", sprint: "Sprint",
   eat: "Eat", map: "Map", menu: "Menu",
+  view: "Switch between 2.5D and 3D", lookLeft: "Turn left in 3D", lookRight: "Turn right in 3D",
 };
 
 function controls() {
@@ -212,6 +220,7 @@ function controls() {
   };
   return [
     el("p", {}, "Mouse: left attacks, right guards. Arrow keys also move. Without a mouse, attacks turn to the nearest enemy."),
+    el("p", {}, "In 3D, the mouse, a finger on the picture or the right stick turns the view. Press Escape to free the mouse."),
     el("p", {}, "Gamepad: X attack, left shoulder guard, B dodge, right shoulder sprint, A use, Y eat, back button map. Directional pad: four abilities, three more while holding the right shoulder."),
     el("p", {}, "Touch: drag the stick past its edge to sprint."),
     ...[["Inventory", "B"], ["Interact", "F"], ["Abilities, explained under Skills", "Q, E, R, T, G, Y or Z, X"]].map(([name, key]) => el("div", { className: "setting" },

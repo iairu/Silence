@@ -1,7 +1,7 @@
 # Silence
 
-A small action RPG in 2.5D, drawn in brush strokes. Only the map is 2D. It runs in the
-browser, on phones too, and works offline once installed.
+A small action RPG drawn in brush strokes, switchable between 2.5D and 3D while playing
+(key V). Only the map is 2D. It runs in the browser, on phones too, and works offline once installed.
 
 **The idea to test:** a parry stores an *echo* of the attack you stopped. Your next
 heavy attack lets every stored echo out in the shape of the attack it came from.
@@ -20,6 +20,8 @@ Where to change something:
 
 - How hard the game is: `game/core/src/tuning.rs`
 - Enemies and their attack patterns: `game/core/src/enemy.rs`
+- The places, and everything that stands in them: `game/core/src/land.rs`; towns are written from Ondrej's maps by `scripts/town.py`
+- The colours of the maps, and the earlier look kept beside them: `LOOK` in `web/settings.js`
 - Spirit healers, what they say, their hidden price and their deaths: `game/core/src/healer.rs`
 - What the page shows, and when health is felt: `web/main.js`, `web/style.css`
 - The seven abilities: `game/core/src/abilities.rs`; their keys: `web/settings.js`

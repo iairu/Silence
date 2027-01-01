@@ -111,3 +111,10 @@ button[aria-pressed=true], button[aria-selected=true] { background: var(--ink); 
 #ask::backdrop { background: #0a1214b0; }
 #ask p { margin: 0 0 1.2rem; font-size: 1.3rem; line-height: 1.25; text-wrap: balance; }
 #ask div { display: flex; flex-wrap: wrap; justify-content: center; gap: .7rem; }
+
+/* Hits in a row, large while a fight lasts. */
+#combo { position: absolute; right: 7%; top: 24%; display: grid; justify-items: center; color: #fff3cf; text-shadow: 0 .06em .1em #2a120ccc; opacity: 0; transition: opacity .5s; pointer-events: none; rotate: -5deg; }
+#combo.on { opacity: 1; } #combo b { font-size: clamp(3.2rem, 11vmin, 6rem); line-height: .8; } #combo span { font-size: 1.3rem; }
+#combo[data-tier="1"] { scale: 1.15; color: #ffe08a; } #combo[data-tier="2"] { scale: 1.3; color: #ffc457; } #combo[data-tier="3"] { scale: 1.45; color: #ff9a4a; } #combo[data-tier="4"] { scale: 1.6; color: #ff8a6a; }
+.map #combo { display: none; }
+@media (max-width: 40rem) { #combo { right: 9%; top: 20%; } }

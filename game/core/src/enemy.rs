@@ -8,6 +8,12 @@ pub enum Foe {
     Spitter,
     Mauler,
     Warden,
+    /// Crows that work in pairs, one in front and one from the side, and steal meals.
+    Crow,
+    /// Looks like a scarecrow. Blind: it slams whatever made a sound.
+    Listener,
+    /// Gives back the last kind of blow that hit it.
+    Nodder,
 }
 
 pub struct FoeStats {
@@ -66,6 +72,36 @@ impl Foe {
                 xp: 160,
                 pattern: &[Rush, Slam, Bolt, Slam, Rush, Bolt],
             },
+            Foe::Crow => FoeStats {
+                name: "Crow",
+                health: 14.0,
+                damage: 7.0,
+                speed: 4.2,
+                size: 0.4,
+                sight: 8.0,
+                xp: 9,
+                pattern: &[Rush],
+            },
+            Foe::Listener => FoeStats {
+                name: "Listener",
+                health: 80.0,
+                damage: 22.0,
+                speed: 4.5,
+                size: 0.6,
+                sight: 2.0,
+                xp: 30,
+                pattern: &[Slam],
+            },
+            Foe::Nodder => FoeStats {
+                name: "Nodder",
+                health: 70.0,
+                damage: 13.0,
+                speed: 3.4,
+                size: 0.7,
+                sight: 7.0,
+                xp: 32,
+                pattern: &[Rush, Slam, Bolt],
+            },
         }
     }
 
@@ -112,6 +148,10 @@ pub enum Mood {
     Staggered {
         t: f32,
     },
+    /// Flying off. At 0 it is gone until the player rests.
+    Flee {
+        t: f32,
+    },
 }
 
 pub const RUSH_TIME: f32 = 0.5;
@@ -130,10 +170,41 @@ pub struct Enemy {
     pub step: usize,
     /// Leftover push from being hit.
     pub push: V2,
+    /// Seconds until it wants to attack again. A listener forgets a sound by it.
+    pub wait: f32,
+    /// Where a listener heard something.
+    pub spot: Option<V2>,
+    /// What a nodder was hit with last.
+    pub learned: Option<Shape>,
+    /// Carries a stolen meal.
+    pub loot: bool,
 }
 
 impl Enemy {
+    pub fn new(id: u32, foe: Foe, at: V2, health: f32) -> Enemy {
+        let health = foe.stats().health * health;
+        Enemy {
+            id,
+            foe,
+            at,
+            home: at,
+            facing: V2 { x: 0.0, y: 1.0 },
+            health,
+            max_health: health,
+            mood: Mood::Idle,
+            step: 0,
+            push: V2::default(),
+            wait: 0.0,
+            spot: None,
+            learned: None,
+            loot: false,
+        }
+    }
+
     pub fn next_shape(&self) -> Shape {
+        if let Some(shape) = self.learned {
+            return shape;
+        }
         let p = self.foe.stats().pattern;
         p[self.step % p.len()]
     }
@@ -149,7 +220,12 @@ impl Enemy {
             Shape::Bolt => 0.65,
             Shape::Slam => 0.95,
         };
-        if self.enraged() { t * 0.8 } else { t }
+        match self.foe {
+            Foe::Warden if self.enraged() => t * 0.8,
+            // Three quick blows, of which only the first takes its time.
+            Foe::Nodder if shape == Shape::Rush && !self.step.is_multiple_of(3) => t * 0.6,
+            _ => t,
+        }
     }
 
     /// Distance at which this enemy starts its next attack.
@@ -159,6 +235,24 @@ impl Enemy {
             Shape::Bolt => 7.5,
             Shape::Slam => self.foe.slam_radius() * 0.75,
         }
+    }
+
+    /// How far away it waits for its turn.
+    pub fn ring(&self) -> f32 {
+        match self.foe {
+            Foe::Crow => 3.4,
+            Foe::Nodder => 2.6,
+            Foe::Spitter => 6.5,
+            _ => 4.6,
+        }
+    }
+
+    /// What follows a charge that hit nothing hard.
+    pub fn after_rush(&self) -> Mood {
+        // An angry boar turns round and comes straight back.
+        let angry = self.foe == Foe::Boar && self.health < self.max_health * 0.5;
+        let again = self.foe == Foe::Nodder && !self.step.is_multiple_of(3);
+        Mood::Recover { t: if angry || again { 0.2 } else { 0.9 } }
     }
 
     pub fn in_fight(&self) -> bool {

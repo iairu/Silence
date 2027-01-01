@@ -99,5 +99,5 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let low = vec3<u32>(min(at, vec3(62.0)));
     let below = vec3(filter_with.table[low.r].r, filter_with.table[low.g].g, filter_with.table[low.b].b);
     let above = vec3(filter_with.table[low.r + 1u].r, filter_with.table[low.g + 1u].g, filter_with.table[low.b + 1u].b);
-    return vec4(to_light(mix(below, above, at - vec3<f32>(low))), light.a);
+    return vec4(to_light(mix(below, above, at - vec3<f32>(low))), 1.0);
 }

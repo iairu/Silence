@@ -6,6 +6,7 @@ use bevy::image::{
     CompressedImageFormats, ImageAddressMode, ImageFilterMode, ImageFormat, ImageSampler,
     ImageSamplerDescriptor, ImageType,
 };
+use bevy::math::Affine2;
 use bevy::pbr::{ExtendedMaterial, MaterialExtension};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
@@ -29,6 +30,12 @@ pub struct Blob {
     pub tone: Vec4,
     #[uniform(100)]
     pub more: Vec4,
+    #[uniform(100)]
+    pub town: Vec4,
+    #[uniform(100)]
+    pub shade: Vec4,
+    #[uniform(100)]
+    pub sun: Vec4,
     #[texture(101)]
     #[sampler(102)]
     pub masks: Handle<Image>,
@@ -71,6 +78,14 @@ pub struct Look {
     pub calm: bool,
     /// Shows enemy health as bars. Off unless the player asks for it.
     pub bars: bool,
+    /// Whether everything takes the colours of the place's map.
+    pub mapped: bool,
+    /// Where the view is heading, and where it is: 0 is 2.5D, 1 is 3D.
+    pub deep_goal: f32,
+    pub deep: f32,
+    /// The light of the place, and how far away the camera is.
+    pub light: Light,
+    pub away: f32,
     /// How far the colour has left the world: 1 while the player is a spirit.
     pub pale: f32,
 }
@@ -88,16 +103,36 @@ impl Default for Look {
             contrast: false,
             calm: false,
             bars: false,
+            mapped: true,
+            deep_goal: 0.0,
+            deep: 0.0,
+            light: MEADOW_LIGHT,
+            away: 0.0,
             pale: 0.0,
         }
     }
 }
+
+/// What shade multiplies everything with, and how sunlight tints those who walk in it.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Light {
+    pub shade: Vec3,
+    pub sun: Vec3,
+}
+
+pub const MEADOW_LIGHT: Light =
+    Light { shade: Vec3::new(0.62, 0.72, 1.0), sun: Vec3::new(1.0, 1.0, 1.0) };
+/// Noonstead's shade is a warm brown, measured on its map.
+pub const NOONSTEAD_LIGHT: Light =
+    Light { shade: Vec3::new(0.60, 0.50, 0.46), sun: Vec3::new(1.06, 0.98, 0.80) };
 
 /// Every material by name, created once.
 #[derive(Resource, Default)]
 pub struct Paint {
     pub masks: Handle<Image>,
     by_name: HashMap<&'static str, Handle<BlobMaterial>>,
+    /// The paintings of a town: its ground and its sky.
+    pub sheets: Vec<Handle<Image>>,
 }
 
 pub const SIZE: usize = 256;
@@ -191,7 +226,7 @@ fn gradient_image() -> Image {
 /// Strokes cut from Ondrej's art: sheets of them, and single ones. Smaller
 /// copies go with each picture, so far strokes stay calm.
 fn picture(png: &[u8]) -> Image {
-    let mut image = Image::from_buffer(
+    let image = Image::from_buffer(
         png,
         ImageType::Format(ImageFormat::Png),
         CompressedImageFormats::NONE,
@@ -200,6 +235,10 @@ fn picture(png: &[u8]) -> Image {
         RenderAssetUsages::RENDER_WORLD,
     )
     .expect("the pictures are part of the game");
+    with_smaller(image)
+}
+
+fn with_smaller(mut image: Image) -> Image {
     let (mut w, mut h) = (image.width() as usize, image.height() as usize);
     let mut data = image.data.take().unwrap_or_default();
     let mut from = 0;
@@ -221,12 +260,39 @@ fn picture(png: &[u8]) -> Image {
     image
 }
 
+/// A painting the page has already read.
+fn sheet(wide: u32, pixels: Vec<u8>) -> Image {
+    let size =
+        Extent3d { width: wide, height: pixels.len() as u32 / 4 / wide, depth_or_array_layers: 1 };
+    let mut image = with_smaller(Image::new(
+        size,
+        TextureDimension::D2,
+        pixels,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    ));
+    image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+        address_mode_u: ImageAddressMode::MirrorRepeat,
+        address_mode_v: ImageAddressMode::MirrorRepeat,
+        mag_filter: ImageFilterMode::Linear,
+        min_filter: ImageFilterMode::Linear,
+        mipmap_filter: ImageFilterMode::Linear,
+        anisotropy_clamp: 8,
+        ..default()
+    });
+    image
+}
+
 impl Paint {
     pub fn get(&self, name: &str) -> Handle<BlobMaterial> {
         self.by_name[name].clone()
     }
 
     pub fn mix(images: &mut Assets<Image>, materials: &mut Assets<BlobMaterial>) -> Paint {
+        let sheets: Vec<_> = crate::bridge::with(|b| std::mem::take(&mut b.sheets))
+            .into_iter()
+            .map(|(wide, pixels)| images.add(sheet(wide, pixels)))
+            .collect();
         let masks = images.add(mask_image(1.0));
         let gradients = images.add(gradient_image());
         let strokes = images.add(picture(include_bytes!("../assets/strokes.png")));
@@ -236,11 +302,21 @@ impl Paint {
             .enumerate()
             .map(|(row, r)| {
                 let base = StandardMaterial {
+                    base_color_texture: (r.place == Place::Picture).then(|| sheets[0].clone()),
+                    // Beyond its edge the painting goes on as in a mirror.
+                    uv_transform: match r.place {
+                        Place::Picture => Affine2::from_scale_angle_translation(
+                            Vec2::splat(3.0),
+                            0.0,
+                            Vec2::NEG_ONE,
+                        ),
+                        _ => Affine2::IDENTITY,
+                    },
                     perceptual_roughness: r.rough,
                     metallic: r.metal,
                     // Lets the ragged ends of strokes fade within a dot.
                     alpha_mode: match r.name {
-                        "ground" | "far" => AlphaMode::Opaque,
+                        "ground" | "far" | "noonstead" => AlphaMode::Opaque,
                         _ => AlphaMode::AlphaToCoverage,
                     },
                     ..default()
@@ -249,6 +325,13 @@ impl Paint {
                     Place::Actor => 0.0,
                     Place::Scenery => 1.0,
                     Place::Ground => 2.0,
+                    Place::Town => 1.0,
+                    Place::Field | Place::Picture => 2.0,
+                };
+                let town = match r.place {
+                    Place::Picture => 1.0,
+                    Place::Town | Place::Field => 2.0,
+                    _ => 0.0,
                 };
                 let extension = Blob {
                     layers: std::array::from_fn(|i| {
@@ -271,6 +354,9 @@ impl Paint {
                         0.0,
                         1.0,
                     ),
+                    town: Vec4::new(town, r.flat as u32 as f32, 0.0, 0.0),
+                    shade: Vec4::ONE,
+                    sun: Vec4::ONE,
                     masks: masks.clone(),
                     gradients: gradients.clone(),
                     strokes: strokes.clone(),
@@ -279,7 +365,7 @@ impl Paint {
                 (r.name, materials.add(BlobMaterial { base, extension }))
             })
             .collect();
-        Paint { masks, by_name }
+        Paint { masks, by_name, sheets }
     }
 }
 
@@ -297,6 +383,12 @@ fn follow_look(
         let gap = look.flat_goal - look.flat;
         look.flat =
             if gap.abs() <= step { look.flat_goal } else { look.flat + step * gap.signum() };
+    }
+    if look.deep != look.deep_goal {
+        let step = if look.calm { 1.0 } else { time.delta_secs() * 1.4 };
+        let gap = look.deep_goal - look.deep;
+        look.deep =
+            if gap.abs() <= step { look.deep_goal } else { look.deep + step * gap.signum() };
     }
     if *shown == Some(*look) {
         return;
@@ -316,6 +408,12 @@ fn follow_look(
             // Only high contrast draws an outline, and only around those who act.
             blob.look.w = (look.contrast && blob.more.x < 0.5) as u32 as f32 * 0.95;
             blob.tone.z = if *name == "spirit" { 0.0 } else { look.pale };
+            let light = if look.mapped { look.light } else { MEADOW_LIGHT };
+            blob.shade = light.shade.extend(1.0);
+            blob.sun = light.sun.extend(1.0);
+            // Only what stands hides the player. In 3D the camera comes closer instead.
+            let cuts = blob.town.x > 1.5 && blob.more.x < 1.5 && flat < 0.5 && look.deep < 0.5;
+            blob.town.z = if cuts { look.away } else { 0.0 };
             blob.more.z = look.contrast as u32 as f32;
             blob.more.w = !look.calm as u32 as f32;
         }

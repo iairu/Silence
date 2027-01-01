@@ -243,3 +243,77 @@ pub fn tuft() -> Mesh {
     fan.insert_attribute(Mesh::ATTRIBUTE_NORMAL, lit);
     fan
 }
+
+/// The walls of a house or a tower, one unit in size: planks and plaster.
+pub fn walls(mesh: Mesh) -> Mesh {
+    let b = Bristles {
+        flow: Flow::Up,
+        cover: 190,
+        edge: 46,
+        length: 0.2,
+        width: 0.11,
+        inset: Some(0.015),
+    };
+    paint_over(mesh, b)
+}
+
+/// A pitched roof over the unit square, its ridge along x. Returns the two
+/// slopes, and the two triangles below them that belong to the walls.
+pub fn roof() -> [Mesh; 2] {
+    let (w, d) = (0.5, 0.5);
+    let sheet = |corners: &[[Vec3; 3]]| {
+        let mut points = vec![];
+        let mut normals = vec![];
+        let mut uvs = vec![];
+        for c in corners {
+            let n = (c[1] - c[0]).cross(c[2] - c[0]).normalize();
+            for p in c {
+                points.push(*p);
+                normals.push(n);
+                uvs.push(Vec2::new(p.x + p.z, p.y));
+            }
+        }
+        let count = points.len() as u32;
+        Mesh::new(
+            bevy::mesh::PrimitiveTopology::TriangleList,
+            bevy::asset::RenderAssetUsages::default(),
+        )
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, points)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
+        .with_inserted_indices(Indices::U32((0..count).collect()))
+    };
+    let [a, b] = [Vec3::new(-w, 1.0, 0.0), Vec3::new(w, 1.0, 0.0)];
+    let [c, e] = [Vec3::new(-w, 0.0, d), Vec3::new(w, 0.0, d)];
+    let [f, g] = [Vec3::new(-w, 0.0, -d), Vec3::new(w, 0.0, -d)];
+    let slopes = sheet(&[[a, c, e], [a, e, b], [b, g, f], [b, f, a]]);
+    let ends = sheet(&[[b, e, g], [a, f, c]]);
+    let tiles = Bristles {
+        flow: Flow::Down,
+        cover: 210,
+        edge: 50,
+        length: 0.15,
+        width: 0.1,
+        inset: Some(0.02),
+    };
+    let plaster = Bristles {
+        flow: Flow::Up,
+        cover: 44,
+        edge: 10,
+        length: 0.2,
+        width: 0.12,
+        inset: Some(0.01),
+    };
+    [paint_over(slopes, tiles), paint_over(ends, plaster)]
+}
+
+/// Many tufts at once, each at its own place.
+pub fn tufts(places: &[Vec2]) -> Option<Mesh> {
+    let one = tuft();
+    places.iter().map(|p| one.clone().translated_by(Vec3::new(p.x, 0.0, p.y))).reduce(
+        |mut all, next| {
+            all.merge(&next).expect("all tufts are alike");
+            all
+        },
+    )
+}

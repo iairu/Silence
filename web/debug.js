@@ -20,6 +20,9 @@ let draft;
 let smear;
 let line = "all";
 let game;
+/// Which curves are in use: those for the colours of the maps, or the earlier ones.
+const which = () => (game.mapped() ? "mapCurves" : "curves");
+const blurs = () => (game.mapped() ? "mapSmear" : "smear");
 
 /// The height of a smooth curve through the points. It never swings past them.
 function bend(points) {
@@ -47,12 +50,12 @@ const parts = (color) => [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16
 
 /// Hands everything to the game: the unsaved ones while the panel is open.
 export function send() {
-  const now = draft ?? settings.curves;
+  const now = draft ?? settings[which()];
   const all = bend(now.all);
   const own = ["r", "g", "b"].map((k) => bend(now[k]));
   const table = new Float32Array(STEPS * 3);
   for (let i = 0; i < STEPS; i++) own.forEach((f, k) => { table[i * 3 + k] = all(f(i / (STEPS - 1) * 255)) / 255; });
-  const layers = Object.keys(LAYERS).map((k) => (smear ?? settings.smear)[k]);
+  const layers = Object.keys(LAYERS).map((k) => (smear ?? settings[blurs()])[k]);
   // Players who ask for high contrast get a sharp picture without layers.
   game.filter(table, new Float32Array(layers.flatMap((s) => ["rgb".indexOf(s.channel), s.size,
     settings.contrast ? 0 : s.opacity, s.saturation, s.map, ...s.colors.flatMap(parts)])));
@@ -61,8 +64,8 @@ export function send() {
 export const isOpen = () => !panel.hidden;
 
 export function open() {
-  draft = copy(settings.curves);
-  smear = copy(settings.smear);
+  draft = copy(settings[which()]);
+  smear = copy(settings[blurs()]);
   line = "all";
   panel.hidden = false;
   draw();
@@ -100,7 +103,7 @@ function remove(i) {
 }
 
 function save() {
-  change({ curves: copy(draft), smear: copy(smear) });
+  change({ [which()]: copy(draft), [blurs()]: copy(smear) });
   note.textContent = "Saved for the whole game.";
 }
 
@@ -132,7 +135,7 @@ function draw() {
     el("div", { className: "row" },
       button("Reset this curve", () => { draft[line] = straight()[line]; changed(); }),
       button("Reset all curves", () => { draft = straight(); changed(); }),
-      button("Back to the game's look", () => { draft = copy(LOOK.curves); smear = copy(LOOK.smear); draw(); })),
+      button("Back to the game's look", () => { draft = copy(LOOK[which()]); smear = copy(LOOK[blurs()]); draw(); })),
     el("p", {}, "Tap the graph to add a point and drag it. Drag a point far outside to remove it. Arrow keys move a chosen point, Delete removes it."),
     ...Object.keys(LAYERS).map(layer),
     el("label", {}, "Values, to copy", values),
@@ -191,7 +194,7 @@ function changed(focus = -1) {
 /// Shows the new values, on the game too, and whether they are saved.
 function told() {
   values.value = JSON.stringify({ curves: draft, blur: smear });
-  const saved = JSON.stringify({ curves: settings.curves, blur: settings.smear });
+  const saved = JSON.stringify({ curves: settings[which()], blur: settings[blurs()] });
   note.textContent = values.value === saved ? "Nothing to save." : "Not saved yet.";
   send();
 }

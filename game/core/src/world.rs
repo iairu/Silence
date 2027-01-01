@@ -4,6 +4,7 @@ use crate::combat::*;
 use crate::enemy::*;
 use crate::healer::*;
 use crate::items::*;
+use crate::land::{Land, MEADOW, NOONSTEAD, hard, keep_out};
 use crate::math::*;
 use crate::player::*;
 use crate::skills;
@@ -11,60 +12,11 @@ use crate::tuning::{NORMAL, Tuning};
 use crate::who::Who;
 use serde::{Deserialize, Serialize};
 
-pub const HALF_W: f32 = 24.0;
-pub const HALF_H: f32 = 18.0;
-pub const CAMP: V2 = v2(-17.0, 4.0);
-pub const POND: (V2, f32) = (v2(4.0, 8.5), 5.0);
 pub const BODY: f32 = 0.4;
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Prop {
-    Tree,
-    Rock,
-}
-
-/// Things that stand in the way: what, where, how big. Few on purpose, so
-/// that enemies always read clearly against the ground.
-pub const PROPS: [(Prop, V2, f32); 16] = [
-    (Prop::Tree, v2(-21.0, -2.0), 0.7),
-    (Prop::Tree, v2(-19.0, 10.5), 0.8),
-    (Prop::Tree, v2(-13.5, 13.5), 0.7),
-    (Prop::Rock, v2(-12.0, -1.5), 0.8),
-    (Prop::Tree, v2(-14.5, -11.0), 0.9),
-    (Prop::Rock, v2(-6.5, -13.5), 1.0),
-    (Prop::Tree, v2(-5.5, 13.5), 0.7),
-    (Prop::Rock, v2(-2.5, 1.0), 0.7),
-    (Prop::Tree, v2(1.5, -8.5), 0.8),
-    (Prop::Rock, v2(5.0, -14.5), 1.0),
-    (Prop::Tree, v2(11.5, 13.5), 0.9),
-    (Prop::Rock, v2(12.5, 4.0), 0.8),
-    (Prop::Tree, v2(20.5, 5.0), 0.8),
-    (Prop::Rock, v2(9.0, -4.0), 0.9),
-    (Prop::Rock, v2(21.5, -4.5), 1.0),
-    (Prop::Tree, v2(21.5, 14.0), 0.8),
-];
-
-const FOES: [(Foe, V2); 10] = [
-    (Foe::Boar, v2(-5.5, 3.5)),
-    (Foe::Boar, v2(-8.0, -6.0)),
-    (Foe::Spitter, v2(-4.0, 9.5)),
-    (Foe::Spitter, v2(-3.0, -5.5)),
-    (Foe::Mauler, v2(-13.5, -7.0)),
-    (Foe::Boar, v2(4.0, -2.0)),
-    (Foe::Mauler, v2(15.5, 9.0)),
-    (Foe::Spitter, v2(17.5, 6.5)),
-    (Foe::Boar, v2(10.0, 1.0)),
-    (Foe::Warden, v2(15.0, -10.5)),
-];
 
 /// Seconds before a finished game can be started again, so that nobody skips
 /// past the end by accident.
 const OVER_WAIT: f32 = 1.5;
-
-const CHESTS: [(V2, Kind, Rarity); 2] = [
-    (v2(-16.5, -8.0), Kind::Greatsword, Rarity::Uncommon),
-    (v2(18.5, 10.5), Kind::Bow, Rarity::Uncommon),
-];
 
 /// What the player wants to do during one step.
 #[derive(Clone, Copy, Debug, Default)]
@@ -103,6 +55,9 @@ pub enum Command {
     ForgetAll,
     /// Saves, as every other choice does too, and changes nothing.
     Save,
+    /// Sets the journey aside for the test level, and comes back to it.
+    Demo,
+    Return,
     /// A new journey from the very beginning.
     Begin {
         who: Who,
@@ -114,7 +69,24 @@ pub enum Command {
 pub enum Event {
     Swing {
         heavy: bool,
+        /// It hits everything around.
+        round: bool,
     },
+    /// Off in a straight line, cutting through.
+    Dash,
+    /// That many blows in a row.
+    Combo {
+        count: u32,
+    },
+    /// Flow is full: the next charged blow or echo counts double.
+    Flow,
+    /// A charge ended against something hard.
+    Crash {
+        at: V2,
+    },
+    Caw,
+    /// A crow took a meal.
+    Stole,
     Hit {
         at: V2,
         amount: u32,
@@ -198,6 +170,10 @@ pub struct Goals {
     pub kills: u32,
     pub parries: u32,
     pub releases: u32,
+    #[serde(default)]
+    pub rounds: u32,
+    #[serde(default)]
+    pub dashes: u32,
     pub chests: [bool; 2],
     pub warden: bool,
 }
@@ -235,6 +211,10 @@ pub struct World {
     pub rng: Rng,
     pub unseen: Unseen,
     pub talk: Option<Talk>,
+    /// The journey, while the player is in the test level.
+    aside: Option<Box<World>>,
+    /// The loudest thing the player did in this step: where, and how far it carries.
+    noise: (V2, f32),
     /// Seconds since the game ended.
     ended: f32,
     next_id: u32,
@@ -259,7 +239,7 @@ impl World {
     pub fn from_save(s: Save) -> World {
         let mut w = World {
             tuning: NORMAL,
-            body: Body::new(CAMP + v2(1.8, 0.6), s.hero.max_health()),
+            body: Body::new(NOONSTEAD.camp + v2(1.8, 0.6), s.hero.max_health()),
             hero: s.hero,
             goals: s.goals,
             foes: vec![],
@@ -269,6 +249,8 @@ impl World {
             rng: s.rng,
             unseen: s.unseen,
             talk: None,
+            aside: None,
+            noise: (V2::default(), 0.0),
             ended: 0.0,
             next_id: s.next_id,
             guard_was: false,
@@ -276,9 +258,31 @@ impl World {
         };
         w.fill();
         if let Some(at) = s.spirit.filter(|at| at.is_finite()) {
+            // Saves from before the town know only the meadow.
+            let at = if NOONSTEAD.holds(at) { at } else { NOONSTEAD.healers[0] + v2(1.5, 0.0) };
             w.body = Body { spirit: true, ..Body::new(keep_out(at, BODY), 0.0) };
         }
         w
+    }
+
+    /// The test level, with the same character and everything they have.
+    pub fn demo(journey: World) -> World {
+        let (rng, next_id) = (journey.rng.clone(), journey.next_id);
+        let hero = journey.hero.clone();
+        let mut w = World::from_save(Save { hero, rng, next_id, ..World::new(1).save() });
+        w.aside = Some(journey.into());
+        w.body.at = MEADOW.camp + v2(1.8, 0.6);
+        w.fill();
+        w
+    }
+
+    /// Where the player is.
+    pub fn land(&self) -> &'static Land {
+        Land::at(self.body.at)
+    }
+
+    pub fn in_demo(&self) -> bool {
+        self.aside.is_some()
     }
 
     pub fn save(&self) -> Save {
@@ -303,32 +307,29 @@ impl World {
     fn fill(&mut self) {
         self.foes.clear();
         self.shots.clear();
-        for (foe, at) in FOES {
+        let land = if self.in_demo() { &MEADOW } else { &NOONSTEAD };
+        for &(foe, at) in land.foes {
             let id = self.id();
-            let health = foe.stats().health * self.tuning.enemy_health;
-            self.foes.push(Enemy {
-                id,
-                foe,
-                at,
-                home: at,
-                facing: v2(0.0, 1.0),
-                health,
-                max_health: health,
-                mood: Mood::Idle,
-                step: 0,
-                push: V2::default(),
-            });
+            self.foes.push(Enemy::new(id, foe, at, self.tuning.enemy_health));
         }
     }
 
     pub fn chests(&self) -> impl Iterator<Item = (V2, bool)> + '_ {
-        CHESTS.iter().zip(self.goals.chests).map(|(c, open)| (c.0, open))
+        self.land().chests.iter().zip(self.goals.chests).map(|(c, open)| (c.0, open))
     }
 
     /// The one thing to try next.
     pub fn goal(&self) -> &'static str {
         if self.body.spirit {
+            let town = !self.in_demo();
             return match [0, 1].map(|who| self.unseen.lives(who)) {
+                [true, true] if town => {
+                    "Find a healer, in the square or by the road east, or walk back to the fire"
+                }
+                [true, false] if town => "Find the healer in the square, or walk back to the fire",
+                [false, true] if town => {
+                    "Find the healer by the road east, or walk back to the fire"
+                }
                 [true, true] => {
                     "Find a healer, south of the pond or far north, or walk back to the fire"
                 }
@@ -338,6 +339,25 @@ impl World {
             };
         }
         let g = &self.goals;
+        if !self.in_demo() {
+            return if g.kills == 0 {
+                "Follow the road to the red tower. Something is in the way"
+            } else if g.rounds == 0 {
+                "Attack three times in a row to hit everything around you"
+            } else if g.dashes == 0 {
+                "Dodge, then attack at once to cut straight through"
+            } else if g.parries == 0 {
+                "Raise your guard just before an attack lands"
+            } else if g.releases == 0 {
+                "Attack after a parry to let the echo out"
+            } else if !g.chests[0] {
+                "Find the greatsword in the far north-west"
+            } else if !g.chests[1] {
+                "Find the bow, south-east of the houses"
+            } else {
+                "All is calm. Rest at the fire and they come back"
+            };
+        }
         if g.kills == 0 {
             "Defeat a boar in the meadow"
         } else if g.parries == 0 {
@@ -368,7 +388,7 @@ impl World {
                 (true, false) => "Goodbye",
             });
         }
-        if self.body.at.dist(CAMP) < 2.4 {
+        if self.body.at.dist(self.land().camp) < 2.4 {
             return Some(if fallen { "Wake at the fire" } else { "Rest at the fire" });
         }
         if self.healer().is_some() {
@@ -384,8 +404,9 @@ impl World {
 
     /// The living healer within reach.
     fn healer(&self) -> Option<usize> {
-        let near = |who: &usize| HEALERS[*who].dist(self.body.at) < 2.2;
-        (0..HEALERS.len()).filter(near).find(|who| self.unseen.lives(*who))
+        let healers = self.land().healers;
+        let near = |who: &usize| healers[*who].dist(self.body.at) < 2.2;
+        (0..healers.len()).filter(near).find(|who| self.unseen.lives(*who))
     }
 
     /// Fallen, with nobody left who could help.
@@ -394,6 +415,18 @@ impl World {
     }
 
     pub fn command(&mut self, c: Command) {
+        self.obey(c);
+        self.keep_out_of_saves();
+    }
+
+    /// Nothing that happens in the test level is ever saved.
+    fn keep_out_of_saves(&mut self) {
+        if self.in_demo() {
+            self.events.retain(|e| *e != Event::Saved);
+        }
+    }
+
+    fn obey(&mut self, c: Command) {
         match c {
             Command::Equip { id } => {
                 self.hero.equip(id);
@@ -428,6 +461,15 @@ impl World {
                 }
             }
             Command::Save => {}
+            Command::Demo | Command::Return => {
+                let rng = Rng::new(1);
+                let fresh = World::new(1);
+                let now = std::mem::replace(self, World { rng, ..fresh });
+                *self = match now.aside {
+                    Some(journey) => *journey,
+                    None => World::demo(now),
+                };
+            }
             Command::Begin { who } => return self.begin_again(who),
             Command::ForgetAll => {
                 self.hero.known.clear();
@@ -456,20 +498,20 @@ impl World {
             self.move_player(input);
         }
         self.move_foes();
+        self.noise.1 = 0.0;
         self.move_shots();
         if !self.body.spirit {
             self.pick_up();
         }
         // Walking off or being attacked ends a conversation.
-        if self
-            .talk
-            .as_ref()
-            .is_some_and(|t| self.body.fight > 0.0 || HEALERS[t.who].dist(self.body.at) > 3.0)
-        {
+        if self.talk.as_ref().is_some_and(|t| {
+            self.body.fight > 0.0 || self.land().healers[t.who].dist(self.body.at) > 3.0
+        }) {
             self.talk = None;
         }
         self.guard_was = input.guard;
         self.attack_was = input.attack;
+        self.keep_out_of_saves();
     }
 
     fn aim(&self, input: &Input) -> V2 {
@@ -516,6 +558,17 @@ impl World {
         b.rests.iter_mut().for_each(|r| *r = (*r - STEP).max(0.0));
         b.parry_rest = (b.parry_rest - STEP).max(0.0);
         b.fight = (b.fight - STEP).max(0.0);
+        b.after_dodge = (b.after_dodge - STEP).max(0.0);
+        b.after_kill = (b.after_kill - STEP).max(0.0);
+        b.chain_left = (b.chain_left - STEP).max(0.0);
+        if b.chain_left == 0.0 {
+            b.chain = 0;
+        }
+        b.pace = (b.pace - STEP).max(0.0);
+        b.flow_left = (b.flow_left - STEP).max(0.0);
+        if b.flow_left == 0.0 {
+            (b.flow, b.last, b.combo) = (0, None, 0);
+        }
         b.stamina_rest = (b.stamina_rest - STEP).max(0.0);
         if !long_memory {
             b.echoes.iter_mut().for_each(|e| e.left -= STEP);
@@ -551,7 +604,9 @@ impl World {
             let cost = if self.hero.knows("light_feet") { 15.0 } else { 25.0 };
             if self.spend(cost) {
                 let dir = if input.mv.len() > 0.1 { input.mv.norm() } else { self.body.facing };
+                self.body.queued = false;
                 self.body.act = Act::Dodge { t: 0.0, dir };
+                self.make_noise(3.0);
             }
         } else if raised && !locked {
             let parry = self.body.parry_rest == 0.0;
@@ -565,6 +620,14 @@ impl World {
             let aim = if walk { input.mv.norm() } else { self.aim(&input) };
             self.use_ability(i, aim);
         }
+
+        // A press during a move is remembered and plays as soon as the move is over.
+        if pressed && !matches!(self.body.act, Act::Free | Act::Charging { .. }) {
+            self.body.queued = true;
+        }
+        // Flow makes every blow quicker.
+        let quick = STEP * (1.0 + 0.08 * self.body.flow as f32);
+        let running = input.sprint && input.mv.len() > 0.1;
 
         let mut slow = 1.0;
         match self.body.act {
@@ -583,31 +646,84 @@ impl World {
                 self.body.act = self.leap(t, dir);
             }
             Act::Free => {
-                if pressed {
-                    self.body.facing = self.aim(&input);
-                    self.start_attack();
+                if pressed || self.body.queued {
+                    self.body.queued = false;
+                    self.attack(&input, running);
                 }
             }
-            Act::Light { t, landed, wide } => {
+            Act::Light { t, landed, blow } => {
                 slow = 0.35;
-                let t = t + STEP;
+                let t = t + quick;
                 let mut landed = landed;
+                let round = blow == 2;
+                // Each blow carries the body a little further, never into the enemy.
+                let at = self.body.at;
+                let ahead = at + self.body.facing * 0.9;
+                let blocked = self.foes.iter().any(|f| f.at.dist(ahead) < f.foe.stats().size);
+                if !landed && !m.ranged && !blocked {
+                    self.body.at += self.body.facing * (0.6 * quick / (m.light_time * 0.35));
+                }
                 if !landed && t >= m.light_time * 0.35 {
                     landed = true;
-                    self.strike(m.light_mult, m.light_reach, if wide { 3.2 } else { m.arc }, false);
+                    self.make_noise(4.0);
+                    if round {
+                        self.goals.rounds += 1;
+                        self.body.now = Move::Round;
+                        self.strike(m.light_mult * 1.5, m.light_reach + 0.4, 3.2, false);
+                    } else {
+                        self.body.now = Move::Chain;
+                        self.strike(m.light_mult, m.light_reach, m.arc, false);
+                    }
                 }
                 self.body.act = if t < m.light_time {
-                    Act::Light { t, landed, wide }
+                    Act::Light { t, landed, blow }
+                } else if self.body.queued {
+                    Act::Free
                 } else if input.attack {
-                    Act::Charging { t: 0.0 }
+                    // Held at the end of a chain, the charge is half done already.
+                    Act::Charging { t: if blow == 1 { m.charge_time * 0.5 } else { 0.0 } }
                 } else {
                     Act::Free
                 };
             }
+            Act::Dash { t, dir, run } => {
+                slow = 0.0;
+                // A greatsword sweeps on for longer than a blade.
+                let (speed, time) = match (run, m.light_reach > 2.5) {
+                    (true, true) => (8.0, 0.45),
+                    (true, false) => (10.0, 0.28),
+                    _ => (14.0, 0.22),
+                };
+                self.body.at += dir * (speed * STEP);
+                let t = t + STEP;
+                self.cut();
+                self.body.act = if t < time { Act::Dash { t, dir, run } } else { Act::Free };
+                if t >= time {
+                    self.bury();
+                }
+            }
+            Act::Follow { t, foe } => {
+                slow = 0.0;
+                let goal = self.foes.iter().find(|f| f.id == foe).map(|f| (f.at, f.foe));
+                let t = t + STEP;
+                self.body.act = Act::Follow { t, foe };
+                match goal {
+                    Some((at, kind)) if t < 0.4 => {
+                        let to = at - self.body.at;
+                        self.body.facing = to.norm();
+                        if to.len() > kind.stats().size + BODY + 0.5 {
+                            self.body.at += to.norm() * (16.0 * STEP);
+                        } else {
+                            self.start_attack();
+                        }
+                    }
+                    _ => self.body.act = Act::Free,
+                }
+            }
             Act::Charging { t } => {
                 slow = 0.45;
                 self.body.facing = self.aim(&input);
-                let t = t + STEP;
+                let t = t + quick;
                 if input.attack {
                     self.body.act = Act::Charging { t };
                 } else if t >= m.charge_time && self.spend(20.0) {
@@ -618,13 +734,20 @@ impl World {
                 }
             }
             Act::Heavy { t, landed } => {
-                slow = 0.1;
+                slow = 0.45;
                 let t = t + STEP;
                 let mut landed = landed;
                 if !landed && t >= 0.12 {
                     landed = true;
+                    self.make_noise(8.0);
+                    let echo = !self.body.echoes.is_empty();
+                    self.body.now = if echo { Move::Echo } else { Move::Charged };
+                    self.body.finisher = self.body.flow == FLOW;
                     self.strike(m.heavy_mult, m.heavy_reach, m.arc * 1.2, true);
                     self.release(usize::MAX);
+                    if std::mem::take(&mut self.body.finisher) {
+                        (self.body.flow, self.body.last) = (0, None);
+                    }
                 }
                 self.body.act = if t < 0.45 { Act::Heavy { t, landed } } else { Act::Free };
             }
@@ -633,6 +756,9 @@ impl World {
                 self.body.at += dir * (11.5 * (1.0 - 0.6 * t / DODGE_TIME) * STEP);
                 let t = t + STEP;
                 self.body.act = if t < DODGE_TIME { Act::Dodge { t, dir } } else { Act::Free };
+                if t >= DODGE_TIME {
+                    self.body.after_dodge = 0.25;
+                }
             }
             Act::Guard { t, parry } => {
                 slow = 0.4;
@@ -641,6 +767,7 @@ impl World {
                 self.body.act = if hold { Act::Guard { t, parry } } else { Act::Free };
                 // Straight from a parry into the counter-attack.
                 if pressed && self.body.primed > 0.0 {
+                    self.body.queued = false;
                     self.body.facing = self.aim(&input);
                     self.start_attack();
                 }
@@ -653,11 +780,12 @@ impl World {
 
         // Walking. Sprinting is free outside a fight.
         let push = input.mv.len().min(1.0);
-        let mut speed = 5.0 * slow;
+        let mut speed = 5.0 * slow * self.body.tempo();
         if input.sprint && push > 0.1 && self.body.act == Act::Free {
             let in_fight = self.body.fight > 0.0;
             if !in_fight || self.body.stamina > 1.0 {
-                speed = 7.5;
+                speed = 7.5 * self.body.tempo().max(1.0);
+                self.make_noise(5.0);
                 if in_fight {
                     self.body.stamina -= 14.0 * STEP;
                     self.body.stamina_rest = 0.4;
@@ -689,45 +817,150 @@ impl World {
         }
     }
 
+    pub(crate) fn make_noise(&mut self, far: f32) {
+        if far > self.noise.1 {
+            self.noise = (self.body.at, far);
+        }
+    }
+
+    /// The attack button went down: which blow fits the moment?
+    fn attack(&mut self, input: &Input, running: bool) {
+        let dodged = std::mem::take(&mut self.body.after_dodge) > 0.0;
+        let aim = self.aim(input);
+        if self.body.primed == 0.0 && !self.hero.moves().ranged && (dodged || running) {
+            let walks = input.mv.len() > 0.1;
+            let dir = if walks && !dodged { input.mv.norm() } else { aim };
+            self.body.facing = dir;
+            self.body.cut.clear();
+            self.body.now = if dodged { Move::Dash } else { Move::Run };
+            self.body.act = Act::Dash { t: 0.0, dir, run: !dodged };
+            self.goals.dashes += dodged as u32;
+            self.make_noise(4.0);
+            self.events.push(Event::Dash);
+            return;
+        }
+        self.body.facing = aim;
+        // A bow shoots at a full run, without slowing down.
+        if running && self.hero.moves().ranged && self.body.primed == 0.0 {
+            if self.body.chain_left < 0.75 {
+                self.body.chain_left = 1.1;
+                self.body.now = Move::Run;
+                self.make_noise(4.0);
+                let m = self.hero.moves();
+                self.strike(m.light_mult, m.light_reach, 0.0, false);
+            }
+            return;
+        }
+        // On from one that fell to the next.
+        if self.body.after_kill > 0.0 && !self.hero.moves().ranged {
+            let at = self.body.at;
+            let next = self
+                .foes
+                .iter()
+                .filter(|f| (2.0..5.5).contains(&f.at.dist(at)))
+                .filter(|f| (f.at - at).norm().dot(aim) > 0.7)
+                .min_by(|a, b| a.at.dist(at).total_cmp(&b.at.dist(at)));
+            if let Some(f) = next {
+                self.body.act = Act::Follow { t: 0.0, foe: f.id };
+                return;
+            }
+        }
+        self.start_attack();
+    }
+
+    /// A dash hits everyone it passes, once.
+    fn cut(&mut self) {
+        let sweep = self.body.now == Move::Run && self.hero.moves().light_reach > 2.5;
+        let (wide, mult) = if sweep { (1.7, 1.7) } else { (0.95, 1.2) };
+        for i in 0..self.foes.len() {
+            let (id, near) = {
+                let f = &self.foes[i];
+                (f.id, f.at.dist(self.body.at) < f.foe.stats().size + wide)
+            };
+            if near && !self.body.cut.contains(&id) {
+                self.body.cut.push(id);
+                self.hit_foe(i, self.hero.strength() * mult, false, 0.5, Shape::Rush);
+            }
+        }
+    }
+
     fn start_attack(&mut self) {
         if self.body.primed > 0.0 {
             self.body.primed = 0.0;
             self.body.act = Act::Heavy { t: 0.0, landed: false };
             return;
         }
-        self.body.combo = (self.body.combo + 1) % 3;
-        let wide = self.body.combo == 0 && self.hero.knows("wide_arc");
-        self.body.act = Act::Light { t: 0.0, landed: false, wide };
+        let blow = self.body.chain;
+        self.body.chain = (blow + 1) % 3;
+        self.body.chain_left = 1.1;
+        self.body.act = Act::Light { t: 0.0, landed: false, blow };
     }
 
     fn strike(&mut self, mult: f32, reach: f32, arc: f32, heavy: bool) {
-        self.events.push(Event::Swing { heavy });
+        let round = arc > 3.0;
+        self.events.push(Event::Swing { heavy, round });
         let damage = self.hero.strength() * mult;
         let (from, facing) = (self.body.at, self.body.facing);
         if self.hero.moves().ranged {
-            let id = self.id();
-            self.shots.push(Shot {
-                id,
-                at: from + facing * 0.6,
-                vel: facing * 17.0,
-                radius: 0.22,
-                damage,
-                left: reach / 17.0,
-                friendly: true,
-                pierce: heavy,
-                seek: false,
-                shape: None,
-                already_hit: vec![],
-            });
+            // A bow's third shot is three arrows.
+            let fan: &[f32] = if round { &[-0.3, 0.0, 0.3] } else { &[0.0] };
+            for turn in fan {
+                let id = self.id();
+                let dir = V2::from_angle(facing.angle() + turn);
+                self.shots.push(Shot {
+                    id,
+                    at: from + dir * 0.6,
+                    vel: dir * 17.0,
+                    radius: 0.22,
+                    damage,
+                    left: reach / 17.0,
+                    friendly: true,
+                    pierce: heavy,
+                    seek: false,
+                    shape: None,
+                    already_hit: vec![],
+                });
+            }
             return;
         }
         for i in 0..self.foes.len() {
             let f = &self.foes[i];
             if in_arc(from, facing, reach, arc, f.at, f.foe.stats().size) {
-                self.hit_foe(i, damage, heavy, 1.0);
+                let (push, by) = match (heavy, round) {
+                    (true, _) => (1.0, Shape::Slam),
+                    (_, true) => (3.4, Shape::Slam),
+                    _ => (1.0, Shape::Rush),
+                };
+                self.hit_foe(i, damage, heavy, push, by);
+                if round && self.hero.knows("wide_arc") && self.foes[i].foe != Foe::Warden {
+                    self.foes[i].mood = Mood::Staggered { t: 0.9 };
+                }
             }
         }
         self.bury();
+    }
+
+    /// A blow landed. Only a move unlike the one before adds to the flow.
+    fn flow(&mut self) {
+        let b = &mut self.body;
+        b.flow_left = 4.0;
+        b.pace = PACE;
+        b.combo += 1;
+        if MILESTONES.contains(&b.combo) {
+            self.events.push(Event::Combo { count: b.combo });
+        }
+        // Starting the same chain over is nothing new either.
+        let again = b.last == Some(Move::Round) && b.now == Move::Chain;
+        if again || b.last == Some(b.now) {
+            return;
+        }
+        b.last = Some(b.now);
+        if b.flow < FLOW && !b.finisher {
+            b.flow += 1;
+            if b.flow == FLOW {
+                self.events.push(Event::Flow);
+            }
+        }
     }
 
     /// Lets out stored echoes, oldest first.
@@ -756,7 +989,7 @@ impl World {
                         if self.foes[i].at.dist(at)
                             < ECHO_SLAM_RADIUS + self.foes[i].foe.stats().size
                         {
-                            self.hit_foe(i, power * 1.4, true, 2.5);
+                            self.hit_foe(i, power * 1.4, true, 2.5, Shape::Slam);
                         }
                     }
                 }
@@ -795,10 +1028,15 @@ impl World {
         });
     }
 
-    pub(crate) fn hit_foe(&mut self, i: usize, damage: f32, heavy: bool, push: f32) {
+    /// `by` is the kind of blow, for those who learn from it.
+    pub(crate) fn hit_foe(&mut self, i: usize, damage: f32, heavy: bool, push: f32, by: Shape) {
+        self.flow();
         let spread = 0.95 + 0.1 * self.rng.unit();
         let f = &mut self.foes[i];
         let mut d = damage * spread;
+        if self.body.finisher {
+            d *= 2.0;
+        }
         if f.health >= f.max_health && self.hero.has(Trait::FirstBlood) {
             d *= 2.0;
         }
@@ -816,9 +1054,17 @@ impl World {
         if f.foe != Foe::Warden {
             f.push = (f.at - self.body.at).norm() * (if heavy { 6.0 } else { 2.5 } * push);
         }
-        if f.mood == Mood::Idle {
+        if f.mood == Mood::Idle && f.foe != Foe::Listener {
             f.mood = Mood::Chase;
         }
+        if f.foe == Foe::Nodder {
+            f.learned = Some(by);
+        }
+        if std::mem::take(&mut f.loot) {
+            self.hero.meals += 1;
+            self.events.push(Event::Got { text: "the stolen meal".into() });
+        }
+        let f = &self.foes[i];
         self.body.fight = 4.0;
         self.events.push(Event::Hit { at: f.at, amount: amount as u32, heavy });
     }
@@ -833,6 +1079,14 @@ impl World {
             }
             let f = self.foes.remove(i);
             self.goals.kills += 1;
+            self.body.after_kill = 1.0;
+            self.body.stamina = (self.body.stamina + 15.0).min(100.0);
+            // A crow without its partner has seen enough.
+            if f.foe == Foe::Crow {
+                for other in self.foes.iter_mut().filter(|o| o.foe == Foe::Crow) {
+                    other.mood = Mood::Flee { t: 3.0 };
+                }
+            }
             self.events.push(Event::Died { at: f.at, foe: f.foe });
             if f.foe == Foe::Warden {
                 self.goals.warden = true;
@@ -887,7 +1141,7 @@ impl World {
             }
             return;
         }
-        if self.body.at.dist(CAMP) < 2.4 {
+        if self.body.at.dist(self.land().camp) < 2.4 {
             if self.body.spirit {
                 self.unseen.walk_back();
                 self.stand_up(self.hero.max_health());
@@ -897,7 +1151,7 @@ impl World {
             return;
         }
         if let Some(who) = self.healer() {
-            self.body.facing = (HEALERS[who] - self.body.at).norm();
+            self.body.facing = (self.land().healers[who] - self.body.at).norm();
             let words = self.unseen.words(who, self.body.spirit);
             self.talk = Some(Talk { who, words, line: 0 });
             return;
@@ -905,7 +1159,7 @@ impl World {
         if self.body.spirit {
             return;
         }
-        for (i, (at, kind, rarity)) in CHESTS.into_iter().enumerate() {
+        for (i, &(at, kind, rarity)) in self.land().chests.iter().enumerate() {
             if !self.goals.chests[i] && self.body.at.dist(at) < 1.8 {
                 self.goals.chests[i] = true;
                 self.drop_item(at + v2(0.0, 1.1), kind, rarity);
@@ -921,6 +1175,11 @@ impl World {
     fn begin_again(&mut self, who: Who) {
         // The numbering goes on, so nothing new is taken for something old.
         let (rng, next_id) = (self.rng.clone(), self.next_id);
+        if let Some(journey) = self.aside.take() {
+            *self = World::demo(*journey);
+            self.events.push(Event::Rested);
+            return;
+        }
         *self =
             World::from_save(Save { hero: Hero::new(who), rng, next_id, ..World::new(1).save() });
         self.events.extend([Event::Began, Event::Saved]);
@@ -937,6 +1196,7 @@ impl World {
             f.mood = Mood::Idle;
             f.step = 0;
             f.health = f.max_health;
+            f.learned = None;
         }
         self.events.push(if self.over() { Event::Over } else { Event::Fell });
         self.events.push(Event::Saved);
@@ -961,6 +1221,7 @@ impl World {
             self.move_foe(i);
             i += 1;
         }
+        self.foes.retain(|f| f.mood != Mood::Flee { t: 0.0 });
         // Keep them from standing inside each other.
         for a in 0..self.foes.len() {
             for b in a + 1..self.foes.len() {
@@ -978,8 +1239,24 @@ impl World {
     fn move_foe(&mut self, i: usize) {
         // Nobody sees a spirit.
         let target = if self.body.spirit { v2(1e4, 1e4) } else { self.body.at };
+        // One attacks at a time. The others circle and wait for their turn.
+        let taken =
+            self.foes.iter().enumerate().any(|(k, f)| {
+                k != i && matches!(f.mood, Mood::Windup { .. } | Mood::Rushing { .. })
+            });
+        let noise = self.noise;
+        let healers = self.land().healers;
         let f = &mut self.foes[i];
         let stats = f.foe.stats();
+        if f.foe == Foe::Listener {
+            // It sees nothing. It only ever goes to where a sound came from.
+            if noise.1 > 0.0 && noise.0.dist(f.at) < noise.1 + stats.size {
+                f.spot = Some(noise.0);
+                f.wait = 6.0;
+            }
+            f.wait = (f.wait - STEP).max(0.0);
+        }
+        let target = f.spot.filter(|_| f.foe == Foe::Listener).unwrap_or(target);
         let to = target - f.at;
         let dist = to.len();
         f.at += f.push * STEP;
@@ -995,19 +1272,50 @@ impl World {
                     f.facing = home.norm();
                     f.at += f.facing * (stats.speed * STEP);
                 }
-                if dist < stats.sight {
+                if f.foe == Foe::Listener {
+                    if f.spot.is_some() {
+                        f.mood = Mood::Chase;
+                    }
+                } else if dist < stats.sight {
                     f.mood = Mood::Chase;
+                }
+            }
+            Mood::Chase if f.foe == Foe::Listener => {
+                f.facing = to.norm();
+                if f.spot.is_none() || f.wait == 0.0 {
+                    f.spot = None;
+                    f.mood = Mood::Idle;
+                } else if dist < 1.6 {
+                    f.mood = Mood::Windup { shape: Shape::Slam, t: 0.0 };
+                } else {
+                    f.at += f.facing * (stats.speed * STEP);
                 }
             }
             Mood::Chase => {
                 f.facing = to.norm();
+                f.wait = (f.wait - STEP).max(0.0);
+                let ready = match f.foe {
+                    Foe::Warden => true,
+                    // It never starts. It gives back what it was shown.
+                    Foe::Nodder => f.learned.is_some() && !taken,
+                    _ => !taken && f.wait == 0.0,
+                };
                 if f.home.dist(target) > stats.sight + 9.0 {
                     // Gave up the chase: back home and whole again.
                     f.mood = Mood::Idle;
                     f.health = f.max_health;
                     f.step = 0;
-                } else if dist < f.reach() {
+                } else if dist < f.reach() && ready {
                     f.mood = Mood::Windup { shape: f.next_shape(), t: 0.0 };
+                    if f.foe == Foe::Crow {
+                        self.events.push(Event::Caw);
+                    }
+                } else if !ready && dist < f.ring() + 1.0 {
+                    // Round the player at a distance, always the same way.
+                    let side = if f.id.is_multiple_of(2) { 1.0 } else { -1.0 };
+                    let round = v2(-f.facing.y, f.facing.x) * side;
+                    let out = f.facing * (dist - f.ring()).clamp(-1.0, 1.0);
+                    f.at += (round * 0.7 + out).norm() * (stats.speed * 0.75 * STEP);
                 } else {
                     f.at += f.facing * (stats.speed * STEP);
                 }
@@ -1022,8 +1330,17 @@ impl World {
                 f.mood = Mood::Windup { shape, t };
                 if t >= full {
                     f.step += 1;
-                    self.land(i, shape);
+                    self.let_fall(i, shape);
                 }
+            }
+            Mood::Flee { t } => {
+                f.facing = (f.at - target).norm();
+                if self.body.spirit {
+                    f.facing = v2(1.0, 0.0);
+                }
+                f.at += f.facing * (stats.speed * 1.15 * STEP);
+                // At the end it is gone, with whatever it carries.
+                f.mood = Mood::Flee { t: (t - STEP).max(0.0) };
             }
             Mood::Rushing { t, landed, mut grazed } => {
                 f.at += f.facing * (RUSH_SPEED * STEP);
@@ -1032,23 +1349,40 @@ impl World {
                 // Only what is left of the charge counts.
                 zone.long = (RUSH_SPEED * (RUSH_TIME - t)).max(0.0);
                 let (at, facing) = (f.at, f.facing);
-                let met = [0, 1].map(|who| !grazed[who] && HEALERS[who].dist(at) < zone.reach);
+                let met = [0, 1].map(|who| !grazed[who] && healers[who].dist(at) < zone.reach);
                 grazed = [0, 1].map(|who| grazed[who] || met[who]);
                 f.mood = if t < RUSH_TIME {
                     Mood::Rushing { t, landed, grazed }
                 } else {
-                    Mood::Recover { t: 0.9 }
+                    f.after_rush()
                 };
+                // A boar cannot turn. Whatever stands in its way stops it.
+                let stuck = f.foe == Foe::Boar && hard(at, stats.size + 0.05);
+                if stuck {
+                    f.mood = Mood::Staggered { t: 1.5 };
+                    self.events.push(Event::Crash { at });
+                }
                 let mut parried = false;
                 if !landed && dist < zone.reach {
                     if let Mood::Rushing { landed, .. } = &mut f.mood {
                         *landed = true;
                     }
                     let off = zone.off(at, facing, target);
+                    let before = self.body.health;
                     parried = self.hit_player(stats.damage, off, Shape::Rush, Some(i));
+                    let thief = stats.name == Foe::Crow.stats().name;
+                    if thief && self.body.health < before && self.hero.meals > 0 {
+                        self.hero.meals -= 1;
+                        self.foes[i].loot = true;
+                        self.foes[i].mood = Mood::Flee { t: 3.0 };
+                        self.events.push(Event::Stole);
+                    }
+                }
+                if stats.name == Foe::Boar.stats().name {
+                    self.bowl_over(i);
                 }
                 for who in (0..2).filter(|who| met[*who] && !parried) {
-                    self.hit_healer(who, stats.damage, zone.off(at, facing, HEALERS[who]));
+                    self.hit_healer(who, stats.damage, zone.off(at, facing, healers[who]));
                 }
             }
             Mood::Recover { t } => {
@@ -1062,7 +1396,8 @@ impl World {
         // Only a charge may run into the player; nobody stands on top of them.
         let gap = f.at - target;
         let room = stats.size + BODY + 0.1;
-        if gap.len() < room && !matches!(f.mood, Mood::Rushing { .. }) {
+        let passing = matches!(self.body.act, Act::Dash { .. });
+        if gap.len() < room && !passing && !matches!(f.mood, Mood::Rushing { .. }) {
             f.at = target + gap.norm() * room;
         }
         let step = stats.speed * STEP;
@@ -1074,14 +1409,29 @@ impl World {
         }
     }
 
+    /// A charging boar knocks other enemies out of its way.
+    fn bowl_over(&mut self, i: usize) {
+        let (at, size) = (self.foes[i].at, self.foes[i].foe.stats().size);
+        for k in (0..self.foes.len()).filter(|k| *k != i) {
+            let f = &mut self.foes[k];
+            let hit = f.at.dist(at) < size + f.foe.stats().size + 0.1;
+            if hit && !matches!(f.mood, Mood::Staggered { .. }) && f.foe != Foe::Warden {
+                f.health -= 12.0;
+                f.push = (f.at - at).norm() * 7.0;
+                f.mood = Mood::Staggered { t: 1.2 };
+            }
+        }
+    }
+
     /// The end of a windup: the attack happens.
-    fn land(&mut self, i: usize, shape: Shape) {
+    fn let_fall(&mut self, i: usize, shape: Shape) {
         let (at, facing, foe, enraged) = {
             let f = &self.foes[i];
             (f.at, f.facing, f.foe, f.enraged())
         };
         let damage = foe.stats().damage;
         self.foes[i].mood = Mood::Recover { t: if enraged { 0.6 } else { 1.0 } };
+        self.foes[i].wait = if foe == Foe::Crow { 1.5 } else { 0.6 };
         match shape {
             Shape::Rush => {
                 self.foes[i].mood = Mood::Rushing { t: 0.0, landed: false, grazed: [false; 2] }
@@ -1108,10 +1458,21 @@ impl World {
             Shape::Slam => {
                 let zone = foe.zone(shape);
                 self.events.push(Event::Ring { at, radius: zone.reach, friendly: false });
+                // Blind rage does not choose: whoever stands there is hit too.
+                if foe == Foe::Listener {
+                    self.foes[i].spot = None;
+                    for k in (0..self.foes.len()).filter(|k| *k != i) {
+                        let off = zone.off(at, facing, self.foes[k].at);
+                        if off < 1.0 {
+                            self.foes[k].health -= (damage * strength(off)).round();
+                            self.foes[k].mood = Mood::Staggered { t: 1.2 };
+                        }
+                    }
+                }
                 let off = zone.off(at, facing, self.body.at);
                 let parried = off < 1.0 && self.hit_player(damage, off, shape, Some(i));
                 for who in (0..2).filter(|_| !parried) {
-                    self.hit_healer(who, damage, zone.off(at, facing, HEALERS[who]));
+                    self.hit_healer(who, damage, zone.off(at, facing, self.land().healers[who]));
                 }
             }
         }
@@ -1178,6 +1539,7 @@ impl World {
         let amount = (damage * through).round().max(1.0);
         self.body.health -= amount;
         self.body.healing = 0.0;
+        (self.body.flow, self.body.last, self.body.combo) = (0, None, 0);
         self.events.push(Event::Hurt { at, amount: amount as u32 });
         if self.body.health <= 0.0 {
             self.fall();
@@ -1219,11 +1581,11 @@ impl World {
                 }
             }
             s.at += s.vel * STEP;
-            if s.left <= 0.0 || s.at.x.abs() > HALF_W || s.at.y.abs() > HALF_H {
+            if s.left <= 0.0 || !Land::at(s.at).inside(s.at) {
                 return false;
             }
             let wave = s.friendly && s.shape == Some(Shape::Rush);
-            if !wave && PROPS.iter().any(|p| p.1.dist(s.at) < p.2) {
+            if !wave && hard(s.at, 0.0) {
                 return false;
             }
             if !s.friendly {
@@ -1235,7 +1597,7 @@ impl World {
                     self.hit_player(s.damage, off, Shape::Bolt, None);
                     return false;
                 }
-                for (who, at) in HEALERS.into_iter().enumerate() {
+                for (who, at) in Land::at(s.at).healers.into_iter().enumerate() {
                     if at.dist(s.at) < reach && self.unseen.lives(who) {
                         let off = Zone { long: reach, reach }.off(s.at, s.vel.norm(), at);
                         self.hit_healer(who, s.damage, off);
@@ -1253,7 +1615,7 @@ impl World {
                     continue;
                 }
                 s.already_hit.push(f.id);
-                self.hit_foe(i, s.damage, s.pierce, 0.6);
+                self.hit_foe(i, s.damage, s.pierce, 0.6, Shape::Bolt);
                 if !s.pierce {
                     return false;
                 }
@@ -1298,21 +1660,4 @@ impl World {
         });
         self.drops = drops;
     }
-}
-
-/// Moves a point out of the pond, the props and the edge of the map.
-pub fn keep_out(mut p: V2, size: f32) -> V2 {
-    let round = PROPS.iter().map(|o| (o.1, o.2)).chain([
-        POND,
-        (HEALERS[0], HEALER_SIZE),
-        (HEALERS[1], HEALER_SIZE),
-    ]);
-    for (c, r) in round {
-        let away = p - c;
-        if away.len() < r + size {
-            let dir = if away.len() > 1e-3 { away.norm() } else { v2(0.0, 1.0) };
-            p = c + dir * (r + size);
-        }
-    }
-    v2(p.x.clamp(-HALF_W + size, HALF_W - size), p.y.clamp(-HALF_H + size, HALF_H - size))
 }

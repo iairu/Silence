@@ -1,23 +1,23 @@
 use rpg_core::abilities::*;
 use rpg_core::combat::{Shape, moves};
 use rpg_core::enemy::{Foe, Mood};
-use rpg_core::healer::{HEALERS, Unseen};
+use rpg_core::healer::Unseen;
 use rpg_core::items::*;
+use rpg_core::land::{Land, MEADOW, NOONSTEAD};
 use rpg_core::math::{Rng, v2};
 use rpg_core::player::Act;
 use rpg_core::who::Who;
-use rpg_core::world::CAMP;
 use rpg_core::{Command, Event, Input, World};
 
 /// A world with one enemy right next to the player, in open ground.
 fn duel(foe: Foe) -> World {
-    let mut w = World::new(7);
+    let mut w = World::demo(World::new(7));
     w.foes.retain(|f| f.foe == foe);
     w.foes.truncate(1);
-    w.body.at = v2(-9.0, 0.0);
+    w.body.at = v2(-9.0, -3.0);
     // Shooters need some distance for their bolts to be seen coming.
     let gap = if foe == Foe::Spitter { 5.0 } else { 1.5 };
-    w.foes[0].at = v2(-9.0 + gap, 0.0);
+    w.foes[0].at = v2(-9.0 + gap, -3.0);
     w.foes[0].home = w.foes[0].at;
     w
 }
@@ -114,7 +114,7 @@ fn a_healer_lifts_you_where_you_are_and_keeps_your_progress() {
         w.step(Input::default());
     }
     assert_eq!(w.events.iter().filter(|e| **e == Event::Fell).count(), 1);
-    assert!(w.body.spirit && w.body.at.dist(v2(-9.0, 0.0)) < 1.0, "a spirit where it fell");
+    assert!(w.body.spirit && w.body.at.dist(v2(-9.0, -3.0)) < 1.0, "a spirit where it fell");
     assert!(w.foes.iter().all(|f| f.mood == Mood::Idle), "no enemy sees a spirit");
 
     // A spirit stays one after a reload.
@@ -130,7 +130,7 @@ fn a_healer_lifts_you_where_you_are_and_keeps_your_progress() {
 /// Talks a fallen player back onto their feet; returns what the healer said.
 fn lift(w: &mut World, who: usize) -> Vec<&'static str> {
     w.body.spirit = true;
-    w.body.at = HEALERS[who] + v2(1.2, 0.0);
+    w.body.at = MEADOW.healers[who] + v2(1.2, 0.0);
     let mut said = vec![];
     while w.body.spirit {
         w.step(Input { interact: true, ..Default::default() });
@@ -142,8 +142,10 @@ fn lift(w: &mut World, who: usize) -> Vec<&'static str> {
 
 #[test]
 fn no_enemy_can_see_a_healer() {
-    for f in World::new(1).foes {
-        assert!(HEALERS.iter().all(|h| h.dist(f.home) > f.foe.stats().sight + 1.0));
+    for f in World::new(1).foes.into_iter().chain(World::demo(World::new(1)).foes) {
+        assert!(
+            Land::at(f.home).healers.iter().all(|h| h.dist(f.home) > f.foe.stats().sight + 1.0)
+        );
     }
 }
 
@@ -151,7 +153,7 @@ fn no_enemy_can_see_a_healer() {
 fn blow_near_healer(foe: Foe, shape: Shape, side: f32) -> World {
     let mut w = duel(foe);
     let ahead = if shape == Shape::Slam { 1.5 } else { 2.5 };
-    w.foes[0].at = HEALERS[0] + v2(ahead, side);
+    w.foes[0].at = MEADOW.healers[0] + v2(ahead, side);
     w.foes[0].home = w.foes[0].at;
     w.body.at = w.foes[0].at + v2(-ahead - 1.6, 0.0);
     w.body.health = 1e4;
@@ -184,7 +186,7 @@ fn an_attack_on_the_player_also_hurts_a_healer_in_its_way() {
 fn enemies_leave_healers_alone() {
     let mut w = World::new(1);
     for f in &mut w.foes {
-        f.at = HEALERS[0] + v2(1.5, 0.0);
+        f.at = MEADOW.healers[0] + v2(1.5, 0.0);
         f.home = f.at;
     }
     for _ in 0..600 {
@@ -214,7 +216,7 @@ fn falling_without_a_healer_left_ends_the_game() {
     // A reload changes nothing, and the fire no longer helps.
     let text = serde_json::to_string(&w.save()).unwrap();
     let mut w = World::from_save(serde_json::from_str(&text).unwrap());
-    w.body.at = CAMP + v2(1.5, 0.0);
+    w.body.at = MEADOW.camp + v2(1.5, 0.0);
     w.step(Input { interact: true, ..Default::default() });
     assert!(w.over() && w.nearby().is_none());
     for _ in 0..100 {
@@ -253,7 +255,7 @@ fn leaning_on_healers_turns_their_advice_and_the_fire_sets_it_right() {
 
     let lies = w.unseen.lies;
     w.body.spirit = true;
-    w.body.at = CAMP + v2(1.5, 0.0);
+    w.body.at = MEADOW.camp + v2(1.5, 0.0);
     w.step(Input { interact: true, ..Default::default() });
     assert!(!w.body.spirit);
     assert_eq!(w.body.health, w.hero.max_health());
@@ -323,7 +325,7 @@ fn the_same_inputs_give_the_same_game() {
 #[test]
 fn the_warden_can_be_beaten_by_parrying_but_not_by_mashing() {
     let fight = |parries: bool| {
-        let mut w = World::new(5);
+        let mut w = World::demo(World::new(5));
         w.hero.level = 4;
         w.body.health = w.hero.max_health();
         w.foes.retain(|f| f.foe == Foe::Warden);
@@ -455,4 +457,203 @@ fn an_attack_hurts_most_in_its_middle_and_not_at_all_at_its_edge() {
         assert_eq!(lost[3], 0.0, "{foe:?}");
         println!("{foe:?} {lost:?}");
     }
+}
+
+/// The journey with one enemy standing `gap` to the right of the player.
+fn meet(foe: Foe, gap: f32) -> World {
+    let mut w = World::new(7);
+    w.foes.retain(|f| f.foe == foe);
+    w.foes.truncate(1);
+    w.body.at = v2(-9.0, -3.0);
+    w.body.facing = v2(1.0, 0.0);
+    w.foes[0].at = w.body.at + v2(gap, 0.0);
+    w.foes[0].home = w.foes[0].at;
+    w
+}
+
+fn swing(w: &mut World) {
+    w.step(Input { attack: true, ..Default::default() });
+    w.step(Input::default());
+}
+
+#[test]
+fn the_start_is_calm_and_the_warden_waits_in_the_test_level() {
+    let mut w = World::new(1);
+    w.hero.meals = 2;
+    w.step(Input::default());
+    assert_eq!(w.foes.len(), 6);
+    assert!(w.foes.iter().all(|f| f.foe != Foe::Warden && f.home.dist(NOONSTEAD.camp) > 10.0));
+    let before = serde_json::to_string(&w.save()).unwrap();
+    w.command(Command::Demo);
+    assert!(w.in_demo() && w.foes.iter().any(|f| f.foe == Foe::Warden));
+    w.hero.meals = 0;
+    w.events.clear();
+    w.command(Command::Save);
+    assert!(w.events.is_empty(), "the test level is never saved");
+    w.command(Command::Return);
+    assert_eq!(serde_json::to_string(&w.save()).unwrap(), before);
+}
+
+#[test]
+fn only_one_enemy_attacks_at_a_time() {
+    let mut w = World::demo(World::new(3));
+    w.foes.retain(|f| f.foe == Foe::Boar);
+    w.body.at = v2(-9.0, -3.0);
+    for (i, f) in w.foes.iter_mut().enumerate() {
+        f.at = w.body.at + v2(2.5, i as f32 - 1.0);
+        f.home = f.at;
+    }
+    let mut attacks = 0;
+    for _ in 0..60 * 12 {
+        w.body.health = 100.0;
+        w.step(Input::default());
+        let busy = |m: &Mood| matches!(m, Mood::Windup { .. } | Mood::Rushing { .. });
+        let now = w.foes.iter().filter(|f| busy(&f.mood)).count();
+        assert!(now < 2);
+        attacks += now;
+    }
+    assert!(attacks > 100);
+}
+
+#[test]
+fn three_quick_presses_make_a_chain_that_ends_all_around() {
+    let mut w = meet(Foe::Nodder, 2.0);
+    (w.foes[0].health, w.foes[0].max_health) = (1e4, 1e4);
+    w.foes[0].mood = Mood::Staggered { t: 99.0 };
+    let mut rounds = vec![];
+    for i in 0..70 {
+        w.step(Input { attack: i % 10 < 2 && i < 40, ..Default::default() });
+        for e in std::mem::take(&mut w.events) {
+            if let Event::Swing { round, .. } = e {
+                rounds.push(round);
+            }
+        }
+    }
+    assert_eq!(rounds[..3], [false, false, true], "{rounds:?}");
+    assert!(w.foes[0].at.dist(w.body.at) > 2.3, "the third blow pushes");
+}
+
+#[test]
+fn an_attack_out_of_a_dodge_cuts_through_and_ends_behind() {
+    let mut w = meet(Foe::Nodder, 5.0);
+    let health = w.foes[0].health;
+    w.step(Input { mv: v2(1.0, 0.0), dodge: true, ..Default::default() });
+    for _ in 0..10 {
+        w.step(Input::default());
+    }
+    swing(&mut w);
+    for _ in 0..40 {
+        w.step(Input::default());
+    }
+    assert!(w.foes[0].health < health);
+    assert!(w.body.at.x > w.foes[0].at.x);
+}
+
+#[test]
+fn different_moves_build_flow_and_being_hit_ends_it() {
+    let mut w = meet(Foe::Nodder, 1.5);
+    (w.foes[0].health, w.foes[0].max_health) = (1e4, 1e4);
+    w.foes[0].mood = Mood::Staggered { t: 99.0 };
+    for i in 0..60 {
+        w.step(Input { attack: i % 10 < 2, ..Default::default() });
+    }
+    assert_eq!(w.body.flow, 2, "chain blows, then the one all around");
+    let mut w2 = meet(Foe::Boar, 1.5);
+    w2.body.flow = 3;
+    w2.body.flow_left = 9.0;
+    for _ in 0..180 {
+        w2.step(Input::default());
+    }
+    assert!(w2.body.health < w2.hero.max_health());
+    assert_eq!(w2.body.flow, 0);
+}
+
+#[test]
+fn a_charging_boar_gets_stuck_on_what_stands_in_its_way() {
+    let mut w = meet(Foe::Boar, 3.0);
+    // The rock at -12, -1.5 is between them.
+    w.body.at = v2(-15.0, -1.5);
+    w.foes[0].at = v2(-9.5, -1.5);
+    w.foes[0].facing = v2(-1.0, 0.0);
+    w.foes[0].mood = Mood::Rushing { t: 0.0, landed: false, grazed: [false; 2] };
+    for _ in 0..30 {
+        w.step(Input::default());
+    }
+    assert!(w.events.iter().any(|e| matches!(e, Event::Crash { .. })));
+    assert!(matches!(w.foes[0].mood, Mood::Staggered { .. }));
+    assert_eq!(w.body.health, w.hero.max_health());
+}
+
+#[test]
+fn a_listener_hears_running_but_not_walking() {
+    let pass = |sprint: bool| {
+        let mut w = meet(Foe::Listener, 3.5);
+        for _ in 0..50 {
+            w.step(Input { mv: v2(0.0, 1.0), sprint, ..Default::default() });
+        }
+        w.foes[0].spot.is_some()
+    };
+    assert!(!pass(false));
+    assert!(pass(true));
+}
+
+#[test]
+fn a_crow_steals_a_meal_and_drops_it_when_hit() {
+    let mut w = meet(Foe::Crow, 2.0);
+    w.hero.meals = 2;
+    for _ in 0..600 {
+        w.step(Input::default());
+        if w.foes.first().is_some_and(|f| f.loot) {
+            break;
+        }
+    }
+    assert_eq!(w.hero.meals, 1);
+    w.foes[0].at = w.body.at + v2(1.2, 0.0);
+    w.foes[0].health = 1e4;
+    w.foes[0].mood = Mood::Staggered { t: 2.0 };
+    swing(&mut w);
+    for _ in 0..50 {
+        w.step(Input::default());
+    }
+    assert_eq!(w.hero.meals, 2);
+}
+
+#[test]
+fn a_nodder_gives_back_the_blow_it_was_hit_with() {
+    let mut w = meet(Foe::Nodder, 1.5);
+    for _ in 0..120 {
+        w.step(Input::default());
+    }
+    assert!(w.foes[0].learned.is_none() && w.body.health == w.hero.max_health());
+    w.step(Input { attack: true, ..Default::default() });
+    for _ in 0..60 {
+        w.step(Input { attack: true, ..Default::default() });
+    }
+    for _ in 0..30 {
+        w.step(Input::default());
+    }
+    assert_eq!(w.foes[0].learned, Some(Shape::Slam), "a charged blow");
+}
+
+#[test]
+fn blows_in_a_row_are_counted_and_never_stop_the_player() {
+    let mut w = meet(Foe::Nodder, 1.5);
+    (w.foes[0].health, w.foes[0].max_health) = (1e4, 1e4);
+    w.foes[0].mood = Mood::Staggered { t: 99.0 };
+    let mut told = vec![];
+    for i in 0..900 {
+        w.foes[0].at = w.body.at + w.body.facing * 1.2;
+        w.step(Input { attack: i % 10 < 2, mv: v2(1.0, 0.0), ..Default::default() });
+        assert!(w.body.moving > 0.5, "always on the move");
+        for e in std::mem::take(&mut w.events) {
+            if let Event::Combo { count } = e {
+                told.push(count);
+            }
+        }
+    }
+    assert_eq!(told[..2], [10, 25]);
+    for _ in 0..260 {
+        w.step(Input::default());
+    }
+    assert_eq!(w.body.combo, 0, "it ends soon after the last blow");
 }

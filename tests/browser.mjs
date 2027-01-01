@@ -121,6 +121,32 @@ try {
   await page.locator("#menu:not([open])").waitFor({ state: "attached" });
   await page.waitForTimeout(300);
 
+  // 3D and back, and in 3D forward is where the view looks.
+  const spot = () => page.evaluate(async () => JSON.parse((await import("./game.js")).view()).at);
+  await page.keyboard.press("v");
+  await page.locator("#viewButton[aria-pressed=true]").waitFor();
+  await page.evaluate(async () => { (await import("./input.js")).turn[0] = -Math.PI / 2; });
+  const from = await spot();
+  await page.keyboard.down("w");
+  await page.waitForTimeout(700);
+  await page.keyboard.up("w");
+  const to = await spot();
+  assert.ok(from[0] - to[0] > 1 && Math.abs(to[1] - from[1]) < 1, `3D walk went from ${from} to ${to}`);
+  await picture("3d");
+  await page.keyboard.press("v");
+  await page.locator("#viewButton[aria-pressed=false]").waitFor();
+
+  // A new character knows two abilities. The test level has them all.
+  assert.equal(await page.locator("#spells button:not([hidden])").count(), 2);
+  const level = async (name) => {
+    await page.keyboard.press("b");
+    await page.locator("#tab-Settings").click();
+    await page.getByRole("button", { name }).click();
+    await page.locator("#menu:not([open])").waitFor({ state: "attached" });
+  };
+  await level("Play the test level");
+  await page.locator("#spells button:nth-child(7):not([hidden])").waitFor({ state: "attached" });
+
   // Every ability button answers, and Y and Z are the same one.
   const resting = (n) => page.locator(`#spells button:nth-child(${n}).resting`).waitFor({ state: "attached" });
   for (const [key, n] of [["q", 1], ["t", 4], ["g", 5], ["z", 6], ["x", 7]]) {
@@ -134,6 +160,8 @@ try {
   await page.keyboard.press("r");
   await resting(3);
   await picture("abilities");
+  await level("Back to my journey");
+  await page.locator("#spells button:nth-child(7)[hidden]").waitFor({ state: "attached" });
 
   // Taking all red out with a curve takes it out of the picture; saving keeps it.
   await page.keyboard.press("F2");
@@ -151,7 +179,7 @@ try {
   let red;
   for (let i = 0; i < 20 && !((red = await reddest()) < 4); i++) await page.waitForTimeout(1000);
   assert.ok(red < 4, `red is still ${red}`);
-  const kept = () => page.evaluate(() => JSON.parse(localStorage.getItem("untitled-rpg.settings")).curves.r);
+  const kept = () => page.evaluate(() => JSON.parse(localStorage.getItem("untitled-rpg.settings")).mapCurves.r);
   assert.deepEqual(await kept(), [[0, 0], [255, 0]]);
   await picture("curves");
   await page.locator("#debug button", { hasText: "Reset all curves" }).click();
@@ -172,9 +200,9 @@ try {
   await page.keyboard.press("Escape");
   await page.locator("#debug").waitFor({ state: "hidden" });
   assert.deepEqual(await kept(), [[0, 0], [255, 255]]);
-  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("untitled-rpg.settings")).smear),
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("untitled-rpg.settings")).mapSmear),
     {
-      down: { channel: "g", size: 20.5, opacity: 0.95, saturation: 0.55, map: 0.15, colors: ["#1d1430", "#b68c2f", "#ffe3a8"] },
+      down: { channel: "g", size: 20.5, opacity: 0.95, saturation: 1, map: 0, colors: ["#1d1430", "#b68c2f", "#ffe3a8"] },
       across: { channel: "r", size: 10, opacity: 1, saturation: 0.5, map: 1, colors: ["#000000", "#008000", "#00ff00"] },
     });
 
@@ -225,12 +253,14 @@ try {
   await page.locator("#talk").waitFor({ state: "hidden" });
   assert.match(await health(), /^[1-9]/);
 
-  // Half healthy shows nothing. One blow from the mauler nearby turns the edges red.
+  // Half healthy shows nothing. The boars of the test level soon turn the edges red.
   assert.equal(await redness(), 0);
+  await level("Play the test level");
   await page.keyboard.down("d");
   await page.waitForFunction(() => Number(document.querySelector("#low").style.getPropertyValue("--low")) > 0, null, { timeout: 90_000 });
   await page.keyboard.up("d");
   await picture("low-health");
+  await level("Back to my journey");
 
   // Falling with no healer left ends the game; F starts a new one.
   await page.evaluate(() => {

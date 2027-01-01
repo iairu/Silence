@@ -10,11 +10,8 @@
 //! a healer who stands in it. Healers do not come back, and falling with none
 //! left ends the game. Nothing counts them on the screen.
 
-use crate::math::{V2, v2};
 use serde::{Deserialize, Serialize};
 
-/// Both are out of sight of every enemy.
-pub const HEALERS: [V2; 2] = [v2(6.5, 15.8), v2(2.5, -15.8)];
 pub const HEALER_SIZE: f32 = 0.5;
 
 /// Each piece of advice, true and false. All of it can be checked by playing.
@@ -32,8 +29,8 @@ const ADVICE: [[&str; 2]; 4] = [
         "A guard only stops what you are facing. Never let one get behind you.",
     ],
     [
-        "The Warden opens with a charge, and strikes the ground right after.",
-        "The Warden opens by striking the ground, and charges right after.",
+        "The straw one with a hand at its ear is blind. Walk past it, and do it softly.",
+        "The straw one with a hand at its ear is deaf. Run past it before it looks up.",
     ],
 ];
 
@@ -107,7 +104,7 @@ impl Unseen {
     }
 
     pub fn anyone(&self) -> bool {
-        (0..HEALERS.len()).any(|who| self.lives(who))
+        (0..2).any(|who| self.lives(who))
     }
 
     /// The living recover while the player rests. The dead stay dead.

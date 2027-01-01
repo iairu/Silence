@@ -13,8 +13,8 @@ use rpg_core::Event;
 use rpg_core::abilities::{CAST_TIME, LEAP_TIME, MEND, SPIN, SPIN_REACH, SPIN_TIME, WARD};
 use rpg_core::combat::{Shape, Zone, moves, strength};
 use rpg_core::enemy::{Enemy, Foe, Mood};
-use rpg_core::healer::HEALERS;
 use rpg_core::items::{FIRST, Kind, Rarity};
+use rpg_core::land::{MEADOW, NOONSTEAD, Prop};
 use rpg_core::math::V2;
 use rpg_core::player::Act;
 use rpg_core::who::Who;
@@ -67,6 +67,9 @@ pub struct Kit {
     rarity: [Handle<StandardMaterial>; 4],
     paint: HashMap<&'static str, Handle<BlobMaterial>>,
 }
+
+const FOES: [Foe; 7] =
+    [Foe::Boar, Foe::Spitter, Foe::Mauler, Foe::Warden, Foe::Crow, Foe::Listener, Foe::Nodder];
 
 const PAINTS: [&str; 26] = [
     "cloth", "skin", "steel", "wood", "boar", "spitter", "mauler", "warden", "dark", "bone",
@@ -163,7 +166,6 @@ fn prepare(
     mut meshes: ResMut<Assets<Mesh>>,
     mut plain: ResMut<Assets<StandardMaterial>>,
     paint: Res<Paint>,
-    game: Res<Game>,
     mut cast: ResMut<Cast>,
 ) {
     let mut see_through = |c: Color| {
@@ -190,7 +192,7 @@ fn prepare(
         warn_soft: see_through(Color::srgba(1.0, 0.45, 0.1, 0.38)),
         fade: see_through(Color::WHITE),
         blast: meshes.add(gradient(Zone { long: 0.0, reach: 1.0 }, &[0.0], 0.0, heat)),
-        zones: [Foe::Boar, Foe::Spitter, Foe::Mauler, Foe::Warden]
+        zones: FOES
             .into_iter()
             .flat_map(|foe| foe.stats().pattern.iter().map(move |&shape| (foe, shape)))
             .map(|(foe, shape)| {
@@ -211,7 +213,8 @@ fn prepare(
         ],
         paint: PAINTS.iter().map(|&n| (n, paint.get(n))).collect(),
     };
-    for (at, _) in game.rules.chests() {
+    let lands = [&MEADOW, &NOONSTEAD];
+    for (at, _, _) in lands.iter().flat_map(|l| l.chests) {
         let mut lid = Entity::PLACEHOLDER;
         let root = commands
             .spawn((Stands(at), Secret))
@@ -223,8 +226,16 @@ fn prepare(
             .id();
         cast.chests.push((root, lid));
     }
-    for at in HEALERS {
+    for at in lands.iter().flat_map(|l| l.healers) {
         cast.healers.push(spawn_healer(&mut commands, &kit, at));
+    }
+    for (_, at, _) in lands.iter().flat_map(|l| l.things()).filter(|p| p.0 == Prop::Scarecrow) {
+        let arms = ("slab", "tan", [0.0, 1.7, 0.0], [1.7, 0.16, 0.16]);
+        commands.spawn(Stands(at)).with_children(|p| {
+            for (mesh, paint, at, scale) in SCARECROW.into_iter().chain([arms]) {
+                p.spawn(kit.part(mesh, paint, at, scale));
+            }
+        });
     }
     commands.insert_resource(kit);
 }
@@ -375,16 +386,19 @@ fn draw_player(
     // The arm: `turn` swings it round the body, `raise` lifts the weapon.
     let (mut turn, mut raise) = (0.9, 0.35);
     match b.act {
-        Act::Light { t, wide, .. } => {
+        Act::Light { t, blow, .. } => {
             let k = (t / full.light_time).min(1.0);
             let sweep = 1.0 - (1.0 - k).powi(3);
             if kind == Kind::Bow {
                 (turn, raise) = (0.0, 0.0);
             } else {
-                turn = 1.5 - 3.0 * sweep;
+                // There, back again, and then all the way round.
+                turn = if blow == 1 { 3.0 * sweep - 1.5 } else { 1.5 - 3.0 * sweep };
                 raise = 0.0;
-                if wide {
+                lean = Quat::from_rotation_x(0.16 * (PI * k).sin());
+                if blow == 2 {
                     lean = Quat::from_rotation_y(-TAU * sweep);
+                    lift = 0.22 * (PI * k).sin();
                 }
             }
         }
@@ -401,6 +415,12 @@ fn draw_player(
             (turn, raise) =
                 if kind == Kind::Bow { (0.0, 0.0) } else { (0.3 - 0.3 * k, 2.3 - 2.5 * k) };
             squash = Vec3::new(1.05, 0.95, 1.12);
+        }
+        Act::Dash { .. } | Act::Follow { .. } => {
+            lean = Quat::from_rotation_x(0.45);
+            squash = Vec3::new(0.88, 0.92, 1.25);
+            (turn, raise) = (0.1, 0.1);
+            lift = 0.05;
         }
         Act::Dodge { t, .. } => {
             lean = Quat::from_rotation_x(TAU * (t / rpg_core::combat::DODGE_TIME).min(1.0));
@@ -457,6 +477,9 @@ fn draw_player(
     if let Ok(mut m) = transforms.get_mut(rig.arm) {
         let goal = Quat::from_rotation_y(turn) * Quat::from_rotation_x(-raise);
         m.rotation = m.rotation.slerp(goal, 1.0 - (-40.0 * time.delta_secs()).exp());
+        // Flow shows only on the character: the weapon grows with every step.
+        let size = Vec3::splat(1.0 + 0.07 * b.flow as f32);
+        m.scale = m.scale.lerp(size, 1.0 - (-12.0 * time.delta_secs()).exp());
     }
 }
 
@@ -587,7 +610,9 @@ fn draw_healers(
         look.pale += (goal - look.pale).clamp(-step, step);
     }
     let ease = 1.0 - (-6.0 * time.delta_secs()).exp();
-    for (who, (&at, &(body, light))) in HEALERS.iter().zip(&cast.healers).enumerate() {
+    let land = game.rules.land();
+    let skip = if NOONSTEAD.holds(game.rules.body.at) { 2 } else { 0 };
+    for (who, (&at, &(body, light))) in land.healers.iter().zip(&cast.healers[skip..]).enumerate() {
         let lives = game.rules.unseen.lives(who);
         flinch[who] = (flinch[who] - time.delta_secs() * 3.0).max(0.0);
         if let Ok((mut m, mut v)) = parts.get_mut(body) {
@@ -628,6 +653,9 @@ fn spawn_foe(commands: &mut Commands, kit: &Kit, f: &Enemy) -> Rig {
         Foe::Spitter => 1.9,
         Foe::Mauler => 2.5,
         Foe::Warden => 4.2,
+        Foe::Crow => 2.1,
+        Foe::Listener => 2.9,
+        Foe::Nodder => 2.2,
     };
     let root = commands
         .spawn((Stands(f.at), Secret))
@@ -640,6 +668,9 @@ fn spawn_foe(commands: &mut Commands, kit: &Kit, f: &Enemy) -> Rig {
                         Foe::Spitter => spitter(p, kit),
                         Foe::Mauler => mauler(p, kit),
                         Foe::Warden => warden(p, kit),
+                        Foe::Crow => crow(p, kit),
+                        Foe::Listener => listener(p, kit),
+                        Foe::Nodder => nodder(p, kit),
                     };
                 })
                 .id();
@@ -770,6 +801,73 @@ fn fists(p: &mut ChildSpawnerCommands, kit: &Kit, paint: &str, y: f32, x: f32, k
         .id()
 }
 
+/// Wings are the arm: they beat with it.
+fn crow(p: &mut ChildSpawnerCommands, kit: &Kit) -> Entity {
+    p.spawn(kit.part("ball", "dark", [0.0, 1.0, 0.0], [0.24, 0.22, 0.42]));
+    p.spawn(kit.part("ball", "dark", [0.0, 1.16, 0.38], [0.18; 3]));
+    p.spawn(turned(
+        kit.part("cone", "gold", [0.0, 1.12, 0.62], [0.1, 0.26, 0.1]),
+        Quat::from_rotation_x(FRAC_PI_2),
+    ));
+    eyes(p, kit, 1.22, 0.5, 0.1, 0.05);
+    p.spawn(kit.part("slab", "navy", [0.0, 1.0, -0.5], [0.24, 0.05, 0.4]));
+    p.spawn((Transform::from_xyz(0.0, 1.08, 0.0), Visibility::default()))
+        .with_children(|p| {
+            for s in [-1.0, 1.0] {
+                p.spawn(turned(
+                    kit.part("slab", "navy", [0.55 * s, 0.1, -0.05], [0.85, 0.05, 0.42]),
+                    Quat::from_rotation_z(0.25 * s),
+                ));
+            }
+        })
+        .id()
+}
+
+/// A scarecrow on its post. An ordinary one holds out both arms.
+const SCARECROW: [(&str, &str, [f32; 3], [f32; 3]); 7] = [
+    ("slab", "wood", [0.0, 0.8, 0.0], [0.13, 1.6, 0.13]),
+    ("ball", "tan", [0.0, 1.45, 0.0], [0.36, 0.48, 0.28]),
+    ("ball", "cream", [0.0, 2.08, 0.05], [0.27, 0.27, 0.25]),
+    ("slab", "brown", [0.0, 2.3, 0.02], [0.85, 0.07, 0.75]),
+    ("cone", "brown", [0.0, 2.52, 0.0], [0.5, 0.45, 0.5]),
+    ("dot", "dark", [-0.1, 2.12, 0.28], [0.05, 0.05, 0.03]),
+    ("dot", "dark", [0.1, 2.12, 0.28], [0.05, 0.05, 0.03]),
+];
+
+/// The same, but for the eyes, which it does not have, and the hand at its ear.
+fn listener(p: &mut ChildSpawnerCommands, kit: &Kit) -> Entity {
+    for (mesh, paint, at, scale) in &SCARECROW[..5] {
+        p.spawn(kit.part(mesh, paint, *at, *scale));
+    }
+    p.spawn(turned(
+        kit.part("pill", "tan", [0.52, 1.78, 0.0], [0.15, 0.3, 0.15]),
+        Quat::from_rotation_z(0.5),
+    ));
+    p.spawn(kit.part("ball", "cream", [0.38, 2.12, 0.05], [0.13, 0.17, 0.11]));
+    p.spawn((Transform::from_xyz(-0.35, 1.7, 0.0), Visibility::default()))
+        .with_children(|p| {
+            p.spawn(kit.part("slab", "tan", [-0.15, -0.25, 0.1], [0.2, 0.7, 0.2]));
+            p.spawn(kit.part("ball", "wood", [-0.15, -0.7, 0.14], [0.3; 3]));
+        })
+        .id()
+}
+
+/// Round and patient. Its heavy head nods at whatever it learns.
+fn nodder(p: &mut ChildSpawnerCommands, kit: &Kit) -> Entity {
+    p.spawn(kit.part("ball", "teal", [0.0, 0.7, 0.0], [0.62, 0.7, 0.55]));
+    for s in [-1.0, 1.0] {
+        p.spawn(kit.part("pill", "dark", [0.28 * s, 0.14, 0.05], [0.22, 0.16, 0.28]));
+        p.spawn(kit.part("pill", "teal", [0.62 * s, 0.75, 0.15], [0.18, 0.3, 0.18]));
+    }
+    p.spawn((Transform::from_xyz(0.0, 1.3, 0.05), Visibility::default()))
+        .with_children(|p| {
+            p.spawn(kit.part("ball", "cream", [0.0, 0.25, 0.1], [0.48, 0.4, 0.42]));
+            eyes(p, kit, 0.3, 0.46, 0.18, 0.09);
+            p.spawn(kit.part("slab", "dark", [0.0, 0.08, 0.5], [0.3, 0.05, 0.05]));
+        })
+        .id()
+}
+
 fn warden(p: &mut ChildSpawnerCommands, kit: &Kit) -> Entity {
     p.spawn(kit.part("ball", "warden", [0.0, 1.55, -0.1], [1.35, 1.35, 1.15]));
     p.spawn(kit.part("ball", "bone", [0.0, 2.5, 0.75], [0.62, 0.6, 0.42]));
@@ -851,6 +949,26 @@ fn draw_foes(
                 lean = -0.45 + 0.06 * (now * 18.0).sin();
                 squash.y = 0.9;
             }
+            Mood::Flee { .. } => lift = 0.6,
+        }
+        match f.foe {
+            // Always in the air, except when knocked down. Low when it swoops.
+            Foe::Crow => {
+                lift = match f.mood {
+                    Mood::Flee { t } => (3.0 - t) * 1.6,
+                    Mood::Rushing { .. } => -0.3,
+                    Mood::Staggered { .. } => -0.75,
+                    _ => 0.35 + 0.12 * (now * 3.0 + f.id as f32).sin(),
+                };
+                arm = if look.calm { 0.0 } else { 0.5 * (now * 16.0 + f.id as f32).sin() };
+            }
+            // It nods once it has learned something, and then knows it.
+            Foe::Nodder if f.learned.is_some() && f.mood == Mood::Chase => {
+                arm = 0.35 * (now * 5.0).sin().max(0.0);
+            }
+            // Until it hears something it is a scarecrow.
+            Foe::Listener if f.mood == Mood::Idle => squash.y = 1.0,
+            _ => {}
         }
         // No bar shows their health either: the badly hurt sag.
         if f.health < f.max_health * 0.35 {
@@ -1013,8 +1131,10 @@ fn draw_loot(
             .id();
         cast.loot.insert(d.id, e);
     }
+    // Two chests in the meadow, then two around the town.
+    let skip = if NOONSTEAD.holds(game.rules.body.at) { 2 } else { 0 };
     let open: Vec<bool> = game.rules.chests().map(|c| c.1).collect();
-    for ((_, lid), open) in cast.chests.iter().zip(open) {
+    for ((_, lid), open) in cast.chests[skip..].iter().zip(open) {
         if let Ok(mut t) = transforms.get_mut(*lid) {
             let (at, tilt) = if open {
                 (Vec3::new(0.0, 0.9, -0.42), -1.3)
@@ -1047,12 +1167,28 @@ fn start_effects(mut commands: Commands, kit: Res<Kit>, game: Res<Game>) {
     };
     for e in &game.events {
         match e {
-            Event::Swing { heavy } => {
+            Event::Swing { heavy, round } => {
                 let m = game.rules.hero.moves();
                 if !m.ranged {
                     let reach = if *heavy { m.heavy_reach } else { m.light_reach };
-                    put(&kit.fan, &kit.glow, b.at, angle, reach * 0.7, reach, 0.14);
+                    let life = 0.14 + 0.04 * b.flow as f32;
+                    if *round {
+                        put(&kit.disc, &kit.glow, b.at, 0.0, reach * 0.5, reach + 0.4, life);
+                        put(&kit.ring, &kit.glow, b.at, 0.0, reach * 0.5, reach + 0.6, life + 0.1);
+                    } else {
+                        put(&kit.fan, &kit.glow, b.at, angle, reach * 0.7, reach, life);
+                    }
+                    // In flow every stroke leaves a second, brighter one behind.
+                    if b.flow >= 2 {
+                        put(&kit.fan, &kit.glow, b.at, angle, reach * 0.4, reach, life * 1.6);
+                    }
                 }
+            }
+            Event::Dash => put(&kit.fan, &kit.glow, b.at, angle + PI, 0.5, 2.0, 0.3),
+            Event::Flow => put(&kit.ring, &kit.glow, b.at, 0.0, 2.4, 0.5, 0.35),
+            Event::Crash { at } => {
+                put(&kit.ring, &kit.glow, *at, 0.0, 0.5, 2.2, 0.35);
+                put(&kit.disc, &kit.glow, *at, 0.0, 0.4, 1.2, 0.2);
             }
             Event::Hit { at, heavy, .. } => {
                 put(&kit.ring, &kit.glow, *at, 0.0, 0.3, if *heavy { 1.8 } else { 1.0 }, 0.18)
@@ -1073,7 +1209,7 @@ fn start_effects(mut commands: Commands, kit: Res<Kit>, game: Res<Game>) {
             }
             Event::Died { at, .. } => put(&kit.disc, &kit.glow, *at, PI, 0.9, 0.05, 0.3),
             Event::HealerHurt { who, .. } => {
-                put(&kit.ring, &kit.warn_soft, HEALERS[*who], 0.0, 0.5, 1.8, 0.3)
+                put(&kit.ring, &kit.warn_soft, game.rules.land().healers[*who], 0.0, 0.5, 1.8, 0.3)
             }
             Event::Lifted { at } => put(&kit.ring, &kit.glow, *at, 0.0, 3.0, 0.4, 0.5),
             Event::Cast { ability: SPIN, at } => {
