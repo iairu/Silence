@@ -5,6 +5,7 @@ import * as input from "./input.js";
 import * as menu from "./menu.js";
 import * as debug from "./debug.js";
 import * as tones from "./tones.js";
+import { warmUp } from "./warm.js";
 import * as places from "./places.js";
 import * as zones from "./zones.js";
 import * as title from "./title.js";
@@ -870,38 +871,6 @@ async function pixels(src) {
   return [picture.width, new Uint8Array(pen.getImageData(0, 0, picture.width, picture.height).data.buffer)];
 }
 
-/// The graphics card translates every shader once, and the page would stand still for it.
-/// So all of them are translated here first, in the background, where the browser can do
-/// that, and the game then finds them ready. `tell` gets the share that is done.
-async function warmUp(tell) {
-  const gl = new OffscreenCanvas(1, 1).getContext("webgl2");
-  const ready = gl?.getExtension("KHR_parallel_shader_compile");
-  if (!ready) return;
-  const { parts, programs } = await (await fetch("shaders.json")).json();
-  const shader = (kind) => (n) => {
-    const s = gl.createShader(kind);
-    gl.shaderSource(s, parts[n]);
-    gl.compileShader(s);
-    return s;
-  };
-  const all = [];
-  for (const [vertex, fragment] of programs) {
-    const p = gl.createProgram();
-    gl.attachShader(p, shader(gl.VERTEX_SHADER)(vertex));
-    gl.attachShader(p, shader(gl.FRAGMENT_SHADER)(fragment));
-    gl.linkProgram(p);
-    all.push(p);
-    await new Promise((r) => setTimeout(r));
-  }
-  for (const end = performance.now() + 12000; performance.now() < end;) {
-    const done = all.filter((p) => gl.getProgramParameter(p, ready.COMPLETION_STATUS_KHR)).length;
-    tell(done / all.length);
-    if (done === all.length) break;
-    await new Promise((r) => setTimeout(r, 40));
-  }
-  gl.getExtension("WEBGL_lose_context")?.loseContext();
-}
-
 async function boot() {
   if (!document.createElement("canvas").getContext("webgl2")) {
     throw new Error("This browser has no WebGL 2, which the game needs to draw.");
@@ -912,14 +881,17 @@ async function boot() {
   // that as it took the last time.
   const share = { drawings: 0, game: 0, shaders: 0 };
   const building = lasted("build", 3000);
-  const counted = Math.min(0.75, Math.max(0.35, 1 - building / (building + lasted("fetch", 4000))));
-  const tell = (part, done) => {
-    share[part] = done;
-    const sum = 0.25 * share.drawings + 0.5 * share.game + 0.25 * share.shaders;
-    if (sum < 1) places.progress(counted * sum);
-    else places.progress(0.98, building, true);
-  };
+  const fetching = lasted("fetch", 8000);
+  const counted = Math.min(0.85, Math.max(0.35, 1 - building / (building + fetching)));
   const began = performance.now();
+  const show = () => {
+    // A large shader takes seconds, and the bar goes on slowly in the meantime.
+    const waited = 0.97 * (1 - Math.exp(-2 * (performance.now() - began) / fetching));
+    const sum = 0.15 * share.drawings + 0.35 * share.game + 0.5 * Math.max(share.shaders, waited);
+    places.progress(counted * Math.min(0.99, sum));
+  };
+  const tell = (part, done) => { share[part] = done; show(); };
+  const creeping = setInterval(show, 300);
   await places.first(place(), DRAWINGS);
   const download = async (cache) => {
     const answer = await fetch(new URL("game_bg.wasm", import.meta.url), { cache });
@@ -942,9 +914,11 @@ async function boot() {
     // A browser whose own store is full breaks off. Then it goes without that store.
     download("default").catch(() => download("no-store")),
     ...["400 1rem Gaegu", "700 1rem Gaegu", "700 1rem 'Gaegu as drawn'"].map((f) => document.fonts.load(f)),
-    warmUp((done) => tell("shaders", done)).catch(() => {}).then(() => tell("shaders", 1)),
+    warmUp($("#game"), (done, all) => tell("shaders", done / all)).catch((e) => console.warn("shaders:", e)).then(() => tell("shaders", 1)),
     ...pictures.map((d) => places.fetched(d).then(() => tell("drawings", ++drawn / pictures.length))),
   ]);
+  clearInterval(creeping);
+  places.progress(0.98, building, true);
   lasted("fetch", 0, performance.now() - began);
   const built = performance.now();
   await places.moving();
