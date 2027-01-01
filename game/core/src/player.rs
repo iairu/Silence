@@ -1,6 +1,7 @@
 use crate::combat::{Moves, Shape, moves};
 use crate::fish::Caught;
 use crate::items::{FIRST, Item, Rarity, Slot, Trait};
+use crate::laws::{Bound, Must, Whoever};
 use crate::math::{V2, v2};
 use crate::past::{Past, Story};
 use crate::seeds::Seed;
@@ -45,6 +46,9 @@ pub struct Hero {
     pub catch: Vec<Caught>,
     #[serde(default)]
     pub fished: u32,
+    /// Two slips put together, ready to be nailed up.
+    #[serde(default)]
+    pub law: Option<(Whoever, Must)>,
 }
 
 impl Hero {
@@ -77,6 +81,7 @@ impl Hero {
             tool: None,
             catch: vec![],
             fished: 0,
+            law: None,
         }
     }
 
@@ -256,6 +261,8 @@ pub struct Body {
     pub hot: u8,
     /// Blows landed since the last third one.
     pub tally: u32,
+    /// What a law has done to the player.
+    pub bound: Bound,
     /// Leftover push from one's own kick.
     pub push: V2,
     /// Seconds of quicker movement after a landed blow. It starts with a tiny drag.
@@ -311,6 +318,7 @@ impl Body {
             last: None,
             combo: 0,
             tally: 0,
+            bound: Bound::default(),
             haste: 1.0,
             hot: 0,
             push: V2::default(),

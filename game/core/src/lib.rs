@@ -10,6 +10,7 @@ pub mod forks;
 pub mod healer;
 pub mod items;
 pub mod land;
+pub mod laws;
 pub mod leaving;
 pub mod math;
 pub mod past;

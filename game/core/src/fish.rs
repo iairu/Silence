@@ -277,6 +277,11 @@ impl World {
     /// With a tool in the hand the attack button fishes. Returns what is left to do for the
     /// rest of the body.
     pub(crate) fn fish(&mut self, mut input: Input) -> Input {
+        if self.body.bound.sent > 0.0 && !self.body.spirit {
+            // A law sends them home, and the legs obey.
+            let way = (self.land().camp - self.body.at).norm();
+            input = Input { mv: way, ..Input::default() };
+        }
         self.scared = (self.scared - STEP).max(0.0);
         self.tip = self.tip.map(|t| (t.0, t.1 - STEP)).filter(|t| t.1 > 0.0);
         let tool = self.hero.tool.as_ref().map(|t| t.kind).filter(|_| !self.body.spirit);

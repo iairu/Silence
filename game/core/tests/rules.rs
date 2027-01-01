@@ -1082,6 +1082,9 @@ fn only_a_held_blow_strikes_townsfolk_and_they_remember_it() {
     assert_eq!(sorry.talk.as_ref().unwrap().asks.len(), 2);
     sorry.command(Command::Answer { n: 1 });
     for _ in 0..2 {
+        // Whoever stays by the fire would close their eyes and practise instead.
+        sorry.body.at = sorry.land().camp + v2(6.0, 0.0);
+        sorry.step(WALK);
         sorry.body.at = sorry.land().camp;
         sorry.step(Input { interact: true, ..WALK });
     }
@@ -1247,6 +1250,18 @@ fn out_of_reach(part: usize) -> Vec<String> {
                 let path: Vec<_> = path.map(|p| format!("{:.1},{:.1}", p.x, p.y)).collect();
                 println!("{} {:?} {}", q.id, at - land.mid, path.join(" "));
             }
+        }
+    }
+    for (slip, place, at) in slips() {
+        let land = Land::named(place).unwrap();
+        if land.index() % 4 != part {
+            continue;
+        }
+        let ways = known.entry(&land.id).or_insert_with(|| walkable(land));
+        let start = land.camp + v2(1.8, 0.6);
+        let near = |c: &(i32, i32)| (start + v2(c.0 as f32, c.1 as f32) * 0.4).dist(*at) < 1.5;
+        if !ways.keys().any(near) {
+            lost.push(format!("{slip:?} in {place}"));
         }
     }
     lost
@@ -2605,4 +2620,133 @@ fn the_great_old_fish_wants_bait_and_comes_only_once() {
         w.line = None;
     }
     assert_eq!(great, [0, 1]);
+}
+
+use rpg_core::laws::{MUST, Must, Nailed, WHO, Whoever, slips};
+
+/// Drummer's Ditch with this law beside the player, and one enemy some steps east of them.
+fn ruled(foe: Foe, who: Whoever, must: Must, gap: f32) -> World {
+    let mut w = World::new(4);
+    go_to(&mut w, "kingsrest-twain");
+    w.foes.truncate(1);
+    let at = (0..400)
+        .map(|i| w.land().mid + V2::from_angle(i as f32 * 2.4) * (i as f32).sqrt())
+        .find(|p| {
+            (-4..8)
+                .all(|k| keep_out(*p + v2(k as f32, 0.0), 1.2).dist(*p + v2(k as f32, 0.0)) < 0.01)
+        })
+        .expect("open ground");
+    w.body.at = at;
+    w.foes[0] = Enemy::new(1, foe, at + v2(gap, 0.0), 1.0);
+    w.foes[0].mood = Mood::Chase;
+    w.foes[0].facing = v2(-1.0, 0.0);
+    w.body.facing = v2(1.0, 0.0);
+    w.heard.nailed = vec![Nailed { place: w.land().id.clone(), at, who, must }];
+    w
+}
+
+#[test]
+fn a_law_needs_two_slips_a_nail_and_something_to_hang_on() {
+    let mut w = World::new(4);
+    for (slip, place, at) in slips() {
+        go_to(&mut w, place);
+        w.foes.clear();
+        w.body.at = *at;
+        assert_eq!(w.nearby(), Some("Take the slip of paper"), "{slip:?} in {place}");
+        w.step(Input { interact: true, ..WALK });
+        assert!(w.heard.slips.contains(slip));
+    }
+    assert_eq!(w.heard.slips.len(), 16);
+    go_to(&mut w, "twain");
+    let law = Some((Whoever::Runs, Must::Sit));
+    w.command(Command::Law { law });
+    // In the open there is nothing to hammer it to.
+    w.body.at = w.land().camp + v2(3.0, 0.0);
+    let tree = w.land().boxes[0].at;
+    let side = (0..64).map(|i| V2::from_angle(i as f32 * 0.1));
+    let (at, way) = side
+        .flat_map(|d| (0..60).map(move |k| (tree + d * (0.25 * k as f32), d * -1.0)))
+        .find(|(p, _)| keep_out(*p, 0.5).dist(*p) < 0.01)
+        .unwrap();
+    w.body.at = at;
+    for i in 0..100 {
+        w.step(Input { attack: i < 60, aim: Some(way), ..WALK });
+    }
+    assert!(w.hero.law.is_none() && w.laws().count() == 1, "{:?}", w.heard.nailed);
+    // Another one takes the only nail.
+    w.command(Command::Law { law: Some((Whoever::Tallest, Must::Jump)) });
+    for i in 0..100 {
+        w.step(Input { attack: i < 60, aim: Some(way), ..WALK });
+    }
+    assert_eq!(w.laws().map(|l| l.must).collect::<Vec<_>>(), [Must::Jump]);
+    let mut w = World::from_save(w.save());
+    assert_eq!(w.laws().count(), 1);
+    w.body.at = at;
+    for i in 0..30 {
+        w.step(Input { attack: i == 0, aim: Some(way), ..WALK });
+    }
+    assert_eq!(w.laws().count(), 0);
+}
+
+#[test]
+fn everybody_obeys_and_so_does_whoever_wrote_it() {
+    // A boar that runs sits down in the middle of its charge.
+    let mut w = ruled(Foe::Boar, Whoever::Runs, Must::Sit, 4.0);
+    let health = w.body.health;
+    let sat = (0..240).any(|_| {
+        w.step(Input::default());
+        matches!(w.foes[0].mood, Mood::Staggered { .. })
+    });
+    assert!(sat && w.body.health == health);
+    // And so does the player.
+    let mut w = ruled(Foe::Boar, Whoever::Runs, Must::Sit, 30.0);
+    for _ in 0..5 {
+        w.step(Input { mv: v2(0.0, 1.0), sprint: true, ..WALK });
+    }
+    assert!(matches!(w.body.act, Act::Hurt { .. }));
+    // Elsewhere paper is only paper.
+    let mut w = ruled(Foe::Boar, Whoever::Runs, Must::Sit, 30.0);
+    w.heard.nailed[0].place = "noonstead".into();
+    w.step(Input { mv: v2(0.0, 1.0), sprint: true, ..WALK });
+    assert!(matches!(w.body.act, Act::Free));
+}
+
+#[test]
+fn every_law_does_what_it_says() {
+    for who in WHO {
+        for must in MUST {
+            for foe in [Foe::Boar, Foe::Mauler, Foe::Crow, Foe::Even] {
+                let mut w = ruled(foe, who, must, 3.0);
+                let mut obeyed = 0;
+                for i in 0..60 * 12 {
+                    let mv = v2(((i / 60) as f32).cos(), ((i / 60) as f32).sin());
+                    w.body.health = 100.0;
+                    w.step(Input { mv, attack: i % 90 < 3, sprint: i % 300 < 90, ..WALK });
+                    assert!(w.body.at.x.is_finite());
+                    obeyed +=
+                        w.events.drain(..).filter(|e| matches!(e, Event::Obeyed { .. })).count();
+                }
+                assert!(obeyed < 30, "{who:?} {must:?} {foe:?}: {obeyed}");
+                if who != Whoever::OutOfLine && foe == Foe::Mauler && who != Whoever::OnTheLeft {
+                    assert!(obeyed > 0, "{who:?} {must:?} {foe:?}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_blow_for_the_tallest_is_a_blow_for_the_next_one() {
+    let mut w = ruled(Foe::Mauler, Whoever::Tallest, Must::Copy, 1.6);
+    let at = w.foes[0].at + v2(2.5, 0.0);
+    let mut small = Enemy::new(2, Foe::Crow, at, 1.0);
+    small.mood = Mood::Chase;
+    w.foes.push(small);
+    let before = w.foes[1].health;
+    w.step(WALK);
+    w.step(Input { attack: true, aim: Some(v2(1.0, 0.0)), ..WALK });
+    for _ in 0..20 {
+        w.step(WALK);
+    }
+    assert!(w.foes.len() < 2 || w.foes[1].health < before);
 }

@@ -337,6 +337,8 @@ pub struct Enemy {
     pub pack: u8,
     /// How often a Notekeeper was hit with each move.
     pub notes: Vec<(Move, u8)>,
+    /// What a law has done to it.
+    pub bound: crate::laws::Bound,
 }
 
 impl Enemy {
@@ -368,6 +370,7 @@ impl Enemy {
             gift: Gift::Kept,
             pack: 0,
             notes: vec![],
+            bound: Default::default(),
         }
     }
 
