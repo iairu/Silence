@@ -147,6 +147,9 @@ pub struct Person {
     /// The part of the town whose name they know.
     #[serde(default)]
     pub part: String,
+    /// They only come once nothing is left on the road that bites.
+    #[serde(default)]
+    pub after: bool,
 }
 
 /// What the picture needs and the rules do not.

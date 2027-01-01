@@ -112,8 +112,225 @@ fn ruts(deep: f32) -> Vec<Piece> {
         .collect()
 }
 
+/// What lies there on a small errand, by the word it has for it.
+fn shown(what: &str, i: usize) -> Vec<Piece> {
+    let paint = ["crimson", "teal", "gold", "violet"][i % 4];
+    let mut out = vec![];
+    match what {
+        "apple" => {
+            out.push(post(1.3, "trunk"));
+            for (x, y, z) in [(0.0, 1.55, 0.0), (0.3, 1.35, 0.1), (-0.28, 1.4, -0.1)] {
+                out.push(("ball", "green", [x, y, z], [0.34, 0.26, 0.32]));
+                out.push(("dot", "crimson", [x + 0.1, y - 0.16, z + 0.28], [0.08, 0.08, 0.08]));
+            }
+        }
+        "barrel" => out.extend([
+            ("stick", "wood", [0.0, 0.45, 0.0], [0.72, 0.45, 0.72]),
+            ("stick", "steel", [0.0, 0.2, 0.0], [0.76, 0.04, 0.76]),
+            ("stick", "steel", [0.0, 0.7, 0.0], [0.76, 0.04, 0.76]),
+        ]),
+        "basket" => out.extend([
+            ("stick", "straw", [0.0, 0.2, 0.0], [0.5, 0.2, 0.5]),
+            ("dot", "cream", [0.0, 0.38, 0.0], [0.2, 0.08, 0.2]),
+            ("slab", "straw", [0.0, 0.62, 0.0], [0.46, 0.04, 0.05]),
+        ]),
+        "bell" => out.extend([
+            ("slab", "wood", [-0.4, 0.7, 0.0], [0.1, 1.4, 0.1]),
+            ("slab", "wood", [0.4, 0.7, 0.0], [0.1, 1.4, 0.1]),
+            ("slab", "wood", [0.0, 1.42, 0.0], [1.0, 0.1, 0.12]),
+            ("cone", "gold", [0.0, 1.12, 0.0], [0.42, 0.46, 0.42]),
+            ("dot", "dark", [0.0, 0.86, 0.0], [0.06, 0.06, 0.06]),
+        ]),
+        "board" => out.extend([
+            post(1.5, "wood"),
+            ("slab", "cream", [0.1, 1.3, 0.04], [0.95, 0.2, 0.06]),
+            ("slab", "wood", [-0.08, 1.02, 0.04], [0.8, 0.18, 0.06]),
+            ("slab", "navy", [0.1, 1.3, 0.08], [0.6, 0.04, 0.02]),
+        ]),
+        "boat" => out.extend([
+            ("slab", "wood", [0.0, 0.1, 0.0], [2.2, 0.1, 0.7]),
+            ("slab", "crimson", [0.0, 0.32, 0.38], [2.4, 0.4, 0.08]),
+            ("slab", "crimson", [0.0, 0.32, -0.38], [2.4, 0.4, 0.08]),
+            ("slab", "crimson", [1.2, 0.34, 0.0], [0.1, 0.44, 0.76]),
+            ("slab", "crimson", [-1.2, 0.34, 0.0], [0.1, 0.44, 0.76]),
+            ("slab", "wood", [0.0, 0.36, 0.0], [0.24, 0.06, 0.72]),
+        ]),
+        "bone" => {
+            for n in 0..4 {
+                let (x, tall) = (0.55 * n as f32 - 0.8, 1.9 - 0.25 * n as f32);
+                out.push(("stick", "flour", [x, tall / 2.0, 0.0], [0.14, tall / 2.0, 0.14]));
+                out.push(("slab", "flour", [x, tall, 0.2], [0.13, 0.13, 0.5]));
+            }
+        }
+        "boot" => out.extend([
+            ("ball", "boot", [0.0, 0.10, 0.10], [0.11, 0.10, 0.22]),
+            ("ball", "boot", [0.0, 0.32, 0.0], [0.11, 0.24, 0.11]),
+            ("slab", "crimson", [0.0, 0.4, 0.11], [0.12, 0.03, 0.02]),
+        ]),
+        "bowl" => {
+            out = table(paint);
+            out.extend(bowl(-0.2, 0.86, 0.0, "cream"));
+            out.extend(bowl(0.25, 0.86, 0.1, "gold"));
+        }
+        "bucket" => out.extend([
+            ("stick", "wood", [0.0, 0.2, 0.0], [0.42, 0.2, 0.42]),
+            ("stick", "steel", [0.0, 0.3, 0.0], [0.45, 0.03, 0.45]),
+            ("dot", "navy", [0.0, 0.4, 0.0], [0.18, 0.02, 0.18]),
+            ("slab", "steel", [0.0, 0.62, 0.0], [0.4, 0.03, 0.03]),
+        ]),
+        "chair" => out.extend([
+            ("slab", "wood", [0.0, 0.45, 0.0], [0.5, 0.06, 0.45]),
+            ("slab", "wood", [0.0, 0.75, -0.22], [0.5, 0.5, 0.05]),
+            ("slab", "wood", [-0.2, 0.22, 0.0], [0.05, 0.44, 0.4]),
+            ("slab", "wood", [0.2, 0.22, 0.0], [0.05, 0.44, 0.4]),
+            ("slab", paint, [0.0, 0.5, 0.02], [0.42, 0.06, 0.36]),
+        ]),
+        "cloth" => out.extend([
+            ("slab", paint, [0.0, 0.06, 0.0], [0.7, 0.12, 0.5]),
+            ("slab", "cream", [0.05, 0.15, 0.02], [0.56, 0.08, 0.4]),
+        ]),
+        "coin" => {
+            for n in 0..6 {
+                let (s, c) = (n as f32 * 2.1).sin_cos();
+                let at = [s * 0.05 * n as f32, 0.05 + 0.02 * n as f32, c * 0.05 * n as f32];
+                out.push(("dot", "gold", at, [0.12, 0.025, 0.12]));
+            }
+        }
+        "drum" => out.extend(drum(0.0, 0.0, 0.8, paint)),
+        "face" => out.extend([
+            ("slab", "stone", [0.0, 0.5, 0.0], [0.62, 1.0, 0.3]),
+            ("dot", "stone", [0.0, 1.0, 0.0], [0.31, 0.24, 0.15]),
+            ("dot", "dark", [-0.12, 0.88, 0.16], [0.04, 0.06, 0.02]),
+            ("dot", "dark", [0.12, 0.88, 0.16], [0.04, 0.06, 0.02]),
+            ("slab", "crimson", [0.0, 0.66, 0.16], [0.24, 0.04, 0.02]),
+            ("slab", "crimson", [-0.14, 0.70, 0.16], [0.05, 0.07, 0.02]),
+            ("slab", "crimson", [0.14, 0.70, 0.16], [0.05, 0.07, 0.02]),
+        ]),
+        "flag" => out.extend([
+            post(2.0, "wood"),
+            ("slab", "crimson", [0.36, 1.74, 0.0], [0.66, 0.42, 0.03]),
+            ("slab", "cream", [0.36, 1.74, 0.0], [0.66, 0.1, 0.04]),
+        ]),
+        "flour" => {
+            for n in 0..7 {
+                let n = n as f32;
+                let at = [0.34 * n - 1.0, 0.02, 0.12 * (n * 1.9).sin()];
+                out.push(("dot", "flour", at, [0.18, 0.02, 0.1 + 0.02 * (n * 1.3).cos()]));
+            }
+        }
+        "flower" => {
+            for (n, paint) in ["crimson", "gold", "violet", "cream"].into_iter().enumerate() {
+                let (s, c) = (n as f32 * 1.57).sin_cos();
+                let (x, z, tall) = (s * 0.2, c * 0.2, 0.4 + 0.07 * n as f32);
+                out.push(("stick", "green", [x, tall / 2.0, z], [0.04, tall / 2.0, 0.04]));
+                out.push(("dot", paint, [x, tall, z], [0.1, 0.06, 0.1]));
+            }
+        }
+        "grass" => {
+            for n in 0..9 {
+                let (s, c) = (n as f32 * 2.4).sin_cos();
+                let far = 0.13 * (n as f32).sqrt();
+                let at = [s * far, 0.34, c * far];
+                out.push(("cone", "straw", at, [0.12, 0.6 + 0.1 * s, 0.12]));
+            }
+        }
+        "heap" => out.extend([
+            ("ball", "boot", [0.0, 0.08, 0.0], [0.5, 0.2, 0.42]),
+            ("slab", "wood", [0.5, 0.55, 0.0], [0.05, 1.1, 0.05]),
+            ("slab", "steel", [0.5, 0.12, 0.0], [0.22, 0.26, 0.03]),
+        ]),
+        "hive" => {
+            out.push(("slab", "wood", [0.0, 0.2, 0.0], [0.9, 0.4, 0.7]));
+            for (y, wide) in [(0.55, 0.38), (0.78, 0.33), (0.99, 0.24), (1.14, 0.12)] {
+                out.push(("dot", "straw", [0.0, y, 0.0], [wide, 0.15, wide]));
+            }
+            out.push(("dot", "dark", [0.0, 0.6, 0.36], [0.07, 0.06, 0.03]));
+        }
+        "knob" => out.extend([
+            post(1.0, "stone"),
+            ("dot", "gold", [0.0, 1.08, 0.0], [0.15, 0.15, 0.15]),
+            ("slab", "wood", [0.0, 0.9, 0.0], [1.6, 0.08, 0.14]),
+        ]),
+        "ladder" => {
+            for x in [-0.25, 0.25] {
+                out.push(("slab", "wood", [x, 1.1, 0.0], [0.07, 2.2, 0.07]));
+            }
+            for n in 0..6 {
+                out.push(("slab", "wood", [0.0, 0.3 + 0.34 * n as f32, 0.0], [0.5, 0.06, 0.06]));
+            }
+        }
+        "lantern" => out = lamp(true),
+        "nest" => {
+            for n in 0..8 {
+                let (s, c) = (n as f32 * 0.785).sin_cos();
+                out.push(("slab", "wood", [s * 0.3, 0.12, c * 0.3], [0.4, 0.08, 0.1]));
+            }
+            out.push(("dot", "cream", [0.0, 0.14, 0.0], [0.1, 0.12, 0.1]));
+            out.push(("dot", "steel", [0.16, 0.12, 0.08], [0.08, 0.05, 0.05]));
+        }
+        "paper" => out.extend([
+            ("dot", "stone", [0.0, 0.14, 0.0], [0.34, 0.18, 0.28]),
+            ("slab", "flour", [0.0, 0.34, 0.0], [0.36, 0.02, 0.26]),
+            ("slab", "navy", [0.0, 0.355, -0.05], [0.24, 0.008, 0.02]),
+            ("slab", "navy", [0.0, 0.355, 0.04], [0.24, 0.008, 0.02]),
+        ]),
+        "post" => out.push(post(1.4, "wood")),
+        "ribbon" => {
+            out.push(post(1.6, "trunk"));
+            for (y, x) in [(1.4, 0.0), (1.3, 0.14)] {
+                out.push(("slab", "dark", [x, y - 0.2, 0.12], [0.06, 0.5, 0.03]));
+            }
+        }
+        "rope" => {
+            for (y, wide) in [(0.06, 0.34), (0.15, 0.3), (0.23, 0.24)] {
+                out.push(("stick", "straw", [0.0, y, 0.0], [wide * 2.0, 0.045, wide * 2.0]));
+            }
+            out.push(("slab", "straw", [0.5, 0.03, 0.1], [0.7, 0.05, 0.06]));
+        }
+        "sack" => out.extend(sack(0.0, 0.0)),
+        "shell" => out.extend([
+            ("dot", "cream", [0.0, 0.14, 0.0], [0.24, 0.16, 0.18]),
+            ("dot", "straw", [0.2, 0.12, 0.0], [0.13, 0.11, 0.12]),
+            ("dot", "crimson", [-0.16, 0.12, 0.1], [0.08, 0.07, 0.06]),
+        ]),
+        "stone" => out.push(("ball", "stone", [0.0, 0.2, 0.0], [0.42, 0.3, 0.34])),
+        "tracks" => out = tracks(7, 0.36),
+        "trunk" => out.extend([
+            ("stick", "trunk", [0.0, 0.3, 0.0], [0.8, 0.3, 0.8]),
+            ("dot", "straw", [0.0, 0.6, 0.0], [0.36, 0.03, 0.36]),
+            ("dot", "trunk", [0.0, 0.62, 0.0], [0.16, 0.02, 0.16]),
+        ]),
+        "vine" => {
+            for n in 0..5 {
+                let n = n as f32;
+                let at = [0.22 * n - 0.44, 0.9, 0.05 * (n * 2.0).sin()];
+                out.push(("stick", "green", at, [0.07, 0.9, 0.07]));
+            }
+            out.push(("dot", "green", [0.0, 1.1, 0.06], [0.3, 0.1, 0.1]));
+        }
+        "water" => out.extend([
+            ("dot", "navy", [0.0, 0.01, 0.0], [0.7, 0.02, 0.5]),
+            ("dot", "stone", [0.66, 0.08, 0.1], [0.16, 0.12, 0.14]),
+            ("dot", "stone", [-0.6, 0.06, -0.2], [0.13, 0.1, 0.12]),
+        ]),
+        "well" => {
+            for n in 0..10 {
+                let (s, c) = (n as f32 * 0.628).sin_cos();
+                out.push(("dot", "stone", [s * 0.62, 0.3, c * 0.62], [0.24, 0.32, 0.24]));
+            }
+            out.push(("dot", "dark", [0.0, 0.5, 0.0], [0.5, 0.02, 0.5]));
+        }
+        _ => {}
+    }
+    out
+}
+
 /// What stands at the `i`th spot of a quest. `lit` says its lamp burns.
 fn pieces(id: &str, i: usize, lit: bool) -> Vec<Piece> {
+    let quest = rpg_core::quest::QUESTS.iter().find(|q| q.id == id);
+    if let Some(spot) = quest.and_then(|q| q.spots.get(i)).filter(|s| !s.shows.is_empty()) {
+        return shown(&spot.shows, i);
+    }
     let mut out = vec![];
     match (id, i) {
         ("pie", _) => out = table(["cream", "teal", "crimson"][i % 3]),

@@ -1200,9 +1200,18 @@ fn walkable(land: &Land) -> std::collections::HashMap<(i32, i32), (i32, i32)> {
 
 #[test]
 fn everything_in_a_quest_can_be_walked_to() {
+    let all = std::thread::scope(|s| {
+        let parts = [0, 1, 2, 3].map(|part| s.spawn(move || out_of_reach(part)));
+        parts.map(|p| p.join().unwrap()).concat()
+    });
+    assert!(all.is_empty(), "no way to {all:?}");
+}
+
+/// What a fourth of all places asks for and nobody can walk to.
+fn out_of_reach(part: usize) -> Vec<String> {
     let mut lost = vec![];
     let mut known = std::collections::HashMap::new();
-    for q in QUESTS.iter() {
+    for q in QUESTS.iter().filter(|q| Land::named(&q.place).unwrap().index() % 4 == part) {
         let land = Land::named(&q.place).unwrap();
         let ways = known.entry(&q.place).or_insert_with(|| walkable(land));
         let start = land.camp + v2(1.8, 0.6);
@@ -1228,7 +1237,7 @@ fn everything_in_a_quest_can_be_walked_to() {
             }
         }
     }
-    assert!(lost.is_empty(), "no way to {lost:?}");
+    lost
 }
 
 // ---- the third blow of each character ----------------------------------------
@@ -1961,13 +1970,15 @@ fn every_safe_road_has_somebody_with_an_errand_and_seeds_within_reach() {
     let roads = rpg_core::land::lands().iter().filter(|l| l.road && l.danger == 0);
     let (mut met, mut lost) = (0, vec![]);
     for land in roads {
-        let [p] = &land.people[..] else { panic!("{}: {:?}", land.id, land.people) };
-        let q = QUESTS.iter().find(|q| q.town == land.id && q.giver == p.who).unwrap();
+        assert_eq!(land.people.len(), 2, "{}: {:?}", land.id, land.people);
         let seeds = rpg_core::seeds::patches(land);
         assert_eq!(seeds.len(), 6, "{}", land.id);
         let all = reached(land, land.exits[0].come);
-        let places = q.spots.iter().map(|s| s.at).chain(seeds.iter().map(|s| s.1));
-        for (n, to) in places.chain([p.at]).enumerate() {
+        let asked =
+            |who: &str| QUESTS.iter().find(|q| q.town == land.id && q.giver == who).unwrap();
+        let spots = land.people.iter().flat_map(|p| asked(&p.who).spots.iter().map(|s| s.at));
+        let people = land.people.iter().map(|p| p.at);
+        for (n, to) in spots.chain(seeds.iter().map(|s| s.1)).chain(people).enumerate() {
             let (x, y) = metre(land, to);
             if !(-1..=1).any(|dx| (-1..=1).any(|dy| all.contains(&(x + dx, y + dy)))) {
                 lost.push(format!("{} {n} {:?}", land.id, to - land.mid));
@@ -1976,6 +1987,46 @@ fn every_safe_road_has_somebody_with_an_errand_and_seeds_within_reach() {
         met += 1;
     }
     assert!(met == 25 && lost.is_empty(), "nobody gets to {lost:#?}");
+}
+
+#[test]
+fn somebody_comes_along_once_a_dangerous_road_is_quiet() {
+    let mut met = 0;
+    for land in rpg_core::land::lands().iter().filter(|l| l.road && l.danger > 0) {
+        let late: Vec<usize> = (0..land.people.len()).filter(|i| land.people[*i].after).collect();
+        let [late] = late[..] else { panic!("{}: {:?}", land.id, land.people) };
+        let who = &land.people[late].who;
+        let q = QUESTS.iter().find(|q| q.town == land.id && q.giver == *who).unwrap();
+        // Somebody in a town wanted something from here while it was not.
+        let asked = QUESTS.iter().find(|o| o.place == land.id && o.side).unwrap();
+        assert!(asked.town != land.id && !q.side);
+        met += 1;
+    }
+    assert_eq!(met, 18);
+
+    let mut w = World::new(1);
+    go_to(&mut w, "honeyfold-noonstead");
+    let land = Land::named("honeyfold-noonstead").unwrap();
+    // All but the last, and nobody is there yet.
+    let last = land.foes[0].1;
+    w.foes.iter_mut().filter(|f| f.home.dist(last) > 0.1).for_each(|f| f.health = 0.0);
+    w.step(Input::default());
+    w.body.at = land.exits[0].come;
+    w.step(Input::default());
+    assert!(!w.there(0));
+    w.body.at = land.people[0].at + v2(1.5, 0.0);
+    for f in &mut w.foes {
+        f.health = 0.0;
+    }
+    w.step(Input::default());
+    assert!(!w.there(0), "they came out of thin air");
+    w.body.at = land.exits[0].come;
+    w.step(Input::default());
+    assert!(w.there(0));
+    go_to(&mut w, "noonstead");
+    go_to(&mut w, "honeyfold-noonstead");
+    w.step(Input::default());
+    assert!(w.there(0), "they are still there the next time");
 }
 
 #[test]

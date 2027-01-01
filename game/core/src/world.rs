@@ -410,6 +410,8 @@ pub struct World {
     pub(crate) cheered: bool,
     /// How long the attack is held beside somebody peaceful, and the last blow on one.
     pub(crate) hand: f32,
+    /// Nothing is left on this road that bites, and people have come along.
+    pub(crate) quiet: bool,
     pub(crate) blow: Option<Blow>,
     /// A setting: nobody in a town can be struck.
     pub gentle: bool,
@@ -478,6 +480,7 @@ impl World {
             noise: (V2::default(), 0.0),
             cheered: false,
             hand: 0.0,
+            quiet: false,
             blow: None,
             gentle: false,
             ended: 0.0,
@@ -839,7 +842,7 @@ impl World {
         if !lands()[place].road {
             self.heard.thrown.clear();
         }
-        (self.hand, self.blow) = (0.0, None);
+        (self.hand, self.blow, self.quiet) = (0.0, None, false);
         self.drops.clear();
         self.lay_out();
         self.fill();
@@ -982,6 +985,7 @@ impl World {
             self.watch_the_ways();
         }
         self.listen();
+        self.come_along();
         self.expel();
         self.time_runs();
         self.notice = self.notice.or(self.hand_notice());

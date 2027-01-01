@@ -378,7 +378,7 @@ impl World {
         let at = self.body.at;
         let calm = self.body.fight == 0.0 && !self.foes.iter().any(|f| f.at.dist(at) < 9.0);
         let near = |p: &Person| p.at.dist(at) < 2.4;
-        self.land().people.iter().position(near).filter(|_| calm)
+        self.land().people.iter().position(near).filter(|i| calm && self.there(*i))
     }
 
     /// Holding the attack beside somebody. Nobody is ever hit by accident.
@@ -495,8 +495,22 @@ impl World {
     }
 
     /// Whether somebody within reach can be talked to.
+    /// Whether somebody is here now. Some only come along once the road is quiet.
+    pub fn there(&self, i: usize) -> bool {
+        self.quiet || !self.land().people[i].after
+    }
+
+    /// Nobody appears out of thin air: they come while the player is somewhere else.
+    pub(crate) fn come_along(&mut self) {
+        let land = self.land();
+        let far = |p: &Person| p.after && p.at.dist(self.body.at) > 18.0;
+        if !self.quiet && land.people.iter().any(far) {
+            self.quiet = land.foes.iter().all(|f| self.is_beaten(f.0, f.1));
+        }
+    }
+
     pub(crate) fn person(&self) -> Option<usize> {
         let near = |p: &Person| p.at.dist(self.body.at) < 2.5;
-        self.land().people.iter().position(near).filter(|i| self.down(*i) == 0.0)
+        self.land().people.iter().position(near).filter(|i| self.there(*i) && self.down(*i) == 0.0)
     }
 }

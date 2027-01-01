@@ -119,6 +119,50 @@ def side_gets(q, c):
     n = NUMBERS.get(what.split()[0].lower(), 1)
     return ({"Scrap": n} if "coins" in what else {"Scrap": 25} if what.startswith("Gold") else {"Meals": n if "meals" in what else 3} if re.search("meals|Soup", what)
             else {"Thing": what})
+# What lies there: names from `shown` in game/app/src/props.rs.
+SHOWS = {k: v.split() for k, v in (l.split(":") for l in """side-hay:tracks grass grass
+side-regatta:water water boat
+side-tug:rope rope rope
+side-late:stone stone stone
+side-comma:board board stone
+side-plates:chair chair -
+side-soon:boat boat boat
+side-bag:trunk sack barrel
+side-wave:- bowl chair
+side-goat:bell bowl board
+side-crossing:post barrel heap
+side-thief:trunk trunk -
+side-tale:- - trunk
+side-dark:lantern - lantern
+side-fish:stone rope water
+side-ladder:ladder ladder ladder
+side-sleep:- - cloth
+side-stamps:trunk - coin
+side-roses:flower coin chair
+side-leak:bucket stone stone
+side-goose:flour - -
+side-word:paper - paper
+side-bird:nest nest nest
+side-race:paper rope paper
+side-paint:- flower flower
+side-lamp:lantern - post
+side-jam:boat heap bowl
+side-signs:board heap flour
+side-sister:heap lantern -
+side-comb:bone heap bone
+side-sack:tracks - post
+side-frog:water stone stone
+side-barrel:barrel barrel tracks
+side-verse:cloth sack -
+side-doors:board board trunk
+side-owl:- - trunk
+side-kite:stone rope -
+side-curtain:cloth cloth cloth
+side-snow:stone stone paper
+side-stain:cloth cloth cloth
+side-bench:- bowl -
+side-fern:grass coin coin
+side-general:water - water""".split("\n"))}
 ZONE = json.load(open(f"{sys.argv[1]}/concept-art/town-maps/town-maps.json"))["towns"]
 ZONE = ZONE if isinstance(ZONE, dict) else {t["id"]: t for t in ZONE}
 for n, q in enumerate(json.load(open(f"{sys.argv[1]}/game-design/side-quests/side-quests.json"))["towns"]):
@@ -129,6 +173,8 @@ for n, q in enumerate(json.load(open(f"{sys.argv[1]}/game-design/side-quests/sid
     spots = []
     for i, (w, f) in enumerate(zip(where, q["find"])):
         spot = dict(x=0, y=0, does=f["does"], says=[f["finds"]])
+        if SHOWS.get(q["id"], "---")[i] != "-":
+            spot["shows"] = SHOWS[q["id"]][i]
         if w == "road":
             spot |= dict(x=[-18, 6, 30][i], y=0)
         elif w in parts:

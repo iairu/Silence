@@ -2009,6 +2009,7 @@
     "says": [
      "Four round dents, and a groove. Somebody pulled it, and somebody pushed."
     ],
+    "shows": "tracks",
     "near": "Farmhand"
    },
    {
@@ -2018,6 +2019,7 @@
     "says": [
      "It snores. Haystacks don’t, as a rule."
     ],
+    "shows": "grass",
     "near": "Farmhand"
    },
    {
@@ -2027,6 +2029,7 @@
     "says": [
      "Three piglets, very warm, and a mother who’s coming back."
     ],
+    "shows": "grass",
     "near": "Farmhand"
    }
   ],
@@ -2100,6 +2103,7 @@
     "says": [
      "A shoe floats. So does a loaf. A stone doesn’t, but it’s very brave."
     ],
+    "shows": "water",
     "near": "Boy with a toy boat"
    },
    {
@@ -2109,6 +2113,7 @@
     "says": [
      "It gets stuck at the second wheel. Something’s lying there."
     ],
+    "shows": "water",
     "near": "Boy with a toy boat"
    },
    {
@@ -2118,6 +2123,7 @@
     "says": [
      "A tin with a lid, soldered shut. It’s been in the water for a long time."
     ],
+    "shows": "boat",
     "near": "Miller"
    }
   ],
@@ -2185,6 +2191,7 @@
     "says": [
      "It gives a little. Something at the other end takes it back."
     ],
+    "shows": "rope",
     "near": "Washerwoman"
    },
    {
@@ -2194,6 +2201,7 @@
     "says": [
      "Three posts, all in step. They’ve tied it round themselves."
     ],
+    "shows": "rope",
     "near": "Washerwoman"
    },
    {
@@ -2203,6 +2211,7 @@
     "says": [
      "It comes out all at once. So do they."
     ],
+    "shows": "rope",
     "near": "Washerwoman"
    }
   ],
@@ -2276,6 +2285,7 @@
     "says": [
      "One, two, three. Number four is a stone."
     ],
+    "shows": "stone",
     "near": "Duck keeper"
    },
    {
@@ -2285,6 +2295,7 @@
     "says": [
      "Number four has gone. So it wasn’t a stone."
     ],
+    "shows": "stone",
     "near": "Duck keeper"
    },
    {
@@ -2294,6 +2305,7 @@
     "says": [
      "All nine are standing in a row and looking at you."
     ],
+    "shows": "stone",
     "near": "Duck keeper"
    }
   ],
@@ -2361,6 +2373,7 @@
     "says": [
      "“Nothing happened here and we are all well.” It would sound different with a stop in it."
     ],
+    "shows": "board",
     "near": "Shepherd"
    },
    {
@@ -2370,6 +2383,7 @@
     "says": [
      "“We regret we are closed.” Two sentences, if one’s honest."
     ],
+    "shows": "board",
     "near": "Lamp trimmer"
    },
    {
@@ -2379,6 +2393,7 @@
     "says": [
      "“She waited.” It’s right. Nobody has corrected it."
     ],
+    "shows": "stone",
     "near": "Thatcher"
    }
   ],
@@ -2446,6 +2461,7 @@
     "says": [
      "Thirteen. One has shorter legs, and comes from somebody’s kitchen."
     ],
+    "shows": "chair",
     "near": "Host"
    },
    {
@@ -2455,6 +2471,7 @@
     "says": [
      "A dog, two boots and a small folded ladder."
     ],
+    "shows": "chair",
     "near": "Host"
    },
    {
@@ -2534,6 +2551,7 @@
     "says": [
      "The knot’s grown into the wood. It has to be cut."
     ],
+    "shows": "boat",
     "near": "Ferrywoman"
    },
    {
@@ -2543,6 +2561,7 @@
     "says": [
      "They’ve moved. Every time you put your shoulder to it, they’ve moved."
     ],
+    "shows": "boat",
     "near": "Ferrywoman"
    },
    {
@@ -2552,6 +2571,7 @@
     "says": [
      "It floats. It looks surprised."
     ],
+    "shows": "boat",
     "near": "Ferrywoman"
    }
   ],
@@ -2623,7 +2643,8 @@
     "does": "Climb over the saw trunk",
     "says": [
      "You can hear it: a squeak, a pause, a squeak."
-    ]
+    ],
+    "shows": "trunk"
    },
    {
     "x": 6,
@@ -2631,7 +2652,8 @@
     "does": "Get to the cart",
     "says": [
      "It’s lying on its side. The wind’s turning one wheel. On the seat lies a folded blanket."
-    ]
+    ],
+    "shows": "sack"
    },
    {
     "x": 30,
@@ -2639,7 +2661,8 @@
     "does": "Take the wheel off",
     "says": [
      "It’s quiet now. It’s very quiet."
-    ]
+    ],
+    "shows": "barrel"
    }
   ],
   "back": "You’ve got it. I hoped… no. I didn’t hope anything.",
@@ -2715,6 +2738,7 @@
     "says": [
      "He holds up something as well. It’s a cup."
     ],
+    "shows": "bowl",
     "near": "Old rower"
    },
    {
@@ -2724,6 +2748,7 @@
     "says": [
      "It’s got one short leg. It’s always stood a little crooked, and turned away."
     ],
+    "shows": "chair",
     "near": "Old rower"
    }
   ],
@@ -2790,7 +2815,8 @@
     "does": "Follow the bell",
     "says": [
      "It’s coming from further up than any goat could want to be."
-    ]
+    ],
+    "shows": "bell"
    },
    {
     "x": 6,
@@ -2798,7 +2824,8 @@
     "does": "Hold out something salty",
     "says": [
      "She looks at it. She looks at you. She jumps, and lands where there’s nothing, and there is something."
-    ]
+    ],
+    "shows": "bowl"
    },
    {
     "x": 30,
@@ -2806,7 +2833,8 @@
     "does": "Look at where she’s standing",
     "says": [
      "New planks, neatly sawn. Somebody builds here at night."
-    ]
+    ],
+    "shows": "board"
    }
   ],
   "back": "Where WAS she?",
@@ -2872,6 +2900,7 @@
     "says": [
      "It’s full of crows, and one very well-fed boar."
     ],
+    "shows": "post",
     "near": "Ferry hand"
    },
    {
@@ -2881,6 +2910,7 @@
     "says": [
      "It’s from the year of the quarrel. It’s never been opened."
     ],
+    "shows": "barrel",
     "near": "Boat painter"
    },
    {
@@ -2890,6 +2920,7 @@
     "says": [
      "Nine paddles, wrapped in cloth, greased every year."
     ],
+    "shows": "heap",
     "near": "Boat painter"
    }
   ],
@@ -2974,6 +3005,7 @@
     "says": [
      "Small splinters. Somebody chops here who has to use both hands."
     ],
+    "shows": "trunk",
     "near": "Woodcutter"
    },
    {
@@ -2983,6 +3015,7 @@
     "says": [
      "It’s stacked against the wall of the house with the draughty window."
     ],
+    "shows": "trunk",
     "near": "Woodcutter"
    },
    {
@@ -3076,6 +3109,7 @@
     "says": [
      "The log’s been worn smooth. Somebody sits there."
     ],
+    "shows": "trunk",
     "near": "Storyteller"
    }
   ],
@@ -3141,7 +3175,8 @@
     "does": "Look at the wick",
     "says": [
      "It’s wet. Somebody’s been crying on it, or it’s been raining sideways."
-    ]
+    ],
+    "shows": "lantern"
    },
    {
     "x": 6,
@@ -3157,7 +3192,8 @@
     "does": "Light it, and stay there",
     "says": [
      "The thing out there stops at the edge, puts its head on one side, and waits."
-    ]
+    ],
+    "shows": "lantern"
    }
   ],
   "back": "It’s burning. What was it?",
@@ -3225,6 +3261,7 @@
     "says": [
      "It looks at you. It’s done this before."
     ],
+    "shows": "stone",
     "near": "Pole fisher"
    },
    {
@@ -3234,6 +3271,7 @@
     "says": [
      "It pulls you through half the river. There’s white sludge everywhere, and it’s got eyes."
     ],
+    "shows": "rope",
     "near": "Pole fisher"
    },
    {
@@ -3243,6 +3281,7 @@
     "says": [
      "Six hooks. All of them hers."
     ],
+    "shows": "water",
     "near": "Pole fisher"
    }
   ],
@@ -3317,6 +3356,7 @@
     "says": [
      "He says “I’ve got it” three times. He hasn’t got it."
     ],
+    "shows": "ladder",
     "near": "Patcher"
    },
    {
@@ -3326,6 +3366,7 @@
     "says": [
      "In the room there’s a foot, a lamp and a family that’s politely looking away."
     ],
+    "shows": "ladder",
     "near": "Patcher"
    },
    {
@@ -3335,6 +3376,7 @@
     "says": [
      "It comes out. The boot stays in."
     ],
+    "shows": "ladder",
     "near": "Patcher"
    }
   ],
@@ -3422,6 +3464,7 @@
     "says": [
      "A cat, exactly on the line."
     ],
+    "shows": "cloth",
     "near": "Innkeeper"
    }
   ],
@@ -3489,6 +3532,7 @@
     "says": [
      "“APPROVED.” “APPROVED.” A rabbit: “APPROVED.”"
     ],
+    "shows": "trunk",
     "near": "Veyra customs officer"
    },
    {
@@ -3507,6 +3551,7 @@
     "says": [
      "It’s worn so smooth that it says nothing any more."
     ],
+    "shows": "coin",
     "near": "Veyra customs officer"
    }
   ],
@@ -3666,6 +3711,7 @@
     "says": [
      "They’re not eaten. They’re worn. By shoes."
     ],
+    "shows": "flower",
     "near": "Head gardener"
    },
    {
@@ -3675,6 +3721,7 @@
     "says": [
      "Coins, in a row. Somebody’s beetle has been putting them where people stop to think."
     ],
+    "shows": "coin",
     "near": "Head gardener"
    },
    {
@@ -3684,6 +3731,7 @@
     "says": [
      "It ends at a soft chair in the middle of the lawn."
     ],
+    "shows": "chair",
     "near": "Head gardener"
    }
   ],
@@ -3757,6 +3805,7 @@
     "says": [
      "Plop. That’s Gustav. Everybody knows Gustav."
     ],
+    "shows": "bucket",
     "near": "Guard"
    },
    {
@@ -3766,6 +3815,7 @@
     "says": [
      "Plip. Pause. Plip-plip. It isn’t water. It’s knocking."
     ],
+    "shows": "stone",
     "near": "Guard"
    },
    {
@@ -3775,6 +3825,7 @@
     "says": [
      "It stops. Then, quietly, once."
     ],
+    "shows": "stone",
     "near": "Guard"
    }
   ],
@@ -3841,6 +3892,7 @@
     "says": [
      "They lead out of the gate. She’s walking faster than she’s ever had to."
     ],
+    "shows": "flour",
     "near": "Woman in line"
    },
    {
@@ -4110,6 +4162,7 @@
     "says": [
      "It’s hanging between two hams. “One word, hardly used.”"
     ],
+    "shows": "paper",
     "near": "Old sailor"
    },
    {
@@ -4128,6 +4181,7 @@
     "says": [
      "It’s a slip of paper. It says: “I’ll come back for you.”"
     ],
+    "shows": "paper",
     "near": "Old sailor"
    }
   ],
@@ -4201,6 +4255,7 @@
     "says": [
      "Halfway you can hear them all: “Careful, careful, careful.”"
     ],
+    "shows": "nest",
     "near": "Bird catcher"
    },
    {
@@ -4210,6 +4265,7 @@
     "says": [
      "It’s quiet for a moment. She looks at you with one eye."
     ],
+    "shows": "nest",
     "near": "Bird catcher"
    },
    {
@@ -4219,6 +4275,7 @@
     "says": [
      "“Careful, there’s somebody still down there.”"
     ],
+    "shows": "nest",
     "near": "Bird catcher"
    }
   ],
@@ -4298,6 +4355,7 @@
     "says": [
      "The quick one’s about you. The true one’s about the lake."
     ],
+    "shows": "paper",
     "near": "Note runner"
    },
    {
@@ -4307,6 +4365,7 @@
     "says": [
      "The third rope is greasy. She’s known that the whole time."
     ],
+    "shows": "rope",
     "near": "Ladder maker"
    },
    {
@@ -4316,6 +4375,7 @@
     "says": [
      "There’s already one hanging there, in old writing: “Does anyone know how the others are?”"
     ],
+    "shows": "paper",
     "near": "Raft pilot"
    }
   ],
@@ -4478,6 +4538,7 @@
     "says": [
      "It’s hardly any colour. In the shade it’s blue."
     ],
+    "shows": "flower",
     "near": "Herb gatherer"
    },
    {
@@ -4487,6 +4548,7 @@
     "says": [
      "They’re flying along behind it. Behind the flower, not behind you."
     ],
+    "shows": "flower",
     "near": "Painter"
    }
   ],
@@ -4560,6 +4622,7 @@
     "says": [
      "It’s heavier than it looks. She’s made a groove in the floor with her feet."
     ],
+    "shows": "lantern",
     "near": "Lamp keeper"
    },
    {
@@ -4578,6 +4641,7 @@
     "says": [
      "Ten past. Exactly ten past. You could let it go out."
     ],
+    "shows": "post",
     "near": "Lamp keeper"
    }
   ],
@@ -4646,6 +4710,7 @@
     "says": [
      "It’s standing on the far side. Now it isn’t."
     ],
+    "shows": "boat",
     "near": "Jam maker"
    },
    {
@@ -4655,6 +4720,7 @@
     "says": [
      "You have to turn your back on it for that."
     ],
+    "shows": "heap",
     "near": "Jam maker"
    },
    {
@@ -4664,6 +4730,7 @@
     "says": [
      "Black. It smells of smoke. There’s a scrap of uniform cloth round the lid."
     ],
+    "shows": "bowl",
     "near": "Jam maker"
    }
   ],
@@ -4737,6 +4804,7 @@
     "says": [
      "She’s right. She’s always right. It’s terrible."
     ],
+    "shows": "board",
     "near": "Plank layer"
    },
    {
@@ -4746,6 +4814,7 @@
     "says": [
      "It’s been taken out very carefully. The nails are lying beside it, in a row."
     ],
+    "shows": "heap",
     "near": "Bridge warden"
    },
    {
@@ -4755,6 +4824,7 @@
     "says": [
      "It leads to a grown man who’s building a very small boat."
     ],
+    "shows": "flour",
     "near": "Ferry passenger"
    }
   ],
@@ -4913,6 +4983,7 @@
     "says": [
      "Three people are coming towards you. Two of them have no shadow."
     ],
+    "shows": "heap",
     "near": "Guide"
    },
    {
@@ -4922,6 +4993,7 @@
     "says": [
      "It burns blue. It’s the brightest star in the sky and it’s on the ground."
     ],
+    "shows": "lantern",
     "near": "Guide"
    },
    {
@@ -5004,6 +5076,7 @@
     "says": [
      "They get smaller. Something ends here."
     ],
+    "shows": "bone",
     "near": "Flute player"
    },
    {
@@ -5013,6 +5086,7 @@
     "says": [
      "A plank with letters on it. “…OON AS WE CAN”."
     ],
+    "shows": "heap",
     "near": "Flute player"
    },
    {
@@ -5022,6 +5096,7 @@
     "says": [
      "Straight at the middle of nowhere. Somebody had been in a great hurry."
     ],
+    "shows": "bone",
     "near": "Flute player"
    }
   ],
@@ -5095,7 +5170,8 @@
     "does": "Run ahead along the dunes",
     "says": [
      "You pass your own footprints. Then hers."
-    ]
+    ],
+    "shows": "tracks"
    },
    {
     "x": 6,
@@ -5111,7 +5187,8 @@
     "does": "Look",
     "says": [
      "Red."
-    ]
+    ],
+    "shows": "post"
    }
   ],
   "back": "Don’t say it. Say it.",
@@ -5178,6 +5255,7 @@
     "says": [
      "“Rk.” It isn’t where you thought."
     ],
+    "shows": "water",
     "near": "Cup keeper"
    },
    {
@@ -5187,6 +5265,7 @@
     "says": [
      "It’s thirsty ground. It remembers having been a river."
     ],
+    "shows": "stone",
     "near": "Cup keeper"
    },
    {
@@ -5196,6 +5275,7 @@
     "says": [
      "A frog. He’s very small, and very much alive, and he’s sitting in a wet spot."
     ],
+    "shows": "stone",
     "near": "Cup keeper"
    }
   ],
@@ -5269,6 +5349,7 @@
     "says": [
      "He looks at the wet trail. He greases a wheel that’s already greased."
     ],
+    "shows": "barrel",
     "near": "Cart greaser"
    },
    {
@@ -5278,6 +5359,7 @@
     "says": [
      "“That’s light.” “It’s wine.” “Ah.”"
     ],
+    "shows": "barrel",
     "near": "Thatcher"
    },
    {
@@ -5287,6 +5369,7 @@
     "says": [
      "A thin dark line, all the way along. Small green things will grow there."
     ],
+    "shows": "tracks",
     "near": "Mower"
    }
   ],
@@ -5355,6 +5438,7 @@
     "says": [
      "There’s one among them that’s much too small, and it’s been washed again and again."
     ],
+    "shows": "cloth",
     "near": "Singer"
    },
    {
@@ -5364,6 +5448,7 @@
     "says": [
      "Somebody has left the chest by the door open. There’s exactly enough room in it."
     ],
+    "shows": "sack",
     "near": "Door carver"
    },
    {
@@ -5440,6 +5525,7 @@
     "says": [
      "It isn’t heavy. It leans to the left."
     ],
+    "shows": "board",
     "near": "Door carver"
    },
    {
@@ -5449,6 +5535,7 @@
     "says": [
      "It fits. To a hair’s breadth."
     ],
+    "shows": "board",
     "near": "Forester"
    },
    {
@@ -5458,6 +5545,7 @@
     "says": [
      "Moss, a cup, and ten little strokes on the wall. Somebody waited here for a night."
     ],
+    "shows": "trunk",
     "near": "Forester"
    }
   ],
@@ -5640,6 +5728,7 @@
     "says": [
      "It’s as tall as you are. It’s leaning forward a bit."
     ],
+    "shows": "trunk",
     "near": "Owl feeder"
    }
   ],
@@ -5800,7 +5889,8 @@
     "does": "Go up to the letter stones",
     "says": [
      "She’s standing among them, eating a goodbye."
-    ]
+    ],
+    "shows": "stone"
    },
    {
     "x": 6,
@@ -5808,7 +5898,8 @@
     "does": "Hold on when the wind comes",
     "says": [
      "Something’s waving, very large and very friendly, just beyond the edge."
-    ]
+    ],
+    "shows": "rope"
    },
    {
     "x": 30,
@@ -5883,6 +5974,7 @@
     "says": [
      "In every one there’s a family, sitting up straight."
     ],
+    "shows": "cloth",
     "near": "Window cleaner"
    },
    {
@@ -5892,6 +5984,7 @@
     "says": [
      "Behind it somebody breathes out. It’s very loud."
     ],
+    "shows": "cloth",
     "near": "Window cleaner"
    },
    {
@@ -5901,6 +5994,7 @@
     "says": [
      "Everyone’s standing outside. Nobody’s angry. They’re all looking at the blue."
     ],
+    "shows": "cloth",
     "near": "Window cleaner"
    }
   ],
@@ -5968,6 +6062,7 @@
     "says": [
      "The higher you get, the further away the thing down there is, and the bigger."
     ],
+    "shows": "stone",
     "near": "Snow carrier"
    },
    {
@@ -5977,6 +6072,7 @@
     "says": [
      "It shrinks. At arm’s length it reaches up to your knee."
     ],
+    "shows": "stone",
     "near": "Snow carrier"
    },
    {
@@ -5986,6 +6082,7 @@
     "says": [
      "All the roads are on it. They all go round the same spot."
     ],
+    "shows": "paper",
     "near": "Snow carrier"
    }
   ],
@@ -6051,6 +6148,7 @@
     "says": [
      "He sees you. He turns round and counts pigeons. There aren’t any."
     ],
+    "shows": "cloth",
     "near": "Fountain keeper"
    },
    {
@@ -6060,6 +6158,7 @@
     "says": [
      "The black comes off. Under it there are letters, sewn in."
     ],
+    "shows": "cloth",
     "near": "Fountain keeper"
    },
    {
@@ -6069,6 +6168,7 @@
     "says": [
      "Four initials. None of them belongs to this street."
     ],
+    "shows": "cloth",
     "near": "Fountain keeper"
    }
   ],
@@ -6145,6 +6245,7 @@
     "says": [
      "A silver spoon. “I took it. On that night. I was so angry.”"
     ],
+    "shows": "bowl",
     "near": "Footman"
    },
    {
@@ -6222,6 +6323,7 @@
     "says": [
      "Something shiny comes, lays a coin down beside it, and takes it."
     ],
+    "shows": "grass",
     "near": "Gardener's boy"
    },
    {
@@ -6231,6 +6333,7 @@
     "says": [
      "It’s round. It’s been living on sandwiches."
     ],
+    "shows": "coin",
     "near": "Gardener's boy"
    },
    {
@@ -6240,6 +6343,7 @@
     "says": [
      "You wait. The gap under the door gets dark for a moment. Then the bread moves."
     ],
+    "shows": "coin",
     "near": "Gardener's boy"
    }
   ],
@@ -6314,6 +6418,7 @@
     "says": [
      "It’s a puddle. Strategically it’s very awkward."
     ],
+    "shows": "water",
     "near": "Stonecutter"
    },
    {
@@ -6332,6 +6437,7 @@
     "says": [
      "He sits down on the heron’s foot. The heron’s so astonished that it goes."
     ],
+    "shows": "water",
     "near": "Stonecutter"
    }
   ],

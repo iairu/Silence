@@ -71,6 +71,9 @@ pub struct Spot {
     /// It is beside somebody, and comes before talking with them.
     #[serde(default)]
     pub near: String,
+    /// What lies there, for the picture.
+    #[serde(default)]
+    pub shows: String,
     pub does: String,
     pub says: Vec<String>,
 }

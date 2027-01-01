@@ -1,6 +1,7 @@
-//! People with small errands on the safe roads. `data/errands.json` holds what they ask and
-//! say, and is written by hand; here each errand becomes an ordinary quest. Most of them
-//! send the player running along the road, some against the time.
+//! People with small errands on the roads. On a dangerous one somebody in a town asks for
+//! something from out there, and somebody else comes along once it is quiet. `data/errands.json` holds what they ask and
+//! say, and is written by hand; here each errand becomes an ordinary quest. Some of them
+//! are against the time.
 
 use crate::items::{Kind, Rarity};
 use crate::land::{Land, Person};
@@ -17,13 +18,21 @@ const STOP: f32 = 2.5;
 
 #[derive(Deserialize)]
 pub struct Errand {
+    /// Their name, unless it says something else.
+    id: Option<String>,
     pub road: String,
+    /// Whoever asks lives in this town, and not beside the road.
+    #[serde(default)]
+    town: String,
+    /// They only come once the road is quiet.
+    #[serde(default)]
+    after: bool,
     pub who: String,
     pub x: f32,
     pub y: f32,
     hello: String,
     /// What grows along this road, and what they pay with.
-    pub seed: Seed,
+    pub seed: Option<Seed>,
     /// How far beside the road it grows, where the ground is narrow.
     pub beside: Option<f32>,
     begin: Vec<String>,
@@ -46,10 +55,15 @@ fn read() -> Vec<Errand> {
 pub static ERRANDS: LazyLock<Vec<Errand>> = LazyLock::new(read);
 
 /// Who waits on this road.
-pub fn waiting(road: &str) -> Option<Person> {
-    let e = ERRANDS.iter().find(|e| e.road == road)?;
-    let (at, talk) = (v2(e.x, e.y), vec![e.hello.clone()]);
-    Some(Person { who: e.who.clone(), at, talk, road: String::new(), part: String::new() })
+pub fn waiting(road: &str) -> impl Iterator<Item = Person> {
+    ERRANDS.iter().filter(move |e| e.road == road && e.town.is_empty()).map(|e| Person {
+        who: e.who.clone(),
+        at: v2(e.x, e.y),
+        talk: vec![e.hello.clone()],
+        road: String::new(),
+        part: String::new(),
+        after: e.after,
+    })
 }
 
 /// The point this far along a road, and this far beside its middle. Counts from the middle.
@@ -61,16 +75,23 @@ pub fn along(land: &Land, p: V2) -> V2 {
     v2(p.x, a.y + (b.y - a.y) * t + p.y)
 }
 
+fn lower(who: &str) -> String {
+    let mut all = who.chars();
+    all.next().map(|c| c.to_lowercase().chain(all).collect()).unwrap_or_default()
+}
+
 /// All errands as quests, their places still counted from the middle of the road.
 pub(crate) fn quests() -> impl Iterator<Item = Quest> {
     read().into_iter().map(|e| {
         let land = Land::named(&e.road).expect("every errand has a road");
         let place = |s: Spot| Spot { at: along(land, s.at), ..s };
+        let name = if e.seed.is_some() { e.who.clone() } else { format!("the {}", lower(&e.who)) };
+        let asked = !e.town.is_empty();
         Quest {
-            id: e.who.to_lowercase(),
-            town: e.road.clone(),
+            id: e.id.unwrap_or_else(|| e.who.to_lowercase()),
+            town: if asked { e.town } else { e.road.clone() },
             place: e.road,
-            home: format!("Go back to {}", e.who),
+            home: format!("Go back to {name}"),
             giver: e.who,
             begin: e.begin,
             no: e.no,
@@ -85,13 +106,13 @@ pub(crate) fn quests() -> impl Iterator<Item = Quest> {
             choices: e.choices,
             later: e.later,
             gift: Kind::Charm,
-            rarity: Rarity::Common,
-            xp: 40,
+            rarity: if asked { Rarity::Uncommon } else { Rarity::Common },
+            xp: if asked { 80 } else { 40 },
             teaches: None,
             part: String::new(),
-            seed: Some(e.seed),
+            seed: e.seed,
             swift: e.swift,
-            side: false,
+            side: asked,
         }
     })
 }

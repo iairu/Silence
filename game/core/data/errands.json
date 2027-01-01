@@ -1520,5 +1520,3845 @@
    }
   ],
   "later": "One at a time. Next one’s only heavy."
+ },
+ {
+  "road": "ashmere-noonstead",
+  "who": "Mechtild",
+  "x": 28.0,
+  "y": 6.86,
+  "hello": "Mm. Mm-mm.",
+  "seed": "BellPea",
+  "begin": [
+   "(She points at your boots. She points at her ears. She holds out two pieces of felt.)"
+  ],
+  "no": "(She shrugs, and takes one more pin out of the felt.)",
+  "task": "Walk to the far stone in felt shoes, without a sound",
+  "spots": [
+   {
+    "x": 16,
+    "y": -3,
+    "does": "Tie the felt on",
+    "shows": "cloth",
+    "says": [
+     "It’s warm, and it fits better than your boots do."
+    ]
+   },
+   {
+    "x": -7,
+    "y": 3,
+    "does": "Step into the worn line",
+    "shows": "tracks",
+    "says": [
+     "A thousand feet have gone exactly here. Yours are the quietest yet."
+    ]
+   },
+   {
+    "x": -30,
+    "y": -3,
+    "does": "Stand still at the far stone",
+    "shows": "stone",
+    "says": [
+     "Nothing. You can hear the mist, and that’s all there is to hear."
+    ]
+   }
+  ],
+  "back": "Mm?",
+  "choices": [
+   {
+    "say": "(Nod, without a word.)",
+    "then": [
+     "(She nods as well. She gives you the felt to keep, and puts a finger to her lips.)"
+    ],
+    "gets": {
+     "Thing": "Felt soles"
+    }
+   },
+   {
+    "say": "I stamped. All the way back.",
+    "then": [
+     "(She stares. Then she takes the pins out of her mouth, all nine, and laughs until she has to sit down.)",
+     "Forty years I’ve been walking like a cat! Do it again!"
+    ]
+   }
+  ],
+  "later": "Mm."
+ },
+ {
+  "road": "ashmere-quayle",
+  "who": "Jip",
+  "x": -27.99,
+  "y": 2.14,
+  "hello": "They’re dry, but they’re in the wrong order.",
+  "seed": "WaterNut",
+  "begin": [
+   "In this one she marries the horse. I think that’s wrong. I HOPE that’s wrong."
+  ],
+  "no": "Then she’ll go on being married to the horse.",
+  "task": "Find the five pages and put them in order",
+  "spots": [
+   {
+    "x": -16,
+    "y": -3,
+    "does": "Read the wet page",
+    "shows": "paper",
+    "says": [
+     "A wedding. It’s raining. Everybody’s there except the groom."
+    ]
+   },
+   {
+    "x": -1,
+    "y": 3,
+    "does": "Read the next page",
+    "shows": "paper",
+    "says": [
+     "The groom’s horse turns up, alone, with a flower behind its ear."
+    ]
+   },
+   {
+    "x": 15,
+    "y": -3,
+    "does": "Read the torn page",
+    "shows": "paper",
+    "says": [
+     "“I do,” says somebody. The bit that says who is missing."
+    ]
+   },
+   {
+    "x": 30,
+    "y": 3,
+    "does": "Read the two pages at the back",
+    "shows": "paper",
+    "says": [
+     "The groom arrives. He fell off. And everybody throws rice at the horse."
+    ]
+   }
+  ],
+  "back": "And? Did she marry the horse?",
+  "choices": [
+   {
+    "say": "She married him. The horse only brought the flowers.",
+    "then": [
+     "Oh, thank goodness. …Oh. That’s a bit dull, though, isn’t it?",
+     "Take a copy. I’ve got eleven with the horse in."
+    ],
+    "gets": {
+     "Thing": "A book with a horse in it"
+    }
+   },
+   {
+    "say": "She married the horse. Leave it in.",
+    "then": [
+     "I KNEW it! I’ll sell that by the barge-load. Here, the first one’s yours."
+    ]
+   }
+  ],
+  "later": "They’re asking for a second part. I’ve told them she’s left the horse."
+ },
+ {
+  "road": "cupfall-quayle",
+  "who": "Zelma",
+  "x": 27.85,
+  "y": 2.06,
+  "hello": "Three are loose. Up there. They’re thinking about it.",
+  "seed": "WaterNut",
+  "begin": [
+   "If you put a wedge in front of each one, I’ve saved somebody. If you don’t, I’ve sold somebody a wedge."
+  ],
+  "no": "Then stand a bit further over. No, further.",
+  "task": "Put a wedge in front of three barrels, before they roll",
+  "swift": true,
+  "spots": [
+   {
+    "x": 16,
+    "y": -3,
+    "does": "Wedge the first barrel",
+    "shows": "barrel",
+    "says": [
+     "It leans on the wedge, and sighs."
+    ]
+   },
+   {
+    "x": -7,
+    "y": 3,
+    "does": "Wedge the next barrel",
+    "shows": "barrel",
+    "says": [
+     "It was already moving. Only a finger’s breadth, but it was moving."
+    ]
+   },
+   {
+    "x": -30,
+    "y": -3,
+    "does": "Wedge the last one",
+    "shows": "barrel",
+    "says": [
+     "It gives up. Somewhere up the hill another one starts thinking."
+    ]
+   }
+  ],
+  "back": "I didn’t hear anything. That’s good, isn’t it?",
+  "choices": [
+   {
+    "say": "All three are wedged.",
+    "then": [
+     "Then I’ve saved somebody! I’ll never know who. That’s the best kind."
+    ],
+    "gets": {
+     "Thing": "Six wedges"
+    }
+   },
+   {
+    "say": "I rode the last one down.",
+    "then": [
+     "You RODE it? How far? No, don’t tell me. Did anybody see? I’ll have to sell tickets."
+    ]
+   }
+  ],
+  "later": "No one’s been flattened since you were here. I’m keeping count: none."
+ },
+ {
+  "road": "goldmere-larkspire",
+  "who": "Leander",
+  "x": -28.0,
+  "y": 0.27,
+  "hello": "I polish it by sliding down. That’s the only reason.",
+  "seed": "GlassThistle",
+  "begin": [
+   "There are eleven knobs on it. Somebody’s got to hit each of them with a hand. For the shine."
+  ],
+  "no": "Then they’ll stay dull. Look at them. Dull.",
+  "task": "Slide past the knobs and hit every one of them",
+  "swift": true,
+  "spots": [
+   {
+    "x": -16,
+    "y": -3,
+    "does": "Hit the first three knobs",
+    "shows": "knob",
+    "says": [
+     "Clap, clap, clap. They’re warm from the sun."
+    ]
+   },
+   {
+    "x": 7,
+    "y": 3,
+    "does": "Hit the next four",
+    "shows": "knob",
+    "says": [
+     "One of them’s loose, and turns with your hand."
+    ]
+   },
+   {
+    "x": 30,
+    "y": -3,
+    "does": "Hit the last four",
+    "shows": "knob",
+    "says": [
+     "Your palm’s red, and the brass is shining."
+    ]
+   }
+  ],
+  "back": "How many was it? I always lose count in the bend.",
+  "choices": [
+   {
+    "say": "Eleven. All of them.",
+    "then": [
+     "Eleven! So I’m not missing one! Twenty years I’ve been looking for the twelfth."
+    ],
+    "gets": {
+     "Thing": "A polishing cloth"
+    }
+   },
+   {
+    "say": "Twelve.",
+    "then": [
+     "TWELVE? Then it’s true! Where is it? No, don’t tell me. I want to find it with my own trousers."
+    ]
+   }
+  ],
+  "later": "I go faster now. It’s the shine. It’s the trousers, too."
+ },
+ {
+  "road": "goldmere-merrin",
+  "who": "Oriana",
+  "x": -28.0,
+  "y": 0.26,
+  "hello": "Both inns say that theirs are softer. I do the pillows for both.",
+  "seed": "Turnhead",
+  "begin": [
+   "They’re the same pillows. I carry them back and forth. Help me before somebody wakes up with none."
+  ],
+  "no": "Then somebody’s going to wake up with a flat head.",
+  "task": "Carry the pillows to the other inn",
+  "spots": [
+   {
+    "x": -16,
+    "y": -3,
+    "does": "Hide behind the first welcome",
+    "shows": "cloth",
+    "says": [
+     "“WELCOME!” Somebody hugs the pillows, and you with them."
+    ]
+   },
+   {
+    "x": 7,
+    "y": 3,
+    "does": "Get past the second welcome",
+    "shows": "cloth",
+    "says": [
+     "They’d like to know if you’re staying. You say that you’re bedding."
+    ]
+   },
+   {
+    "x": 30,
+    "y": -3,
+    "does": "Put six pillows in the window",
+    "shows": "cloth",
+    "says": [
+     "A hand comes out of the curtain and takes them in, one by one."
+    ]
+   }
+  ],
+  "back": "Did anybody notice that they’re the same pillows?",
+  "choices": [
+   {
+    "say": "Nobody noticed.",
+    "then": [
+     "They never do. Each of them says: “Feel that! Ours are softer!” I get paid by both."
+    ],
+    "gets": {
+     "Thing": "A very good pillow"
+    }
+   },
+   {
+    "say": "I threw one. Then somebody threw one back.",
+    "then": [
+     "A pillow fight? Between the INNS? …Who won? No. They both lost. I’m going to be sewing for a month, and I’ve never been so happy."
+    ]
+   }
+  ],
+  "later": "There are still feathers coming down. Look up."
+ },
+ {
+  "road": "highbrook-honeyfold",
+  "who": "Fritjof",
+  "x": 28.0,
+  "y": 6.31,
+  "hello": "I’ve paid off everything. Now nobody visits me.",
+  "seed": "Pepperpod",
+  "begin": [
+   "Would you owe me something? An egg, say? You’d have to come back then."
+  ],
+  "no": "No. Nobody ever does. It’s quite all right.",
+  "task": "Take the egg for a walk, and bring it back whole",
+  "spots": [
+   {
+    "x": 16,
+    "y": -3,
+    "does": "Warm the egg in the sun",
+    "shows": "stone",
+    "says": [
+     "You turn it once. It’s only an egg. You catch yourself being careful anyway."
+    ]
+   },
+   {
+    "x": -30,
+    "y": 3,
+    "does": "Show the egg the view",
+    "shows": "post",
+    "says": [
+     "From here one can see both towns. The egg has no opinion."
+    ]
+   }
+  ],
+  "back": "You’ve come BACK. Have you got it?",
+  "choices": [
+   {
+    "say": "Here’s your egg. I still owe you something for lending it.",
+    "then": [
+     "You do, don’t you? You owe me! Then you’ll have to come by again some time. Keep the egg. Now it’s two things."
+    ],
+    "gets": {
+     "Thing": "An egg, and a reason to come back"
+    }
+   },
+   {
+    "say": "It’s yours. And here’s a button, as a present.",
+    "then": [
+     "A present? But then I… then I OWE you something! Oh, that’s wonderful. That’s terrible. What do I do now?"
+    ]
+   }
+  ],
+  "later": "Don’t pay me back yet! There’s no hurry. Please."
+ },
+ {
+  "road": "highbrook-mendwell",
+  "who": "Zdenka",
+  "x": 27.63,
+  "y": 2.28,
+  "hello": "There’s a hole in it. I can see where it’s been, but not where it’s gone.",
+  "seed": "Turnhead",
+  "begin": [
+   "Follow the white. And sew it up when you’ve caught up with it."
+  ],
+  "no": "Then it’ll simply snow on the steps today.",
+  "task": "Follow the white trail before the sack is empty",
+  "swift": true,
+  "spots": [
+   {
+    "x": 16,
+    "y": -3,
+    "does": "Look at the white",
+    "shows": "flour",
+    "says": [
+     "A line as thin as a thread, and it goes round the corner."
+    ]
+   },
+   {
+    "x": -7,
+    "y": 3,
+    "does": "Follow the line",
+    "shows": "flour",
+    "says": [
+     "It’s thicker here. Whoever’s carrying it stopped to talk."
+    ]
+   },
+   {
+    "x": -30,
+    "y": -3,
+    "does": "Catch up with the sack",
+    "shows": "sack",
+    "says": [
+     "It’s on somebody’s back. They had no idea. Two stitches, and it holds."
+    ]
+   }
+  ],
+  "back": "Is it sewn up? Is there any left?",
+  "choices": [
+   {
+    "say": "Two stitches. It’s still half full.",
+    "then": [
+     "Half! That’s forty loaves! You’ve got the hands for it. Here, for the way."
+    ],
+    "gets": {
+     "Meals": 1
+    }
+   },
+   {
+    "say": "I swept up the rest as well.",
+    "then": [
+     "Off the STEPS? …It makes two small loaves. We don’t say where it’s from. One’s yours."
+    ]
+   }
+  ],
+  "later": "I’ve looked in all the sacks now. Every one of them’s got a mouse’s name on it."
+ },
+ {
+  "road": "honeyfold-mendwell",
+  "who": "Vilmos",
+  "x": -28.0,
+  "y": 2.13,
+  "hello": "I make the handles. The other fellow makes the baskets. We don’t speak.",
+  "seed": "Pepperpod",
+  "begin": [
+   "His are at the other end, with no handles. Nobody can carry them. We’ve both noticed."
+  ],
+  "no": "Then we’ll both go on standing here with half a thing.",
+  "task": "Carry the handles to the baskets at the other end",
+  "spots": [
+   {
+    "x": -16,
+    "y": -3,
+    "does": "Put down twenty handles",
+    "shows": "basket",
+    "says": [
+     "A pile of baskets, and a man who’s looking hard in the other direction."
+    ]
+   },
+   {
+    "x": 30,
+    "y": 3,
+    "does": "Put down the other twenty",
+    "shows": "basket",
+    "says": [
+     "He picks one up. He tries it. It fits. It would have to, they were brothers once. They still are."
+    ]
+   }
+  ],
+  "back": "Did he say anything? He didn’t say anything.",
+  "choices": [
+   {
+    "say": "He said that they fit.",
+    "then": [
+     "He said THAT? “They fit”? …That’s the most he’s said in six years. Take one. It’s the first with a handle."
+    ],
+    "gets": {
+     "Thing": "A basket for seeds"
+    }
+   },
+   {
+    "say": "He bought them. He thinks he’s cheated you.",
+    "then": [
+     "And I sold them for twice what they’re worth! Ha! …He knows that. He’ll know that. Ha."
+    ]
+   }
+  ],
+  "later": "He’s left a basket here. Without a word. But with a bow on it."
+ },
+ {
+  "road": "honeyfold-plumb",
+  "who": "Ottfried",
+  "x": -28.0,
+  "y": 8.6,
+  "hello": "There’s ONE bend here. I come every Sunday.",
+  "seed": "Turnhead",
+  "begin": [
+   "Somebody wants to straighten it. Hide the string for me, only for a day."
+  ],
+  "no": "I understand. It’s only the last one in the whole country.",
+  "task": "Take the surveyors’ string, and wind it round something crooked",
+  "spots": [
+   {
+    "x": -16,
+    "y": -3,
+    "does": "Pull out the first peg",
+    "shows": "post",
+    "says": [
+     "It comes out of the ground as if it had been waiting."
+    ]
+   },
+   {
+    "x": 7,
+    "y": 3,
+    "does": "Roll up the string",
+    "shows": "rope",
+    "says": [
+     "It’s a very straight string. It doesn’t like being rolled."
+    ]
+   },
+   {
+    "x": 30,
+    "y": -3,
+    "does": "Wind it round the crooked tree",
+    "shows": "post",
+    "says": [
+     "Seven times round. Now it’s the crookedest string between the two towns."
+    ]
+   }
+  ],
+  "back": "Is it gone? Is the bend safe?",
+  "choices": [
+   {
+    "say": "It’s round a crooked tree. They’ll need a day to find the end.",
+    "then": [
+     "A whole day! Then it’s safe till Sunday! On Sunday I’m here. Here’s what was left over."
+    ],
+    "gets": {
+     "Thing": "A string that won’t lie straight"
+    }
+   },
+   {
+    "say": "I pulled it tight, across the bend.",
+    "then": [
+     "You… (He takes his hat off. He puts it on straight. It looks wrong.) …Look how long the shadow’s got, though. That’s new. That’s rather a good shadow."
+    ]
+   }
+  ],
+  "later": "Mind the bend. I mean: do please notice it."
+ },
+ {
+  "road": "honeyfold-twain",
+  "who": "Renske",
+  "x": -27.6,
+  "y": 2.24,
+  "hello": "The first gate takes one egg in ten, and the second takes one in ten of what’s left.",
+  "seed": "Burr",
+  "begin": [
+   "I started out with a hundred. Work out for me if I’ve been cheated. I think I’ve been cheated."
+  ],
+  "no": "Then I’ll work it out myself. Ten in a hundred, and the ten of the… oh no.",
+  "task": "Count the eggs at both gates",
+  "spots": [
+   {
+    "x": -16,
+    "y": -3,
+    "does": "Count what the first gate took",
+    "shows": "basket",
+    "says": [
+     "Ten. They’re lying there in a row, labelled. That’s correct."
+    ]
+   },
+   {
+    "x": 7,
+    "y": 3,
+    "does": "Count what the second gate took",
+    "shows": "basket",
+    "says": [
+     "Ten as well. But one in ten of ninety is nine."
+    ]
+   },
+   {
+    "x": 30,
+    "y": -3,
+    "does": "Look behind the second gate",
+    "shows": "bowl",
+    "says": [
+     "One egg, sitting in an egg cup, with a spoon next to it."
+    ]
+   }
+  ],
+  "back": "Well? Was I cheated?",
+  "choices": [
+   {
+    "say": "The second gate took one too many. For breakfast.",
+    "then": [
+     "I KNEW it! I’ve felt one egg lighter all day! You get two. One’s boiled, that’s the one from his cup."
+    ],
+    "gets": {
+     "Thing": "Two eggs, one of them boiled"
+    }
+   },
+   {
+    "say": "Next time we carry half of them through the field.",
+    "then": [
+     "Round the OUTSIDE? But then nobody counts them at all! …Nobody counts them at all. You’re a dreadful person. Have some eggs."
+    ]
+   }
+  ],
+  "later": "Eighty-one. I can say it in my sleep now. Eighty-one."
+ },
+ {
+  "road": "kingsrest-plumb",
+  "who": "Gundel",
+  "x": 25.14,
+  "y": 8.16,
+  "hello": "I’m holding a place for somebody who was only going to go and get some water. That was in spring.",
+  "seed": "BellPea",
+  "begin": [
+   "I’d like to go and see if she’s all right. Hold both places."
+  ],
+  "no": "Then I’ll stay. I’ve got used to it. That’s the awful part.",
+  "task": "Keep two places in the queue while Gundel goes to look",
+  "spots": [
+   {
+    "x": 16,
+    "y": -3,
+    "does": "Sit down on both chairs",
+    "shows": "chair",
+    "says": [
+     "It can be done, if nobody looks at you."
+    ]
+   },
+   {
+    "x": -7,
+    "y": 3,
+    "does": "Say “taken”",
+    "shows": "chair",
+    "says": [
+     "“Taken?” says number 378. “By whom?” You look at him until he’s sorry."
+    ]
+   },
+   {
+    "x": -30,
+    "y": -3,
+    "does": "Say “taken” once more",
+    "shows": "chair",
+    "says": [
+     "A whole family wants to sit down. You spread your coat."
+    ]
+   }
+  ],
+  "back": "I found her! She’d gone for water, and there was a queue for the water.",
+  "choices": [
+   {
+    "say": "Both places are still here.",
+    "then": [
+     "And she’s number 377 and I’m number 377. We’ve never thought about that. Take a chair. We’ll share the other one."
+    ],
+    "gets": {
+     "Thing": "A folding chair"
+    }
+   },
+   {
+    "say": "I let them all move up by one.",
+    "then": [
+     "So everybody’s one place further? …And has anything happened? No. Thirty years, and I could have moved up at any time."
+    ]
+   }
+  ],
+  "later": "We sit on one chair now, back to back. It’s warmer."
+ },
+ {
+  "road": "sevenbridge-tangle",
+  "who": "Sietse",
+  "x": 27.93,
+  "y": 8.05,
+  "hello": "People drop something between the planks and go on. Nobody ever turns round on a plank.",
+  "seed": "WaterNut",
+  "begin": [
+   "I’ve got a wedding ring, four spoons and a tooth. Whose is the tooth?"
+  ],
+  "no": "Then I’ll go on diving. The fish don’t mind.",
+  "task": "Take three lost things back to their owners",
+  "spots": [
+   {
+    "x": 16,
+    "y": -3,
+    "does": "Give back the spoons",
+    "shows": "bowl",
+    "says": [
+     "“Oh, those! We’ve been eating with our fingers since March. We rather like it.”"
+    ]
+   },
+   {
+    "x": -7,
+    "y": 3,
+    "does": "Give back the ring",
+    "shows": "coin",
+    "says": [
+     "She doesn’t say anything. She puts it on, and takes it off, and puts it on."
+    ]
+   },
+   {
+    "x": -30,
+    "y": -3,
+    "does": "Ask about the tooth",
+    "shows": "bowl",
+    "says": [
+     "“That’s not mine.” He says it with his mouth shut."
+    ]
+   }
+  ],
+  "back": "And the tooth? Whose is it?",
+  "choices": [
+   {
+    "say": "It’s his. He didn’t say so, but he said it very carefully.",
+    "then": [
+     "Ha! Then I’ll keep it for him till he asks. You get this one. There’s a fish on the handle, and it looks like me."
+    ],
+    "gets": {
+     "Thing": "A spoon with a fish on it"
+    }
+   },
+   {
+    "say": "I wore the ring for a while. Somebody kept looking at my hand.",
+    "then": [
+     "And? Did you give it to her? …You did. Good. One gives things back better when one knows what they weigh."
+    ]
+   }
+  ],
+  "later": "I’ve got a boot now. Only the one. If you see somebody hopping…"
+ },
+ {
+  "road": "larkspire-highcrown",
+  "who": "Lothar",
+  "x": -28.0,
+  "y": 7.77,
+  "hello": "I’ve counted the coins three times, and got three different answers.",
+  "seed": "GlassThistle",
+  "begin": [
+   "Either I can’t count, or somebody’s taking some out at the bottom while I’m counting at the top."
+  ],
+  "no": "Then I’ll count again. One. Two. Was that two?",
+  "task": "Watch the foot of the tower of coins",
+  "spots": [
+   {
+    "x": -16,
+    "y": -3,
+    "does": "Sit down at the bottom",
+    "shows": "coin",
+    "says": [
+     "Nothing happens. It’s a lot of pennies."
+    ]
+   },
+   {
+    "x": 7,
+    "y": 3,
+    "does": "Keep quite still",
+    "shows": "coin",
+    "says": [
+     "A small hand comes out from between the stones. It takes one coin, and puts back a button."
+    ]
+   },
+   {
+    "x": 30,
+    "y": -3,
+    "does": "Look into the gap",
+    "shows": "stone",
+    "says": [
+     "A child, a heap of coins, and a list. She’s been counting as well. Her number’s right."
+    ]
+   }
+  ],
+  "back": "Is it me, or is it the coins?",
+  "choices": [
+   {
+    "say": "It’s the coins. There’s a button among them.",
+    "then": [
+     "Forty-one buttons! And I counted them as pennies! …They’re rather nice buttons. I’ll leave them in."
+    ],
+    "gets": {
+     "Thing": "Three coins that don’t exist on paper"
+    }
+   },
+   {
+    "say": "I don’t know. I put one in as well.",
+    "then": [
+     "You put one IN? That’s never… there’s no column for that. I’ll need a new column. Oh, I’ll need a week!"
+    ]
+   }
+  ],
+  "later": "I come out at the same number every time now. It worries me."
+ },
+ {
+  "road": "lowbrook-tenley",
+  "who": "Aafke",
+  "x": -28.0,
+  "y": 9.18,
+  "hello": "They come to the light. Then they look at it, and I look at them, and nobody catches anybody.",
+  "seed": "Burr",
+  "begin": [
+   "Hang ten lights along the water, and we’ll see who comes."
+  ],
+  "no": "Then we’ll sit in the dark, the fish and I. It’s been done.",
+  "task": "Hang the lights along the water, and wait",
+  "spots": [
+   {
+    "x": -16,
+    "y": -3,
+    "does": "Hang up three lights",
+    "shows": "lantern",
+    "says": [
+     "Three small moons in the water. Something turns round below them."
+    ]
+   },
+   {
+    "x": 7,
+    "y": 3,
+    "does": "Hang up three more",
+    "shows": "lantern",
+    "says": [
+     "There are shapes now, side by side, as if in a theatre."
+    ]
+   },
+   {
+    "x": 30,
+    "y": -3,
+    "does": "Hang up the last four",
+    "shows": "lantern",
+    "says": [
+     "Ten lights. Nobody bites. They’ve all come to look at you."
+    ]
+   }
+  ],
+  "back": "How many came?",
+  "choices": [
+   {
+    "say": "All of them. Nobody bit.",
+    "then": [
+     "No. They never do when it’s beautiful. Here, a hook that glows. I don’t use it. I only look at it."
+    ],
+    "gets": {
+     "Thing": "A fishing hook that glows"
+    }
+   },
+   {
+    "say": "I put them all out again.",
+    "then": [
+     "You… oh. OH. The stars are in there! They were in there the whole time, and I kept hanging lamps in front of them."
+    ]
+   }
+  ],
+  "later": "Shh. Row four’s just sat down."
+ },
+ {
+  "road": "noonstead-plumb",
+  "who": "Cosima",
+  "x": -28.0,
+  "y": 10.46,
+  "hello": "I’m measuring the shortest shadow in the world. Mine won’t hold still, because I’m measuring.",
+  "seed": "BellPea",
+  "begin": [
+   "Stand there. Don’t breathe. You can go on breathing, but only sideways."
+  ],
+  "no": "Then I’ll measure the stone again. It’s very good at this.",
+  "task": "Stand quite still until your shadow is gone",
+  "spots": [
+   {
+    "x": -16,
+    "y": -3,
+    "does": "Stand on the mark",
+    "shows": "stone",
+    "says": [
+     "Your nose itches at once."
+    ]
+   },
+   {
+    "x": 7,
+    "y": 3,
+    "does": "Go on standing",
+    "shows": "stone",
+    "says": [
+     "The shadow creeps in under your feet, like a cat."
+    ]
+   },
+   {
+    "x": 30,
+    "y": -3,
+    "does": "Don’t breathe",
+    "shows": "stone",
+    "says": [
+     "Gone. For the length of one breath, there’s nobody there but you."
+    ]
+   }
+  ],
+  "back": "Got it! Did you move?",
+  "choices": [
+   {
+    "say": "Not once.",
+    "then": [
+     "Nought point nought! The shortest shadow in the world, and it belongs to YOU! I’ve run out of rule. Take it, I’ve finished."
+    ],
+    "gets": {
+     "Thing": "A folding rule"
+    }
+   },
+   {
+    "say": "I jumped.",
+    "then": [
+     "You… (She writes.) “Shadow: absent. Traveller: also.” It’s the finest measurement I’ve ever made, and nobody’s ever going to believe it."
+    ]
+   }
+  ],
+  "later": "I measure long ones now. At dusk. One has to run."
+ },
+ {
+  "road": "ochrelle-quayle",
+  "who": "Babak",
+  "x": 33.62,
+  "y": 2.47,
+  "hello": "Wet drums say the wrong thing. This one only says “soup”.",
+  "seed": "DrumBean",
+  "begin": [
+   "There’s one in the water, out by the reeds. I can hear it. It’s asking for help, or for soup."
+  ],
+  "no": "Then it’ll go on asking. “Soup. Soup.” Listen to it.",
+  "task": "Fetch the drum out of the shallows",
+  "spots": [
+   {
+    "x": 16,
+    "y": -3,
+    "does": "Listen at the reeds",
+    "shows": "drum",
+    "says": [
+     "“…oup.” It’s further over."
+    ]
+   },
+   {
+    "x": -7,
+    "y": 3,
+    "does": "Listen again",
+    "shows": "drum",
+    "says": [
+     "“Soup.” Quite clearly, and rather sadly."
+    ]
+   },
+   {
+    "x": -30,
+    "y": -3,
+    "does": "Pull the drum out",
+    "shows": "drum",
+    "says": [
+     "A fish swims out of it, looking offended."
+    ]
+   }
+  ],
+  "back": "Is it alive? What does it say?",
+  "choices": [
+   {
+    "say": "It says “soup”. But louder now.",
+    "then": [
+     "That’s dryness! That’s health! Keep the small one, it’s only ever learned to say “yes”."
+    ],
+    "gets": {
+     "Thing": "A small drum"
+    }
+   },
+   {
+    "say": "I answered it. A whole boat’s on its way here, for soup.",
+    "then": [
+     "They’re COMING? How many? I’ve got one pot and six drums! …Three of the drums hold water. It’ll do."
+    ]
+   }
+  ],
+  "later": "They came for soup. They stayed for the drums. Now they’re asking for both at four in the morning."
+ },
+ {
+  "road": "quayle-tangle",
+  "who": "Philomena",
+  "x": 27.41,
+  "y": 11.14,
+  "hello": "I get paid to say “no!” and “really?”.",
+  "seed": "DrumBean",
+  "begin": [
+   "My voice has gone. You do it. Three stories, and you have to gasp at the right place each time."
+  ],
+  "no": "(She points at her throat, and then at you, and folds her hands.)",
+  "task": "Listen to three stories, and gasp in the right place",
+  "spots": [
+   {
+    "x": 16,
+    "y": -3,
+    "does": "Listen to the widow",
+    "shows": "chair",
+    "says": [
+     "“…and the boat came back, and there was nobody in it but the DOG.” (You gasp. She’s delighted.)"
+    ]
+   },
+   {
+    "x": -7,
+    "y": 3,
+    "does": "Listen to the sailor",
+    "shows": "chair",
+    "says": [
+     "“…so I opened the chest. And in it was another chest.” (You wait. Not yet.) “And in THAT one was my own hat.” (Now.)"
+    ]
+   },
+   {
+    "x": -30,
+    "y": -3,
+    "does": "Listen to the boy",
+    "shows": "chair",
+    "says": [
+     "“…and then I told her that it was me.” He looks at you. That wasn’t a story. You forget to gasp."
+    ]
+   }
+  ],
+  "back": "(She raises her eyebrows: and?)",
+  "choices": [
+   {
+    "say": "I gasped twice. The third time I simply listened.",
+    "then": [
+     "(She writes on her hand: “That one I’d have done for free as well.”)",
+     "(Then she writes the end of the sailor’s story, the one he never tells. You have to laugh.)"
+    ],
+    "gets": {
+     "Thing": "The end of a story that nobody else got to hear"
+    }
+   },
+   {
+    "say": "I yawned at the sailor.",
+    "then": [
+     "(She clutches her heart.)",
+     "(And then she writes: “What did he say THEN?” He’d said the truth then. It was a hatbox. It was his sister’s.)"
+    ]
+   }
+  ],
+  "later": "(She’s got her voice back. She’s using it for a “no!”, and it’s a splendid one.)"
+ },
+ {
+  "road": "ashmere-marrowby",
+  "who": "Hendrik",
+  "x": -28.0,
+  "y": 10.88,
+  "hello": "There are nineteen. I light eighteen, and then my hand starts to shake.",
+  "seed": "LateCrocus",
+  "begin": [
+   "I know whose it is. That’s why. Would you hold the ladder, or hold the match?"
+  ],
+  "no": "No. Of course. It’s stayed dark for longer than that.",
+  "task": "Go to the nineteenth lamp with a match",
+  "spots": [
+   {
+    "x": -16,
+    "y": -3,
+    "does": "Look up at the eighteenth lamp",
+    "shows": "lantern",
+    "says": [
+     "It’s burning quite steadily. He’s very good at it, up to here."
+    ]
+   },
+   {
+    "x": 7,
+    "y": 3,
+    "does": "Hold the ladder",
+    "shows": "ladder",
+    "says": [
+     "Somebody’s scratched a small heart into the top rung, where only the one who lights it sees it."
+    ]
+   },
+   {
+    "x": 30,
+    "y": -3,
+    "does": "Stand by the nineteenth lamp",
+    "shows": "post",
+    "says": [
+     "There’s oil in it. Somebody’s filled it every single day."
+    ]
+   }
+  ],
+  "back": "Is it…?",
+  "choices": [
+   {
+    "say": "It’s burning. I lit it for you.",
+    "then": [
+     "(He looks along the road for a long time. Nineteen.)",
+     "There. Thank you. From here it looks as if she’s still up."
+    ],
+    "gets": {
+     "Thing": "A match that’s burnt at both ends"
+    }
+   },
+   {
+    "say": "Leave it dark today. Come and sit down by it.",
+    "then": [
+     "…One can do that?",
+     "(You sit there, the two of you. Eighteen lamps are plenty to sit by.)"
+    ]
+   }
+  ],
+  "later": "Nineteen. Or eighteen. I decide every evening now."
+ },
+ {
+  "road": "highbrook-noonstead",
+  "who": "Sibylle",
+  "x": -28.0,
+  "y": 8.12,
+  "hello": "The ruts are from the bell. I fill them in every year, and in spring they’re there again.",
+  "seed": "BellPea",
+  "begin": [
+   "I’ve never asked why. I thought I’d simply bring more gravel."
+  ],
+  "no": "Then I’ll fetch gravel. It’s what I do.",
+  "task": "Dig in the rut, and find out why it always comes back",
+  "spots": [
+   {
+    "x": -16,
+    "y": -3,
+    "does": "Look at the rut",
+    "shows": "tracks",
+    "says": [
+     "It’s exactly as wide as a thumb’s deeper than last year, if the marks on the stone are right."
+    ]
+   },
+   {
+    "x": 7,
+    "y": 3,
+    "does": "Dig a hand deep",
+    "shows": "heap",
+    "says": [
+     "Under the gravel there’s gravel. Under that there’s gravel. That’s all her."
+    ]
+   },
+   {
+    "x": 30,
+    "y": -3,
+    "does": "Dig an arm deep",
+    "shows": "heap",
+    "says": [
+     "Metal. A strip of it, the whole length of the road, where the bell scraped along. The stones slide off it."
+    ]
+   }
+  ],
+  "back": "And? What’s down there?",
+  "choices": [
+   {
+    "say": "A strip of the bell. Nothing will ever hold on that.",
+    "then": [
+     "So it’s not the gravel. It was never the gravel! …I’ve carried eleven hundred buckets. Here, a bit of it. It rings if you drop it."
+    ],
+    "gets": {
+     "Thing": "A lump of bell metal"
+    }
+   },
+   {
+    "say": "Nothing. But I’d leave the ruts deep.",
+    "then": [
+     "Leave them? And then? …Look at that. That cart’s running in them by itself. He’s asleep up there. What do I do with an afternoon?"
+    ]
+   }
+  ],
+  "later": "I’ve planted something in the bucket."
+ },
+ {
+  "road": "honeyfold-merrin",
+  "who": "Lavinia",
+  "x": -28.0,
+  "y": 9.28,
+  "hello": "The black ones fade too. Nobody thinks of that.",
+  "seed": "LateCrocus",
+  "begin": [
+   "I dye them again. He’s never asked for it. Would you hang them up so that he doesn’t see who it was?"
+  ],
+  "no": "Then they’ll hang there grey. He won’t say anything. He never does.",
+  "task": "Hang up three black ribbons without being seen",
+  "spots": [
+   {
+    "x": -16,
+    "y": -3,
+    "does": "Hang up the first ribbon",
+    "shows": "ribbon",
+    "says": [
+     "It’s still damp. He’s walking further on, with his back to you."
+    ]
+   },
+   {
+    "x": 7,
+    "y": 3,
+    "does": "Hang up the second ribbon",
+    "shows": "ribbon",
+    "says": [
+     "He stops. You’re a tree. He walks on."
+    ]
+   },
+   {
+    "x": 30,
+    "y": -3,
+    "does": "Hang up the third ribbon",
+    "shows": "ribbon",
+    "says": [
+     "Blacker than all the others. One only sees it if one comes every day."
+    ]
+   }
+  ],
+  "back": "Did he see you?",
+  "choices": [
+   {
+    "say": "He didn’t see me.",
+    "then": [
+     "But he stood in front of it longer, didn’t he? I saw. I always watch from back here. Take one that doesn’t fade. I can do that, only I don’t tell him."
+    ],
+    "gets": {
+     "Thing": "A ribbon that doesn’t fade"
+    }
+   },
+   {
+    "say": "He saw me. He nodded.",
+    "then": [
+     "…Like that? Like that, only once?",
+     "(She nods, once, to try it out.)",
+     "That’s enough. That’s more than enough for us both."
+    ]
+   }
+  ],
+  "later": "He’s left a cup of tea on the wall. I don’t know who it’s for. I’m drinking it."
+ },
+ {
+  "road": "kingsrest-sevenbridge",
+  "who": "Wenzel",
+  "x": 28.04,
+  "y": 2.11,
+  "hello": "They say that he doesn’t move. I say that nobody’s ever asked him properly.",
+  "seed": "WaterNut",
+  "begin": [
+   "He’s looking at something. Get up behind him and tell me what you can see from there."
+  ],
+  "no": "No, no. It’s not for everybody. He’s very tall.",
+  "task": "Climb onto the stone horse, and look where it’s looking",
+  "spots": [
+   {
+    "x": 16,
+    "y": -3,
+    "does": "Ask the horse nicely",
+    "shows": "stone",
+    "says": [
+     "It doesn’t say no."
+    ]
+   },
+   {
+    "x": -7,
+    "y": 3,
+    "does": "Climb up",
+    "shows": "stone",
+    "says": [
+     "It’s cold, and wider than any horse. There’s a worn place where other people have sat."
+    ]
+   },
+   {
+    "x": -30,
+    "y": -3,
+    "does": "Look between its ears",
+    "shows": "stone",
+    "says": [
+     "Everybody thinks that it’s looking at the battlefield. From here it’s a gap in the hedge, and a field, and very good grass."
+    ]
+   }
+  ],
+  "back": "What’s he looking at? Is it the battle?",
+  "choices": [
+   {
+    "say": "Grass. Through a gap in the hedge.",
+    "then": [
+     "GRASS! Forty years they’ve been laying wreaths, and he’s HUNGRY! …I said so. I always said that nobody had asked him."
+    ],
+    "gets": {
+     "Thing": "What one sees from the saddle"
+    }
+   },
+   {
+    "say": "I ate your carrot up there.",
+    "then": [
+     "In front of him? …And he didn’t move. That’s what I call manners. But he smiled. I saw it. That corner, there."
+    ]
+   }
+  ],
+  "later": "I’ve cut him some grass. It’s gone by the morning. I don’t ask who."
+ },
+ {
+  "road": "larkspire-mendwell",
+  "who": "Bogdan",
+  "x": -28.0,
+  "y": 8.3,
+  "hello": "There’s a name on every step. On seventy-one somebody’s trodden it away.",
+  "seed": "GlassThistle",
+  "begin": [
+   "I can’t ask in town. They’d be ashamed. Lay some paper on it and rub with charcoal."
+  ],
+  "no": "You don’t have to. Nobody has to. That’s how it was trodden away.",
+  "task": "Make a rubbing of the seventy-first step",
+  "spots": [
+   {
+    "x": -16,
+    "y": -3,
+    "does": "Lay the paper on the step",
+    "shows": "paper",
+    "says": [
+     "It’s as smooth as a plate. You can see nothing at all."
+    ]
+   },
+   {
+    "x": 7,
+    "y": 3,
+    "does": "Rub with the charcoal",
+    "shows": "paper",
+    "says": [
+     "An E. Something. An L. Then a long gap, and an A."
+    ]
+   },
+   {
+    "x": 30,
+    "y": -3,
+    "does": "Read it out",
+    "shows": "stone",
+    "says": [
+     "“Estella.” It’s the first time anybody’s said that here in a very long while."
+    ]
+   }
+  ],
+  "back": "Could you read it?",
+  "choices": [
+   {
+    "say": "Estella.",
+    "then": [
+     "(He says it. Then he says it again, and takes up the chisel.)",
+     "I’ll make it deeper this time. Keep the paper. Then there are two places where it’s written."
+    ],
+    "gets": {
+     "Thing": "A rubbing of a name"
+    }
+   },
+   {
+    "say": "Nobody knows it any more.",
+    "then": [
+     "Then that’s what I’ll cut. “Somebody. We’ve forgotten who. We’re sorry.”",
+     "(It’s the only step where people stand still from then on.)"
+    ]
+   }
+  ],
+  "later": "I’m at seventy-two. This one’s called Bogdan as well. I’m taking my time over him."
+ },
+ {
+  "road": "marrowby-tenley",
+  "who": "Femke",
+  "x": 28.0,
+  "y": 1.79,
+  "hello": "She didn’t take the road. She took the short cut. It was quicker.",
+  "seed": "Burr",
+  "begin": [
+   "It’s growing over. Would you walk it with me? It only stays if somebody walks it."
+  ],
+  "no": "It’ll be gone by the autumn then. That’s how it is with paths.",
+  "task": "Walk the overgrown short cut from end to end",
+  "spots": [
+   {
+    "x": 16,
+    "y": -3,
+    "does": "Step into the high grass",
+    "shows": "grass",
+    "says": [
+     "There’s a path. One doesn’t see it, one only feels that the ground’s harder."
+    ]
+   },
+   {
+    "x": -7,
+    "y": 3,
+    "does": "Walk to the bend",
+    "shows": "grass",
+    "says": [
+     "Here she’d have seen the smoke already. You walk a bit faster without wanting to."
+    ]
+   },
+   {
+    "x": -30,
+    "y": -3,
+    "does": "Walk to the end",
+    "shows": "grass",
+    "says": [
+     "It comes out at the same road. Only sooner. That’s all that she needed."
+    ]
+   }
+  ],
+  "back": "Does it hold?",
+  "choices": [
+   {
+    "say": "One can see it again. Somebody else has already turned off onto it.",
+    "then": [
+     "Then it stays! It only ever needed somebody to go first. Here, for the edges. But only for the edges."
+    ],
+    "gets": {
+     "Thing": "Grass seed"
+    }
+   },
+   {
+    "say": "I’d mow it. It’d be quicker.",
+    "then": [
+     "Quicker. (She looks at the sickle.) …That’s what she’d have said as well. Exactly that. Come on, then, hold this end."
+    ]
+   }
+  ],
+  "later": "Seven people yesterday! I’ve counted the blades that were lying down."
+ },
+ {
+  "road": "oldthanks-rootover",
+  "who": "Ottmar",
+  "x": -28.0,
+  "y": 2.03,
+  "hello": "The others get visitors. His is facing the wrong way round, so people only ever see his back.",
+  "seed": "LateCrocus",
+  "begin": [
+   "I sit down in front. Sit with me. You don’t need to say anything nice about him. Nobody has to."
+  ],
+  "no": "All right. But go past at the front, please. Only for once.",
+  "task": "Drink one cup with Ottmar, in front of the grave",
+  "spots": [
+   {
+    "x": -16,
+    "y": -3,
+    "does": "Sit down in front",
+    "shows": "chair",
+    "says": [
+     "From here it’s just a stone with a face. It looks as if it had forgotten something."
+    ]
+   },
+   {
+    "x": 7,
+    "y": 3,
+    "does": "Drink up slowly",
+    "shows": "bowl",
+    "says": [
+     "Ottmar doesn’t say anything. He doesn’t say it very pleasantly."
+    ]
+   },
+   {
+    "x": 30,
+    "y": -3,
+    "does": "Ask why it’s facing the other way",
+    "shows": "stone",
+    "says": [
+     "“The others are looking at where they were going. He’s looking at who he went back for.”"
+    ]
+   }
+  ],
+  "back": "So. That was one cup.",
+  "choices": [
+   {
+    "say": "I’d have turned back as well.",
+    "then": [
+     "(He refills yours, without asking.)",
+     "Most people say that. You drank up first. That’s how I know who means it."
+    ],
+    "gets": {
+     "Thing": "A warm cup"
+    }
+   },
+   {
+    "say": "He was a fool to turn back.",
+    "then": [
+     "HA! That’s what his wife said! Word for word! She came every day to tell him so. She brought him a cushion."
+    ]
+   }
+  ],
+  "later": "The stool’s free. The left cup’s yours now."
+ },
+ {
+  "road": "rootover-tenley",
+  "who": "Sunna",
+  "x": 28.32,
+  "y": 5.79,
+  "hello": "There are ten going back. I keep the leaves off them.",
+  "seed": "Burr",
+  "begin": [
+   "Two dogs and a wedding have been through here today. Which ones are the ten?"
+  ],
+  "no": "Then leave them where they are. Only go round them, if you would.",
+  "task": "Find the old footprints among the new ones",
+  "spots": [
+   {
+    "x": 16,
+    "y": -3,
+    "does": "Look at the first marks",
+    "shows": "tracks",
+    "says": [
+     "A dog. Another dog. They got on well."
+    ]
+   },
+   {
+    "x": -7,
+    "y": 3,
+    "does": "Look at the next marks",
+    "shows": "tracks",
+    "says": [
+     "Dancing shoes, and somebody who was carried. That was the wedding."
+    ]
+   },
+   {
+    "x": -30,
+    "y": -3,
+    "does": "Look under the leaves",
+    "shows": "tracks",
+    "says": [
+     "Deep, and close together, and two abreast. Ten. They were carrying something heavy, and they didn’t stop."
+    ]
+   }
+  ],
+  "back": "Have you got all ten?",
+  "choices": [
+   {
+    "say": "Ten. They’re the ones that go side by side.",
+    "then": [
+     "Side by side. I never saw that. I’ve always only counted them! …They took turns. Look. There, they’re changing over."
+    ],
+    "gets": {
+     "Thing": "A carving of a footprint"
+    }
+   },
+   {
+    "say": "I put mine beside them.",
+    "then": [
+     "That makes eleven. (She lifts the broom. She puts it down.)",
+     "…They’d have taken you along. I think that’s allowed."
+    ]
+   }
+  ],
+  "later": "No leaves today. I only look whether they’re still walking."
+ },
+ {
+  "id": "out-honeyfold-noonstead",
+  "road": "honeyfold-noonstead",
+  "town": "honeyfold",
+  "who": "Beekeeper",
+  "x": 0,
+  "y": 0,
+  "hello": "",
+  "begin": [
+   "Three of my hives are out there. They’ve gone wild. They’ve got a CART now.",
+   "Don’t burn them. They were always polite to me."
+  ],
+  "no": "Then don’t go out there at all. They notice if one’s afraid.",
+  "task": "Get past the cart bees to the three hives",
+  "spots": [
+   {
+    "x": -38,
+    "y": -3,
+    "does": "Go up to the first hive",
+    "shows": "hive",
+    "says": [
+     "It’s humming. It’s the same note as in Honeyfold, only angrier."
+    ]
+   },
+   {
+    "x": 0,
+    "y": 3,
+    "does": "Go up to the second hive",
+    "shows": "hive",
+    "says": [
+     "Somebody’s carved “Ottoline’s” into it. The wax has grown over it."
+    ]
+   },
+   {
+    "x": 38,
+    "y": -3,
+    "does": "Go up to the last hive",
+    "shows": "hive",
+    "says": [
+     "They come out, look at you, and go back in. That was polite."
+    ]
+   }
+  ],
+  "back": "Are they still standing? All three?",
+  "choices": [
+   {
+    "say": "All three. They’re very well.",
+    "then": [
+     "They’re WELL! Did they say anything about me? …No. They don’t do that. Here. It’s dark because they’re cross."
+    ],
+    "gets": {
+     "Thing": "A jar of dark honey"
+    }
+   },
+   {
+    "say": "I burned them.",
+    "then": [
+     "(She puts the jar back on the shelf. She turns it so that one can’t see the label.)",
+     "Then that’s quiet now, too. This winter people are going to drink their tea without."
+    ]
+   }
+  ],
+  "later": "They’ve sent a swarm. Only a small one. It’s sitting on my hat."
+ },
+ {
+  "id": "out-ashmere-tangle",
+  "road": "ashmere-tangle",
+  "town": "tangle",
+  "who": "Note corrector",
+  "x": 0,
+  "y": 0,
+  "hello": "",
+  "begin": [
+   "There’s a signpost out there, and it’s wrong. Somebody corrected it, and somebody corrected that.",
+   "Break it off. Bring me the bit with the first writing on it. I want to know what it SAID."
+  ],
+  "no": "Then it’ll stay wrong, and I’ll lie awake.",
+  "task": "Break the bottom board off the crossed-out signpost",
+  "spots": [
+   {
+    "x": -38,
+    "y": -3,
+    "does": "Look at the signpost",
+    "shows": "board",
+    "says": [
+     "“MIRRIM”, crossed out. “NO.” “YES.” “See below.”"
+    ]
+   },
+   {
+    "x": 0,
+    "y": 3,
+    "does": "Kick the post",
+    "shows": "board",
+    "says": [
+     "It groans. Three boards come down, and each of them contradicts the others."
+    ]
+   },
+   {
+    "x": 38,
+    "y": -3,
+    "does": "Pick up the bottom board",
+    "shows": "board",
+    "says": [
+     "Under all of it there’s one line in an old, calm hand: “Either way’s lovely.”"
+    ]
+   }
+  ],
+  "back": "What did it SAY? At the very beginning?",
+  "choices": [
+   {
+    "say": "“Either way’s lovely.”",
+    "then": [
+     "(She reads it. She takes the pen from behind her ear. She puts it back.)",
+     "There’s nothing to correct in that. I’ve never… there’s nothing to correct."
+    ],
+    "gets": {
+     "Thing": "The first signpost board"
+    }
+   },
+   {
+    "say": "I turned it round and put it back up.",
+    "then": [
+     "So now it’s wrong the other way? …And nobody knows except for us two? (She’s trying very hard not to enjoy that.)"
+    ]
+   }
+  ],
+  "later": "I’ve hung it over my desk. I haven’t changed a comma."
+ },
+ {
+  "id": "out-cupfall-marrowby",
+  "road": "cupfall-marrowby",
+  "town": "marrowby",
+  "who": "Retired boatman",
+  "x": 0,
+  "y": 0,
+  "hello": "",
+  "begin": [
+   "My boat’s out there. On dry land. I simply left it when the water went.",
+   "There’s a bell on the bow. Ring it when you get there. I’ll hear it. I only want to hear it."
+  ],
+  "no": "No. It’s a long way for a bell. I wouldn’t, if I weren’t me.",
+  "task": "Ring the bell on Old Hein’s boat",
+  "spots": [
+   {
+    "x": -38,
+    "y": -3,
+    "does": "Find the boat",
+    "shows": "boat",
+    "says": [
+     "It’s lying on its side in the dust, and it still looks as if it were going somewhere."
+    ]
+   },
+   {
+    "x": 0,
+    "y": 3,
+    "does": "Take hold of the bell rope",
+    "shows": "bell",
+    "says": [
+     "It’s stiff. Nobody’s touched it for thirty years."
+    ]
+   },
+   {
+    "x": 38,
+    "y": -3,
+    "does": "Ring the bell",
+    "shows": "bell",
+    "says": [
+     "It’s so loud. Everything that was listening turns its head."
+    ]
+   }
+  ],
+  "back": "I was sitting here. I had my good ear that way.",
+  "choices": [
+   {
+    "say": "I rang it. Did you hear it?",
+    "then": [
+     "(He nods. He goes on nodding for quite a while.)",
+     "Twice. Once there, and once here. (He taps his chest.) You bring me the rope, I’ll bring you the bell. No. Keep it."
+    ],
+    "gets": {
+     "Thing": "A boat bell"
+    }
+   },
+   {
+    "say": "I wrapped it in a cloth and brought it with me.",
+    "then": [
+     "Quietly? All the way? …You’re right. There’s nobody out there it could call in any more. (He rings it, under the table, only for himself.)"
+    ]
+   }
+  ],
+  "later": "At six I ring it. Nobody comes. It’s only so that it’s six."
+ },
+ {
+  "id": "out-cupfall-sift",
+  "road": "cupfall-sift",
+  "town": "cupfall",
+  "who": "Bucket mender",
+  "x": 0,
+  "y": 0,
+  "hello": "",
+  "begin": [
+   "There are six buckets out there on six ropes. I made them all.",
+   "If a rope’s still whole, then there’s one of mine that doesn’t leak. I’d like to be able to say that, once."
+  ],
+  "no": "They’re only buckets. …They’re not ONLY buckets.",
+  "task": "Find the one bucket that’s still whole",
+  "spots": [
+   {
+    "x": -38,
+    "y": -3,
+    "does": "Pull up the first rope",
+    "shows": "bucket",
+    "says": [
+     "The rope ends after an arm’s length. There was a bucket on it once."
+    ]
+   },
+   {
+    "x": 0,
+    "y": 3,
+    "does": "Pull up the second rope",
+    "shows": "bucket",
+    "says": [
+     "A bucket with a hole in it, and a bird’s nest in the hole."
+    ]
+   },
+   {
+    "x": 38,
+    "y": -3,
+    "does": "Pull up the third rope",
+    "shows": "bucket",
+    "says": [
+     "It’s heavy. It’s dry, it’s old, and there isn’t one crack in it."
+    ]
+   }
+  ],
+  "back": "And? Did one hold?",
+  "choices": [
+   {
+    "say": "This one. Not one crack.",
+    "then": [
+     "(She fills it. She watches the floor under it. She watches it for a very long time.)",
+     "It doesn’t leak. I can say that now. “I made a bucket once that doesn’t leak.” Here, take it. I can make another."
+    ],
+    "gets": {
+     "Thing": "A bucket that doesn’t leak"
+    }
+   },
+   {
+    "say": "I left it there, and put the cover on the well.",
+    "then": [
+     "And the bucket stays down there, whole, and nobody ever finds out? …I know it. That’s enough. And nobody falls in."
+    ]
+   }
+  ],
+  "later": "I’ve made another. It drips. I’m so relieved."
+ },
+ {
+  "id": "out-eavesdeep-rootover",
+  "road": "eavesdeep-rootover",
+  "town": "rootover",
+  "who": "Saw sharpener",
+  "x": 0,
+  "y": 0,
+  "hello": "",
+  "begin": [
+   "There’s a saw stuck in one of the trunks. That’s what’s humming, if you ask me.",
+   "Nobody asks me. Pull it out, and we’ll hear who’s right."
+  ],
+  "no": "See? Nobody asks, and nobody pulls.",
+  "task": "Pull the saw out of the humming trunk",
+  "spots": [
+   {
+    "x": -38,
+    "y": -3,
+    "does": "Put your ear to the trunk",
+    "shows": "trunk",
+    "says": [
+     "It goes through your teeth. Everything out here walks in step with it."
+    ]
+   },
+   {
+    "x": 0,
+    "y": 3,
+    "does": "Pull on the saw",
+    "shows": "trunk",
+    "says": [
+     "It gives a little. The note goes up, and something out there stumbles."
+    ]
+   },
+   {
+    "x": 38,
+    "y": -3,
+    "does": "Pull it out",
+    "shows": "trunk",
+    "says": [
+     "A long, falling note. And then the trees hum on, without it, quite softly."
+    ]
+   }
+  ],
+  "back": "So? Was it the saw?",
+  "choices": [
+   {
+    "say": "It was the saw. But not only the saw.",
+    "then": [
+     "Half right! That’s the most right that I’ve ever been! Hold it between your knees and bend it. There. It sings."
+    ],
+    "gets": {
+     "Thing": "A singing saw"
+    }
+   },
+   {
+    "say": "I hit it. Everything stood still.",
+    "then": [
+     "HIT it! Everything? For how long? …I’ve been sharpening for thirty years, and it never occurred to me that one could simply hit it."
+    ]
+   }
+  ],
+  "later": "They ask me now. I don’t know anything, but they ask me."
+ },
+ {
+  "id": "out-lowbrook-mendwell",
+  "road": "lowbrook-mendwell",
+  "town": "mendwell",
+  "who": "Carpenter",
+  "x": 0,
+  "y": 0,
+  "hello": "",
+  "begin": [
+   "I build on that ledge. At night. I didn’t say that.",
+   "My level’s still lying up there. If the birds take it, it’ll all be crooked from now on."
+  ],
+  "no": "I didn’t ask you. You didn’t see me. Good night.",
+  "task": "Get the level out of the crow’s nest",
+  "spots": [
+   {
+    "x": -38,
+    "y": -3,
+    "does": "Look under the nest",
+    "shows": "nest",
+    "says": [
+     "Nails, a spoon, a ring, half a pair of glasses. They’ve got taste."
+    ]
+   },
+   {
+    "x": 0,
+    "y": 3,
+    "does": "Look into the nest",
+    "shows": "nest",
+    "says": [
+     "There it is, right across. The nest’s standing on it, and it’s perfectly straight."
+    ]
+   },
+   {
+    "x": 38,
+    "y": -3,
+    "does": "Reach for the level",
+    "shows": "nest",
+    "says": [
+     "The bubble’s in the middle. It’s the only thing up here that isn’t looking down."
+    ]
+   }
+  ],
+  "back": "Did anybody see you?",
+  "choices": [
+   {
+    "say": "Nobody. Here’s your level.",
+    "then": [
+     "(He holds it against the wall of his own house. He takes it away again, quickly.)",
+     "…We never speak about that wall. Keep it. I’ve got to stop knowing these things."
+    ],
+    "gets": {
+     "Thing": "Rolf’s level"
+    }
+   },
+   {
+    "say": "I left it to the crows.",
+    "then": [
+     "And it’s straight? The nest? …A straight nest, out there, and it’s my level. That’s the best thing that I’ve ever built."
+    ]
+   }
+  ],
+  "later": "Nobody builds there at night. Nobody. It’ll be finished by the spring."
+ },
+ {
+  "id": "out-marrowby-rootover",
+  "road": "marrowby-rootover",
+  "town": "rootover",
+  "who": "Bean grower",
+  "x": 0,
+  "y": 0,
+  "hello": "",
+  "begin": [
+   "Something’s growing under those trunks. I can smell beans.",
+   "They must have been on a cart. Beans that’ve survived that, I want THOSE."
+  ],
+  "no": "Then they’ll stay there, and grow up angry.",
+  "task": "Shake three sacks of beans off the broken carts",
+  "spots": [
+   {
+    "x": -38,
+    "y": -3,
+    "does": "Shake the first cart",
+    "shows": "sack",
+    "says": [
+     "One sack. A trunk’s rolled over it. It didn’t mind."
+    ]
+   },
+   {
+    "x": 0,
+    "y": 3,
+    "does": "Shake the second cart",
+    "shows": "sack",
+    "says": [
+     "One more. Something’s already growing out of a corner."
+    ]
+   },
+   {
+    "x": 38,
+    "y": -3,
+    "does": "Shake the last cart",
+    "shows": "sack",
+    "says": [
+     "It comes down by itself, as if it had wanted to get out."
+    ]
+   }
+  ],
+  "back": "I can smell them! Show me!",
+  "choices": [
+   {
+    "say": "Three sacks. One of them’s sprouting.",
+    "then": [
+     "Look at that! Crushed, soaked, forgotten, and it’s SPROUTING! That one gets the best bed. You get a handful. Don’t be nice to them, they aren’t used to it."
+    ],
+    "gets": {
+     "Thing": "Beans from Splinter Road"
+    }
+   },
+   {
+    "say": "I ate them.",
+    "then": [
+     "All three… (She breathes in. She breathes out.) Were they good, at least?",
+     "…Then I know that. It’s more than I knew yesterday."
+    ]
+   }
+  ],
+  "later": "They’ve climbed over the fence. I haven’t got a fence any more, as a matter of fact."
+ },
+ {
+  "id": "out-mirrim-ochrelle",
+  "road": "mirrim-ochrelle",
+  "town": "ochrelle",
+  "who": "Boot maker",
+  "x": 0,
+  "y": 0,
+  "hello": "",
+  "begin": [
+   "One boot’s hanging on a branch out there. Left. I’ve got the right one.",
+   "He threw it up there himself. He said: “So that you know I’ve been here.”"
+  ],
+  "no": "Then it’ll hang there. He’d like that, the fool.",
+  "task": "Get the left boot down from the branch",
+  "spots": [
+   {
+    "x": -38,
+    "y": -3,
+    "does": "Stand under the tree",
+    "shows": "trunk",
+    "says": [
+     "There it is, high up, turning in the wind. It waves."
+    ]
+   },
+   {
+    "x": 0,
+    "y": 3,
+    "does": "Climb up to the boot",
+    "shows": "trunk",
+    "says": [
+     "There’s a note in the toe: “Told you.”"
+    ]
+   },
+   {
+    "x": 38,
+    "y": -3,
+    "does": "Cut the lace",
+    "shows": "boot",
+    "says": [
+     "It falls on your head. He’d have liked that, too."
+    ]
+   }
+  ],
+  "back": "That’s it. That’s the left one. Where was it?",
+  "choices": [
+   {
+    "say": "At the very top. There was a note in it.",
+    "then": [
+     "“Told you.” (He laughs, and stops, and laughs.) He threw it that high. With his bad arm!",
+     "A pair’s a pair. They’re your size. Don’t ask me how I know."
+    ],
+    "gets": {
+     "Thing": "A pair of boots that’s a pair again"
+    }
+   },
+   {
+    "say": "I hung mine up next to it.",
+    "then": [
+     "So there are two up there now? …Then he’s got somebody to talk to. And you’ve got one foot too many. Sit down, I’ll measure you."
+    ]
+   }
+  ],
+  "later": "I’ve made one for the other foot. Not for anybody. Only so that it’s a pair."
+ },
+ {
+  "id": "out-mirrim-sift",
+  "road": "mirrim-sift",
+  "town": "mirrim",
+  "who": "Guide",
+  "x": 0,
+  "y": 0,
+  "hello": "",
+  "begin": [
+   "I put up flags. In the morning they’re somewhere else, and they’ve still got my knots.",
+   "I want to know if the road’s moving, or if somebody’s moving the flags."
+  ],
+  "no": "You’d rather not know. I understand. I lead people along there.",
+  "task": "Hold on to one flag, and see what moves",
+  "spots": [
+   {
+    "x": -38,
+    "y": -3,
+    "does": "Look at the first flag",
+    "shows": "flag",
+    "says": [
+     "Her knot. Her cloth. And under it the sand’s lying quite smooth, as if it had always stood here."
+    ]
+   },
+   {
+    "x": 0,
+    "y": 3,
+    "does": "Hold the second flag",
+    "shows": "flag",
+    "says": [
+     "You hold it. It doesn’t move. The hill behind it does."
+    ]
+   },
+   {
+    "x": 38,
+    "y": -3,
+    "does": "Look at your own feet",
+    "shows": "flag",
+    "says": [
+     "You haven’t taken a step. The place where you started is over there."
+    ]
+   }
+  ],
+  "back": "Who is it? Is somebody moving them?",
+  "choices": [
+   {
+    "say": "Nobody’s moving the flags. It’s the road.",
+    "then": [
+     "(She sits down.)",
+     "Then I’ve never led anybody the wrong way. I’ve only… been led. Take this one. It stays where it’s put. I don’t know why, it’s always been like that."
+    ],
+    "gets": {
+     "Thing": "A flag that stays where it is"
+    }
+   },
+   {
+    "say": "I pulled up all the flags.",
+    "then": [
+     "All of them? But then there’s no right way at all. …And no wrong one. (She thinks about it.) I could say “this way” all day long, and it’d be true."
+    ]
+   }
+  ],
+  "later": "I say “roughly that way” now. It’s the first time that nobody’s complained."
+ },
+ {
+  "id": "out-oldthanks-sift",
+  "road": "oldthanks-sift",
+  "town": "oldthanks",
+  "who": "Kite flyer",
+  "x": 0,
+  "y": 0,
+  "hello": "",
+  "begin": [
+   "I let one go. A red one. The string was long enough, I only didn’t want to hold it any more.",
+   "If it’s still up there, then tell me whether it’s flying."
+  ],
+  "no": "No. It’s silly. It’s only string, and a bit of red.",
+  "task": "Find the string of the red kite",
+  "spots": [
+   {
+    "x": -38,
+    "y": -3,
+    "does": "Look up at the top of the hill",
+    "shows": "flag",
+    "says": [
+     "There! Very small, and very red. It IS flying."
+    ]
+   },
+   {
+    "x": 0,
+    "y": 3,
+    "does": "Find the end of the string",
+    "shows": "rope",
+    "says": [
+     "It’s dragging through the grass. The wind’s pulling it along, from stone to stone."
+    ]
+   },
+   {
+    "x": 38,
+    "y": -3,
+    "does": "Take hold of the string",
+    "shows": "rope",
+    "says": [
+     "It pulls. It’s as if somebody very far away had your hand."
+    ]
+   }
+  ],
+  "back": "Is it still flying?",
+  "choices": [
+   {
+    "say": "It’s flying. And then I brought it home.",
+    "then": [
+     "(He doesn’t take it right away.)",
+     "It’s smaller. Or I’ve grown. Would you hold it for a while? You’ve got the hands for it. I only ever had the string."
+    ],
+    "gets": {
+     "Thing": "A red kite"
+    }
+   },
+   {
+    "say": "It’s flying. I cut the string.",
+    "then": [
+     "Then nobody’s holding it at all now. And it’s STILL flying?",
+     "…So it never was the string. (He looks quite light.)"
+    ]
+   }
+  ],
+  "later": "I’m making a blue one. Without a string, from the start."
+ },
+ {
+  "id": "out-cupfall-mirrim",
+  "road": "cupfall-mirrim",
+  "town": "mirrim",
+  "who": "Hood maker",
+  "x": 0,
+  "y": 0,
+  "hello": "",
+  "begin": [
+   "There are hoods lying out there. Good ones. Mine.",
+   "People take them off when they see water. There isn’t any. Bring me the hoods, and I’ll know how many it was."
+  ],
+  "no": "I’d say that as well. It’s very hot out there, and then suddenly it isn’t.",
+  "task": "Collect the four hoods between the false lakes",
+  "spots": [
+   {
+    "x": -38,
+    "y": -3,
+    "does": "Pick up the first hood",
+    "shows": "cloth",
+    "says": [
+     "Folded neatly. Whoever it was took their time."
+    ]
+   },
+   {
+    "x": -13,
+    "y": 3,
+    "does": "Pick up the next one",
+    "shows": "cloth",
+    "says": [
+     "Dropped. Two steps further on there’s a shoe."
+    ]
+   },
+   {
+    "x": 13,
+    "y": -3,
+    "does": "Pick up the third one",
+    "shows": "cloth",
+    "says": [
+     "Somebody’s put stones on it, so that it doesn’t blow away. So that it’s found."
+    ]
+   },
+   {
+    "x": 38,
+    "y": 3,
+    "does": "Pick up the last one",
+    "shows": "cloth",
+    "says": [
+     "It’s a small one."
+    ]
+   }
+  ],
+  "back": "How many?",
+  "choices": [
+   {
+    "say": "Four.",
+    "then": [
+     "(She counts them again. She folds the small one last.)",
+     "Then I’ll sew four new ones, and I’ll write inside them: DON’T TAKE THIS OFF. Here. It’s the best I’ve got. Don’t take it off."
+    ],
+    "gets": {
+     "Thing": "A silver hood"
+    }
+   },
+   {
+    "say": "I put one on. Then the lakes were gone.",
+    "then": [
+     "Of course they were. That’s what it’s FOR. Nobody ever believes me until they’ve got it on, and nobody puts it on until they believe me."
+    ]
+   }
+  ],
+  "later": "DON’T TAKE THIS OFF. In big letters. On the inside AND the outside."
+ },
+ {
+  "id": "out-eavesdeep-larkspire",
+  "road": "eavesdeep-larkspire",
+  "town": "larkspire",
+  "who": "Banner sewer",
+  "x": 0,
+  "y": 0,
+  "hello": "",
+  "begin": [
+   "One carriage out there has our banner on it. I sewed it myself.",
+   "I want it back. Not for the family. There’s something sewn into the hem, and I put it there."
+  ],
+  "no": "Then it stays out there. …Perhaps that’s just as well.",
+  "task": "Cut the banner from the overturned carriage",
+  "spots": [
+   {
+    "x": -38,
+    "y": -3,
+    "does": "Find the carriage with the banner",
+    "shows": "cloth",
+    "says": [
+     "Fifteen carriages, and every door’s standing open. One has the banner on it."
+    ]
+   },
+   {
+    "x": 0,
+    "y": 3,
+    "does": "Cut the banner loose",
+    "shows": "cloth",
+    "says": [
+     "It’s heavier than cloth ought to be."
+    ]
+   },
+   {
+    "x": 38,
+    "y": -3,
+    "does": "Feel along the hem",
+    "shows": "cloth",
+    "says": [
+     "Something small and hard, sewn in with very small stitches. Whoever did that didn’t want it found."
+    ]
+   }
+  ],
+  "back": "Did you look? In the hem?",
+  "choices": [
+   {
+    "say": "I didn’t look. Here it is.",
+    "then": [
+     "(She cuts it open with two snips, and closes her hand at once.)",
+     "It’s a key. That’s all I’m telling you. I’d have been a rather different person. Take it. It doesn’t open anything any more. I had the lock changed myself."
+    ],
+    "gets": {
+     "Thing": "What’s sewn into the hem"
+    }
+   },
+   {
+    "say": "I burned it, hem and all.",
+    "then": [
+     "Good. (She says it much too quickly.)",
+     "…Good. Did it… no. Good."
+    ]
+   }
+  ],
+  "later": "I’m sewing a new one. There’s nothing in the hem. You can check."
+ },
+ {
+  "id": "out-eavesdeep-tenley",
+  "road": "eavesdeep-tenley",
+  "town": "tenley",
+  "who": "Charcoal burner",
+  "x": 0,
+  "y": 0,
+  "hello": "",
+  "begin": [
+   "I lost a button there. That’s all.",
+   "It’s a uniform button. I haven’t got a uniform. That’s all."
+  ],
+  "no": "That’s all right. It’s only a button. That’s all.",
+  "task": "Look for a button by the last lantern",
+  "spots": [
+   {
+    "x": -38,
+    "y": -3,
+    "does": "Look beside the path",
+    "shows": "lantern",
+    "says": [
+     "Leaves. The lantern’s light reaches exactly as far as your hands."
+    ]
+   },
+   {
+    "x": 0,
+    "y": 3,
+    "does": "Turn over the leaves",
+    "shows": "coin",
+    "says": [
+     "A spoon. A strap. Somebody left here in a hurry, and somebody else tidied up afterwards."
+    ]
+   },
+   {
+    "x": 38,
+    "y": -3,
+    "does": "Pick up the button",
+    "shows": "coin",
+    "says": [
+     "Brass, with a small mark on it. The thread’s still in it. It was cut off, and not torn."
+    ]
+   }
+  ],
+  "back": "(She holds out her hand before you’ve said anything.)",
+  "choices": [
+   {
+    "say": "(Give her the button, and say nothing.)",
+    "then": [
+     "(She closes her hand round it. She looks at you, and then at the door, and then at you.)",
+     "…Thank you. For the quiet as well. Keep it. I only wanted to know that it’s still there."
+    ],
+    "gets": {
+     "Thing": "A uniform button"
+    }
+   },
+   {
+    "say": "Whose uniform was it?",
+    "then": [
+     "(She shakes her head. She puts more wood on. She nods.)",
+     "Mine. There. Now one person knows. It’s strange, it’s no warmer and no colder in here."
+    ]
+   }
+  ],
+  "later": "It’s a good fire today. That’s all."
+ },
+ {
+  "id": "out-highbrook-lowbrook",
+  "road": "highbrook-lowbrook",
+  "town": "highbrook",
+  "who": "Rope seller",
+  "x": 0,
+  "y": 0,
+  "hello": "",
+  "begin": [
+   "There are two ropes on that bridge. One’s old, one’s new, and both have been cut.",
+   "I sold both of them. Bring me an end of each. I want to see whether it was the same knife."
+  ],
+  "no": "Then I’ll go on selling rope, and not asking what for.",
+  "task": "Bring back a rope end from each half of the bridge",
+  "spots": [
+   {
+    "x": -38,
+    "y": -3,
+    "does": "Cut the old rope",
+    "shows": "rope",
+    "says": [
+     "It’s grey and hard. The end’s quite smooth."
+    ]
+   },
+   {
+    "x": 0,
+    "y": 3,
+    "does": "Cut the new rope",
+    "shows": "rope",
+    "says": [
+     "Hardly used. And the end’s quite smooth here as well, with one small notch."
+    ]
+   },
+   {
+    "x": 38,
+    "y": -3,
+    "does": "Lay them side by side",
+    "shows": "rope",
+    "says": [
+     "The same notch. In both of them."
+    ]
+   }
+  ],
+  "back": "Show me. Was it the same knife?",
+  "choices": [
+   {
+    "say": "The same notch. It was the same knife.",
+    "then": [
+     "(She sits with one end in each hand.)",
+     "So it wasn’t THEM and it wasn’t US. Somebody cut it on both sides, and then let us shout at each other for twenty years. Who DOES that?"
+    ],
+    "gets": {
+     "Thing": "Two rope ends, cut by the same knife"
+    }
+   },
+   {
+    "say": "I tied the two together.",
+    "then": [
+     "With what knot? …That one? That holds nobody. That wouldn’t hold a cat!",
+     "(She wipes her eyes.) Twenty years. And then somebody comes along and simply ties it."
+    ]
+   }
+  ],
+  "later": "I’ve put a new rope in the window. “For bridges.” Nobody’s asked yet. But they’ve stopped to look."
+ },
+ {
+  "id": "out-kingsrest-twain",
+  "road": "kingsrest-twain",
+  "town": "kingsrest",
+  "who": "Former soldier",
+  "x": 0,
+  "y": 0,
+  "hello": "",
+  "begin": [
+   "There’s a drum out there. If you hear it, your feet will start to march. Mine did.",
+   "Put a hole in it. I’d do it, but I’d march."
+  ],
+  "no": "No. Don’t, if you’ve got feet that listen.",
+  "task": "Reach the drum, and put a hole in it",
+  "spots": [
+   {
+    "x": -38,
+    "y": -3,
+    "does": "Listen for the beat",
+    "shows": "drum",
+    "says": [
+     "Left. Left. Your foot’s already done it before you’ve noticed."
+    ]
+   },
+   {
+    "x": 12,
+    "y": 0,
+    "does": "Walk against the beat",
+    "shows": "drum",
+    "says": [
+     "It’s like walking through water. Two steps, and one of them’s yours."
+    ]
+   },
+   {
+    "x": 38,
+    "y": -3,
+    "does": "Stand in front of the drum",
+    "shows": "drum",
+    "says": [
+     "Nobody’s drumming. It’s the wind, and a branch. And all of them are marching to that."
+    ]
+   }
+  ],
+  "back": "My foot’s stopped. Since yesterday. Was that you?",
+  "choices": [
+   {
+    "say": "I put a hole in it.",
+    "then": [
+     "(He puts his foot down. It stays down.)",
+     "Twenty years. It was a branch?",
+     "…A branch. Have the skin. Make something else out of it. Make a hat."
+    ],
+    "gets": {
+     "Thing": "A torn drumskin"
+    }
+   },
+   {
+    "say": "I drummed something else.",
+    "then": [
+     "What? …A WALTZ? (He’s got to hold on to the door frame.) And what did they do? They stood there? Like people?",
+     "Oh, I’d have given the other leg to see that."
+    ]
+   }
+  ],
+  "later": "I was dancing yesterday. Badly. Nobody gave the order."
+ },
+ {
+  "id": "out-merrin-twain",
+  "road": "merrin-twain",
+  "town": "merrin",
+  "who": "Milestone painter",
+  "x": 0,
+  "y": 0,
+  "hello": "",
+  "begin": [
+   "Every milestone smiles there. I painted them. I was told to.",
+   "One of them I painted differently. I was in a hurry, and I was angry. See if it’s still there."
+  ],
+  "no": "Then it’s probably gone. They’ll have painted it over, they’re thorough.",
+  "task": "Find the one milestone that isn’t smiling",
+  "spots": [
+   {
+    "x": -38,
+    "y": -3,
+    "does": "Look at the first milestone",
+    "shows": "face",
+    "says": [
+     "It’s smiling. The closer you get, the more teeth it’s got."
+    ]
+   },
+   {
+    "x": 0,
+    "y": 3,
+    "does": "Look at the next one",
+    "shows": "face",
+    "says": [
+     "It’s smiling as well. Somebody’s been crying on it."
+    ]
+   },
+   {
+    "x": 38,
+    "y": -3,
+    "does": "Look at the last one",
+    "shows": "stone",
+    "says": [
+     "No smile. Two quick, angry strokes, and under them: “How far is it REALLY?” Nobody comes close to you here."
+    ]
+   }
+  ],
+  "back": "Is it still there? The one that I…",
+  "choices": [
+   {
+    "say": "It’s still there. People stand next to it, to get their breath back.",
+    "then": [
+     "They do? Next to MINE?",
+     "(He sits down on the paint pot. It’s open. He doesn’t notice.)",
+     "Then it’s the only one that I ever got right."
+    ],
+    "gets": {
+     "Thing": "A chip of plain stone"
+    }
+   },
+   {
+    "say": "I scratched the smile off another one.",
+    "then": [
+     "Then there are two. Somebody’s going to have to paint that over, and that’s me. (He thinks.) I’ve got a very bad memory, all of a sudden."
+    ]
+   }
+  ],
+  "later": "They’ve ordered forty new smiles. I’m out of white. I’m out of white every time."
+ },
+ {
+  "id": "out-ochrelle-tangle",
+  "road": "ochrelle-tangle",
+  "town": "tangle",
+  "who": "Vine cutter",
+  "x": 0,
+  "y": 0,
+  "hello": "",
+  "begin": [
+   "I cut that path every year. Every year it’s grown shut from the other side.",
+   "I don’t mean by itself. Somebody’s tying it. I’d like a piece with a knot in it."
+  ],
+  "no": "Nobody does. They go round. It’s three days, going round.",
+  "task": "Cut out a piece of vine with a knot in it",
+  "spots": [
+   {
+    "x": -38,
+    "y": -3,
+    "does": "Look at the vines",
+    "shows": "vine",
+    "says": [
+     "Grown shut. But look at it closely, and nothing grows like that by itself."
+    ]
+   },
+   {
+    "x": 0,
+    "y": 3,
+    "does": "Find a knot",
+    "shows": "vine",
+    "says": [
+     "A weaver’s knot. Quite fresh. And another, and another, all from the other side."
+    ]
+   },
+   {
+    "x": 38,
+    "y": -3,
+    "does": "Cut it out",
+    "shows": "vine",
+    "says": [
+     "Something rustles behind it. Somebody small has just run away."
+    ]
+   }
+  ],
+  "back": "Show me that knot. Is it tied?",
+  "choices": [
+   {
+    "say": "Tied. By hand, and from the other side.",
+    "then": [
+     "A weaver’s knot. My grandmother’s village did that. The one that isn’t there any more.",
+     "(He turns it over and over.) …I’m cutting a bit less next year."
+    ],
+    "gets": {
+     "Thing": "A knotted vine"
+    }
+   },
+   {
+    "say": "I tied one myself, next to it.",
+    "then": [
+     "You answered them? And? …ANOTHER one underneath? The next morning?",
+     "(He lays the knife on the table, very slowly.) Then it isn’t a hedge. Then it’s a letter."
+    ]
+   }
+  ],
+  "later": "I tied “good morning” in it. At least, I think so. It might have been “goat”."
+ },
+ {
+  "id": "out-rootover-sift",
+  "road": "rootover-sift",
+  "town": "sift",
+  "who": "Runner greaser",
+  "x": 0,
+  "y": 0,
+  "hello": "",
+  "begin": [
+   "There are ribs out there as tall as houses. Everybody says: an animal.",
+   "I grease runners. I know what it looks like when something’s been SANDED. Bring me a splinter."
+  ],
+  "no": "Then they’ll go on saying “animal”. It’s easier, I know.",
+  "task": "Strike a splinter off the longest rib",
+  "spots": [
+   {
+    "x": -38,
+    "y": -3,
+    "does": "Look at the first rib",
+    "shows": "bone",
+    "says": [
+     "As tall as a house. And smooth, much too smooth, on one side only."
+    ]
+   },
+   {
+    "x": 0,
+    "y": 3,
+    "does": "Look at the longest rib",
+    "shows": "bone",
+    "says": [
+     "There are holes in it, all in a row, and all the same distance apart."
+    ]
+   },
+   {
+    "x": 38,
+    "y": -3,
+    "does": "Strike off a splinter",
+    "shows": "bone",
+    "says": [
+     "It doesn’t splinter like bone. It splinters along the grain."
+    ]
+   }
+  ],
+  "back": "Give it here. Let me have a look at it.",
+  "choices": [
+   {
+    "say": "It’s got a grain.",
+    "then": [
+     "(He rubs it with his thumb. He smells it. He looks as if he’d rather have been wrong.)",
+     "SANDED. And nail holes. So it’s no animal, and somebody built it, and it’s lying where there’s never been any water. I grease runners. I’m not going to say any more."
+    ],
+    "gets": {
+     "Thing": "A splinter, sanded smooth"
+    }
+   },
+   {
+    "say": "I carved my name in it. There was one there already.",
+    "then": [
+     "A name? Further down? What did it say? …No. Don’t. If I know the name, then it’s somebody."
+    ]
+   }
+  ],
+  "later": "They still say “animal”. I say “yes, yes”. I say it a bit differently, though."
+ },
+ {
+  "id": "then-honeyfold-noonstead",
+  "after": true,
+  "road": "honeyfold-noonstead",
+  "who": "Beekeeper’s helper",
+  "x": -26.15,
+  "y": 1.04,
+  "hello": "One tree out there still tastes of something. I’ve bitten into forty.",
+  "begin": [
+   "I can’t any more. You bite."
+  ],
+  "no": "Then I’ll bite into the forty-first. Ugh.",
+  "task": "Find the one good tree among the old ones",
+  "spots": [
+   {
+    "x": -14,
+    "y": -3,
+    "does": "Bite into the first apple",
+    "shows": "apple",
+    "says": [
+     "Sour. Your ears move."
+    ]
+   },
+   {
+    "x": 8,
+    "y": 3,
+    "does": "Bite into the second apple",
+    "shows": "apple",
+    "says": [
+     "It tastes of cellar."
+    ]
+   },
+   {
+    "x": 30,
+    "y": -3,
+    "does": "Bite into the third apple",
+    "shows": "apple",
+    "says": [
+     "Oh. It tastes of the day on which it was planted."
+    ]
+   }
+  ],
+  "back": "Your face! You’ve found it!",
+  "choices": [
+   {
+    "say": "It’s the third one. The crooked one.",
+    "then": [
+     "The CROOKED one! Of course! Nobody would ever have planted that one for its looks. Here are the pips."
+    ],
+    "gets": {
+     "Thing": "Apple seed"
+    }
+   },
+   {
+    "say": "I planted the core next to the road.",
+    "then": [
+     "So that somebody finds it in twenty years? Without knowing why? …That’s the nicest thing that anybody’s done out here for quite some time."
+    ]
+   }
+  ],
+  "later": "Forty-two. Forty-three. I don’t have to any more. I simply like biting now."
+ },
+ {
+  "id": "then-ashmere-tangle",
+  "after": true,
+  "road": "ashmere-tangle",
+  "who": "Signpost carrier",
+  "x": -26.0,
+  "y": 6.81,
+  "hello": "This one goes here, and that one goes there. Or the other way round.",
+  "begin": [
+   "You’ve just walked it. Which way did you come from?"
+  ],
+  "no": "Then I’ll go on carrying them. My arms have got used to it.",
+  "task": "Put up both signposts",
+  "spots": [
+   {
+    "x": -14,
+    "y": -3,
+    "does": "Put up the first signpost",
+    "shows": "board",
+    "says": [
+     "It points to where you came from. You check. You check again."
+    ]
+   },
+   {
+    "x": 30,
+    "y": 3,
+    "does": "Put up the second signpost",
+    "shows": "board",
+    "says": [
+     "And this one points the other way. It looks quite sure of itself."
+    ]
+   }
+  ],
+  "back": "Is that right now? Is that how it is?",
+  "choices": [
+   {
+    "say": "They’re right. I walked it.",
+    "then": [
+     "You WALKED it. Nobody’s ever checked it like that! They’ve always only corrected it. Have an arm. It’s blank, one can’t be wrong on that."
+    ],
+    "gets": {
+     "Thing": "A blank signpost arm"
+    }
+   },
+   {
+    "say": "Each of them points at the other.",
+    "then": [
+     "(They look at one. They walk over, and look at the other. They walk back.)",
+     "…They look so happy. I’ll leave that."
+    ]
+   }
+  ],
+  "later": "Somebody’s been here with a pen. I’ve confiscated the pen."
+ },
+ {
+  "id": "then-cupfall-marrowby",
+  "after": true,
+  "road": "cupfall-marrowby",
+  "who": "Old man with a long staff",
+  "x": -26.19,
+  "y": 4.81,
+  "hello": "I’ve been testing the depth here for thirty years. It’s always: none.",
+  "begin": [
+   "Today it’s this much. Look! THIS much! Where’s it coming from?"
+  ],
+  "no": "Then I’ll write down: this much. And a question mark.",
+  "task": "Follow the damp ground to where it’s coming from",
+  "spots": [
+   {
+    "x": -14,
+    "y": -3,
+    "does": "Feel the ground",
+    "shows": "water",
+    "says": [
+     "Cool. And a little darker than the rest."
+    ]
+   },
+   {
+    "x": 8,
+    "y": 3,
+    "does": "Follow the dark patch",
+    "shows": "water",
+    "says": [
+     "There’s a beetle in it, drinking. It looks surprised as well."
+    ]
+   },
+   {
+    "x": 30,
+    "y": -3,
+    "does": "Push the stone aside",
+    "shows": "water",
+    "says": [
+     "A finger of water. It comes up, thinks about it, and stays."
+    ]
+   }
+  ],
+  "back": "And? Where’s it coming from?",
+  "choices": [
+   {
+    "say": "There’s a spring. Under a stone. It’s quite small.",
+    "then": [
+     "(He puts the staff in, very carefully.)",
+     "This much! And it’s GROWING! No, that’s my eyes. Here, you take the staff. I’ve got to go and tell somebody about it!"
+    ],
+    "gets": {
+     "Thing": "A staff that shows the depth"
+    }
+   },
+   {
+    "say": "It’s only dew.",
+    "then": [
+     "Dew. Yes. (He measures it anyway. He writes it down. He measures it again.)",
+     "…It’s deep for dew, though."
+    ]
+   }
+  ],
+  "later": "This much! Yesterday it was only this much!"
+ },
+ {
+  "id": "then-cupfall-sift",
+  "after": true,
+  "road": "cupfall-sift",
+  "who": "Woman at the well",
+  "x": -25.7,
+  "y": 4.77,
+  "hello": "There are names on the covers. They closed them themselves, one after the other.",
+  "begin": [
+   "Read them to me, would you? I’ve got my mouth full."
+  ],
+  "no": "Mm. Then I’ll have to drink up first.",
+  "task": "Read the covers, in the right order",
+  "spots": [
+   {
+    "x": -14,
+    "y": -3,
+    "does": "Read the oldest cover",
+    "shows": "board",
+    "says": [
+     "“Closed by Ilse. It gave us forty years. Thank you.”"
+    ]
+   },
+   {
+    "x": 8,
+    "y": 3,
+    "does": "Read the next two",
+    "shows": "board",
+    "says": [
+     "“Closed by Jon.” “Closed by Jon as well. I’m sorry, I thought that this one would hold.”"
+    ]
+   },
+   {
+    "x": 30,
+    "y": -3,
+    "does": "Read the last three",
+    "shows": "board",
+    "says": [
+     "“Closed.” “Closed.” And on the last one: “Not quite closed. Listen.”"
+    ]
+   }
+  ],
+  "back": "Mm? (She swallows.) What did it say?",
+  "choices": [
+   {
+    "say": "They thanked them. And the last one isn’t quite closed.",
+    "then": [
+     "They thanked a hole in the ground. (She drinks a sip, and this time she’s slower about it.)",
+     "That’s how one ought to do it. Here. It’s from the one that stayed."
+    ],
+    "gets": {
+     "Thing": "A drink that heals, from the good well"
+    }
+   },
+   {
+    "say": "I lifted the last one. It smells of water. Very far down.",
+    "then": [
+     "(She lies down flat and puts her nose to it.)",
+     "…It DOES. Don’t tell anyone yet. They’d come with buckets at once. It needs to be left in peace."
+    ]
+   }
+  ],
+  "later": "Thank you. (She’s not talking to you. She’s talking to the well.)"
+ },
+ {
+  "id": "then-eavesdeep-rootover",
+  "after": true,
+  "road": "eavesdeep-rootover",
+  "who": "Boy with wax in his ears",
+  "x": -24.64,
+  "y": 4.27,
+  "hello": "WHAT?",
+  "begin": [
+   "(He takes it out, listens to the trees, and looks frightened.) It’s so quiet! Can you hum something?"
+  ],
+  "no": "WHAT? No? Then I’ll put it back in.",
+  "task": "Hum back what the trunks used to hum",
+  "spots": [
+   {
+    "x": -14,
+    "y": -3,
+    "does": "Hum the low note",
+    "shows": "trunk",
+    "says": [
+     "The trunk says nothing. Then it does, quite softly."
+    ]
+   },
+   {
+    "x": 8,
+    "y": 3,
+    "does": "Hum the middle note",
+    "shows": "trunk",
+    "says": [
+     "That’s the one that went through your teeth. It’s almost friendly now."
+    ]
+   },
+   {
+    "x": 30,
+    "y": -3,
+    "does": "Hum the high note",
+    "shows": "trunk",
+    "says": [
+     "You don’t get that high. A bird does it for you."
+    ]
+   }
+  ],
+  "back": "It’s doing it again! Did YOU do that?",
+  "choices": [
+   {
+    "say": "I hummed, and it hummed back.",
+    "then": [
+     "It hummed BACK! So it was never angry? It was only waiting for somebody to join in? …You can have my wax."
+    ],
+    "gets": {
+     "Thing": "A lump of wax"
+    }
+   },
+   {
+    "say": "I said something rude into it.",
+    "then": [
+     "(He listens. His eyes grow very large.)",
+     "It’s saying it over and over again! For how long does it do that? An HOUR? This is the best day of my life."
+    ]
+   }
+  ],
+  "later": "WHAT? No, I can hear you. I only like saying it."
+ },
+ {
+  "id": "then-lowbrook-mendwell",
+  "after": true,
+  "road": "lowbrook-mendwell",
+  "who": "Ledge mender",
+  "x": -26.0,
+  "y": 10.59,
+  "hello": "Hold the other end. No, the OTHER end.",
+  "begin": [
+   "I know somebody’s building towards me from over there. We’ve never met. One sees only the nails."
+  ],
+  "no": "Then I’ll hold both ends myself. It’s been done. It wasn’t pretty.",
+  "task": "Carry one plank out to where the two halves meet",
+  "spots": [
+   {
+    "x": -14,
+    "y": -3,
+    "does": "Pick up the plank",
+    "shows": "board",
+    "says": [
+     "It’s longer than you are, and it’s got opinions about the wind."
+    ]
+   },
+   {
+    "x": 8,
+    "y": 3,
+    "does": "Carry it round the bend",
+    "shows": "board",
+    "says": [
+     "Don’t look down. You look down. It’s fine."
+    ]
+   },
+   {
+    "x": 30,
+    "y": -3,
+    "does": "Lay it across the gap",
+    "shows": "board",
+    "says": [
+     "It fits. Almost. Somebody’s sawed the other side exactly to your side’s mistake."
+    ]
+   }
+  ],
+  "back": "Does it reach?",
+  "choices": [
+   {
+    "say": "It reaches. And he’d sawed his side to match yours.",
+    "then": [
+     "To match my… he’s seen that mine’s crooked? And he sawed his CROOKED?",
+     "(He needs to look for a nail, for quite a long while.) Here. Six. They’re good ones."
+    ],
+    "gets": {
+     "Thing": "Six good nails"
+    }
+   },
+   {
+    "say": "I hammered a message into it.",
+    "then": [
+     "What did you write? …“Thank you. You’re crooked, too.” (He laughs until something falls off the ledge.)"
+    ]
+   }
+  ],
+  "later": "He’s written back. “Tuesday?” It’s TUESDAY! What does one wear on a ledge?"
+ },
+ {
+  "id": "then-marrowby-rootover",
+  "after": true,
+  "road": "marrowby-rootover",
+  "who": "Sawyer",
+  "x": -26.0,
+  "y": 12.78,
+  "hello": "It’s from left to right.",
+  "begin": [
+   "It’s from RIGHT to left. Tell him!"
+  ],
+  "no": "See? Nobody wants to. Because of HER.",
+  "task": "Find the rhythm with both of them",
+  "spots": [
+   {
+    "x": -14,
+    "y": -3,
+    "does": "Take one end of the saw",
+    "shows": "trunk",
+    "says": [
+     "“Left!” “RIGHT!” The saw bends, and sings, and doesn’t cut anything."
+    ]
+   },
+   {
+    "x": 8,
+    "y": 3,
+    "does": "Say nothing, and pull",
+    "shows": "trunk",
+    "says": [
+     "You only pull. You don’t push. After a while they’re only pulling as well."
+    ]
+   },
+   {
+    "x": 30,
+    "y": -3,
+    "does": "Cut through the trunk",
+    "shows": "trunk",
+    "says": [
+     "It falls in two. Nobody says anything. They’re both looking at the rings."
+    ]
+   }
+  ],
+  "back": "So? Left to right, or right to left?",
+  "choices": [
+   {
+    "say": "Neither. One only ever pulls. Never push.",
+    "then": [
+     "(They look at each other.)",
+     "“I said that.” “You did NOT say that.” “Right at the start I said that.”",
+     "Here, a slice. Count the rings. It’s as old as the two of us have been arguing."
+    ],
+    "gets": {
+     "Thing": "A disc of very old wood"
+    }
+   },
+   {
+    "say": "I’m taking the saw with me.",
+    "then": [
+     "(They look at each other, without a saw between them. It takes a while. Then she laughs, and then he does.)",
+     "“What do we argue about NOW?” “I’d say that it’s about lunch.”"
+    ]
+   }
+  ],
+  "later": "“It was Wednesday.” “It was THURSDAY.”"
+ },
+ {
+  "id": "then-mirrim-ochrelle",
+  "after": true,
+  "road": "mirrim-ochrelle",
+  "who": "Snake charmer’s little brother",
+  "x": -26.06,
+  "y": 4.95,
+  "hello": "She’s asleep on that stone. You mustn’t wake her.",
+  "begin": [
+   "I HAVE to wake her, it’s time to eat. You do it."
+  ],
+  "no": "Then she’ll sleep through supper, and then she’s cross, and then I’m supper.",
+  "task": "Wake the snake, without getting bitten",
+  "spots": [
+   {
+    "x": -14,
+    "y": -3,
+    "does": "Hum something nice",
+    "shows": "rope",
+    "says": [
+     "One eye opens. It closes again."
+    ]
+   },
+   {
+    "x": 8,
+    "y": 3,
+    "does": "Put the bowl down next to her",
+    "shows": "bowl",
+    "says": [
+     "The tongue comes out. It’s thinking about it."
+    ]
+   },
+   {
+    "x": 30,
+    "y": -3,
+    "does": "Tap on the stone",
+    "shows": "stone",
+    "says": [
+     "She stretches. She’s much longer than she looked. She smiles at you, if that’s a smile."
+    ]
+   }
+  ],
+  "back": "Is she awake? Have you still got ten?",
+  "choices": [
+   {
+    "say": "She’s awake, and I’ve still got ten.",
+    "then": [
+     "TEN! My brother’s got nine! Here, that’s her old one. She wants you to have it. I can tell by her face."
+    ],
+    "gets": {
+     "Thing": "A shed snakeskin"
+    }
+   },
+   {
+    "say": "I sat down next to her. The stone’s lovely and warm.",
+    "then": [
+     "And she let you? She puts her head on people’s feet when… she’s put her head on your FOOT?",
+     "(He sits down on your other side, very slowly.) …It really is warm."
+    ]
+   }
+  ],
+  "later": "She’s full. Now one can talk to her."
+ },
+ {
+  "id": "then-mirrim-sift",
+  "after": true,
+  "road": "mirrim-sift",
+  "who": "Star watcher’s pupil",
+  "x": -26.0,
+  "y": 0.55,
+  "hello": "There’s one there. Right now. You only can’t see it because it’s light.",
+  "begin": [
+   "My teacher doesn’t believe me. Look down the well with me. One sees them from there."
+  ],
+  "no": "Nobody ever does. They only look at my finger.",
+  "task": "Look for the star by day, from the bottom of the dry well",
+  "spots": [
+   {
+    "x": -14,
+    "y": -3,
+    "does": "Climb down",
+    "shows": "well",
+    "says": [
+     "It gets darker with every rung, and the sky gets smaller."
+    ]
+   },
+   {
+    "x": 8,
+    "y": 3,
+    "does": "Wait until your eyes get used to it",
+    "shows": "well",
+    "says": [
+     "A round piece of blue, as big as a plate."
+    ]
+   },
+   {
+    "x": 30,
+    "y": -3,
+    "does": "Look up",
+    "shows": "well",
+    "says": [
+     "There. Quite faint. It was there the whole time, and you never thought to look."
+    ]
+   }
+  ],
+  "back": "And? Did you see it?",
+  "choices": [
+   {
+    "say": "There’s one. Exactly where you were pointing.",
+    "then": [
+     "(The pupil has to sit down.)",
+     "Exactly where I… Could you say that again? To my teacher? Slowly? I’ve drawn it for you. That’s it, that’s the one."
+    ],
+    "gets": {
+     "Thing": "A drawing of a star at noon"
+    }
+   },
+   {
+    "say": "I saw two.",
+    "then": [
+     "TWO? (The pupil’s already halfway down the ladder.)",
+     "…There ARE two! How long have you… nobody’s ever seen the second one! What’s your name? I’ve got to write down your name!"
+    ]
+   }
+  ],
+  "later": "There! And there! It’s midday, and it’s FULL of them."
+ },
+ {
+  "id": "then-oldthanks-sift",
+  "after": true,
+  "road": "oldthanks-sift",
+  "who": "Woman who has come for her letter",
+  "x": -26.0,
+  "y": -0.22,
+  "hello": "I put it under a stone there. “Farewell.” That was last week.",
+  "begin": [
+   "I’m not going, after all. Which stone was it? They all look like that."
+  ],
+  "no": "Then I’ll turn them all over myself. Oh dear. There are hundreds.",
+  "task": "Find the letter among the stones, without reading any other",
+  "spots": [
+   {
+    "x": -14,
+    "y": -3,
+    "does": "Look under the flat stone",
+    "shows": "paper",
+    "says": [
+     "A letter. The handwriting’s a man’s. You put it back as you found it."
+    ]
+   },
+   {
+    "x": 8,
+    "y": 3,
+    "does": "Look under the white stone",
+    "shows": "paper",
+    "says": [
+     "“To Mum.” You put the stone back, and lay your hand on it for a moment."
+    ]
+   },
+   {
+    "x": 30,
+    "y": -3,
+    "does": "Look under the new stone",
+    "shows": "paper",
+    "says": [
+     "The ink’s still blue. It says “Farewell”, and there’s a small coffee stain on it."
+    ]
+   }
+  ],
+  "back": "Did you find it? Did you read it?",
+  "choices": [
+   {
+    "say": "This one’s yours. I didn’t read any of the others.",
+    "then": [
+     "(She tears it up, in quite small pieces, and lets the wind have them.)",
+     "I’m staying. I’d only ever packed the one bag, and there was nothing in it but string. Here, an envelope. For something nice."
+    ],
+    "gets": {
+     "Thing": "An envelope, empty and unused"
+    }
+   },
+   {
+    "say": "I read one aloud. I think it was for somebody else.",
+    "then": [
+     "“Farewell” wasn’t in it at all. It said: “Come home, the soup’s on.” (She wipes her eyes.)",
+     "Whoever that’s for. I’ll say it to them. I’ll say it to everybody who comes up here."
+    ]
+   }
+  ],
+  "later": "I’ve put up a sign: “Think about it until tomorrow.”"
+ },
+ {
+  "id": "then-cupfall-mirrim",
+  "after": true,
+  "road": "cupfall-mirrim",
+  "who": "Water seller under a large hat",
+  "x": -26.0,
+  "y": 5.44,
+  "hello": "I sell water on a road where nobody’s allowed to walk. Business is quiet.",
+  "begin": [
+   "But today you’ve come! And you’ve got nobody following you! How much do you want for THAT?"
+  ],
+  "no": "Then only the two of us know. And I’m bad at keeping things to myself.",
+  "task": "Mark the real places in the shade",
+  "spots": [
+   {
+    "x": -14,
+    "y": -3,
+    "does": "Mark the shade under the rock",
+    "shows": "stone",
+    "says": [
+     "It’s cool. You stick a feather from the hat into the sand."
+    ]
+   },
+   {
+    "x": 8,
+    "y": 3,
+    "does": "Mark the shade by the bones",
+    "shows": "bone",
+    "says": [
+     "They’re big enough for three to sit under. Somebody has."
+    ]
+   },
+   {
+    "x": 30,
+    "y": -3,
+    "does": "Don’t mark the lake",
+    "shows": "stone",
+    "says": [
+     "It glitters. There’s even a boat on it. You put a feather there, upside down."
+    ]
+   }
+  ],
+  "back": "And? Does it make sense?",
+  "choices": [
+   {
+    "say": "Two feathers the right way up, and one upside down.",
+    "then": [
+     "UPSIDE DOWN for the lie! I’ve been selling water here for twenty years and always shouted “NO!” at the lake. A feather! Here, that’s on the house."
+    ],
+    "gets": {
+     "Thing": "A water skin"
+    }
+   },
+   {
+    "say": "How much is the hat?",
+    "then": [
+     "The HAT? …Nobody’s ever asked that. It isn’t for sale. (The seller takes it off. They put it on you. They step back.)",
+     "No. I can’t ask money for that. Look at you."
+    ]
+   }
+  ],
+  "later": "A feather costs nothing, and it’s saved four already."
+ },
+ {
+  "id": "then-eavesdeep-larkspire",
+  "after": true,
+  "road": "eavesdeep-larkspire",
+  "who": "Very young tree",
+  "x": -26.0,
+  "y": 0.51,
+  "hello": "You. You. You?",
+  "begin": [
+   "(It’s trying out the word. It doesn’t know any others yet.)"
+  ],
+  "no": "(It rustles. It’s not cross. It doesn’t have a word for that yet.)",
+  "task": "Teach the tree one more word",
+  "spots": [
+   {
+    "x": -14,
+    "y": -3,
+    "does": "Show it a stone",
+    "shows": "stone",
+    "says": [
+     "“You?” You shake your head. “Stone.” It thinks about that."
+    ]
+   },
+   {
+    "x": 8,
+    "y": 3,
+    "does": "Show it the sky",
+    "shows": "grass",
+    "says": [
+     "“You?” No. That’s bigger. All of its leaves turn upwards."
+    ]
+   },
+   {
+    "x": 30,
+    "y": -3,
+    "does": "Show it yourself",
+    "shows": "grass",
+    "says": [
+     "“You,” it says. It’s right about that."
+    ]
+   }
+  ],
+  "back": "You?",
+  "choices": [
+   {
+    "say": "Me. And you? You’re a TREE.",
+    "then": [
+     "“Tree,” it says.",
+     "(It says it again, lower, to its own roots. It sounds as if it had got something for its birthday.)"
+    ],
+    "gets": {
+     "Thing": "A leaf that rustles when somebody’s near"
+    }
+   },
+   {
+    "say": "(Say nothing.)",
+    "then": [
+     "(It doesn’t say anything either. The wind goes through both of you.)",
+     "(After a while it puts a leaf on your shoulder.)"
+    ]
+   }
+  ],
+  "later": "You. Tree. You. Tree!"
+ },
+ {
+  "id": "then-eavesdeep-tenley",
+  "after": true,
+  "road": "eavesdeep-tenley",
+  "who": "Lantern lighter",
+  "x": -26.0,
+  "y": 7.28,
+  "hello": "I only wanted to see if it still works.",
+  "begin": [
+   "Now somebody’s got to stay with it. I haven’t thought this through at all."
+  ],
+  "no": "Then it’ll go out. It’s all right. It was lit, once.",
+  "task": "Keep the light going until the oil’s here",
+  "spots": [
+   {
+    "x": -14,
+    "y": -3,
+    "does": "Shield it from the wind",
+    "shows": "lantern",
+    "says": [
+     "It ducks. It gets up again."
+    ]
+   },
+   {
+    "x": 8,
+    "y": 3,
+    "does": "Trim the wick",
+    "shows": "lantern",
+    "says": [
+     "Smaller, and steadier. Something between the trees goes away."
+    ]
+   },
+   {
+    "x": 30,
+    "y": -3,
+    "does": "Stay until it’s quiet",
+    "shows": "lantern",
+    "says": [
+     "You’ve never looked at a flame for so long. You could draw it."
+    ]
+   }
+  ],
+  "back": "It’s still burning! You STAYED!",
+  "choices": [
+   {
+    "say": "It went down once. Then it got up again.",
+    "then": [
+     "I only wanted to see whether it still works. And now there are two of us who can’t go home! …We could take turns. Here, for hanging yours on."
+    ],
+    "gets": {
+     "Thing": "A lantern hook"
+    }
+   },
+   {
+    "say": "I’d take it along to the next dark bit.",
+    "then": [
+     "And then it’s dark here again? …It’s dark everywhere, that’s true. (The lantern lighter picks it up.)",
+     "Then one simply has to walk along with it. That’s much less lonely, come to think of it."
+    ]
+   }
+  ],
+  "later": "We’ve got a list now. Who’s on watch when. There are six of us!"
+ },
+ {
+  "id": "then-highbrook-lowbrook",
+  "after": true,
+  "road": "highbrook-lowbrook",
+  "who": "Fisher with their back turned",
+  "x": -25.08,
+  "y": 5.34,
+  "hello": "Tell them that they’re scaring off my fish.",
+  "begin": [
+   "(From the other side) Tell them that it’s MY fish."
+  ],
+  "no": "Good. Then we’ll go on saying nothing. We’re very good at it.",
+  "task": "Carry a few sentences back and forth",
+  "spots": [
+   {
+    "x": -14,
+    "y": -3,
+    "does": "Say it to the other side",
+    "shows": "rope",
+    "says": [
+     "“They say that you’re scaring off the fish.” “Tell them that I was here FIRST.”"
+    ]
+   },
+   {
+    "x": 8,
+    "y": 3,
+    "does": "Say it on this side",
+    "shows": "rope",
+    "says": [
+     "“…that they were here first.” “Ask them what they use for bait.”"
+    ]
+   },
+   {
+    "x": 30,
+    "y": -3,
+    "does": "Say it over there once more",
+    "shows": "rope",
+    "says": [
+     "“Bread? Tell them that bread’s RUBBISH. Tell them… (quietly) tell them I’ve got worms to spare.”"
+    ]
+   }
+  ],
+  "back": "Well? What did they say?",
+  "choices": [
+   {
+    "say": "They said that they’ve got worms to spare.",
+    "then": [
+     "For US?",
+     "(The line twitches. Neither side notices.)",
+     "…Tell them thank you. No, wait. I’ll shout it. HEY! …THANK YOU!"
+    ],
+    "gets": {
+     "Thing": "A fish that two people caught"
+    }
+   },
+   {
+    "say": "I hooked your two lines together.",
+    "then": [
+     "WHAT’S that, that’s a big one! It’s PULLING!",
+     "(From the other side: “MINE too!” They pull, they turn round, and they look at each other, for the first time in twenty years.)",
+     "…It was a fish as well, by the way."
+    ]
+   }
+  ],
+  "later": "We don’t talk. We shout. It’s completely different."
+ },
+ {
+  "id": "then-kingsrest-twain",
+  "after": true,
+  "road": "kingsrest-twain",
+  "who": "Soup soldier",
+  "x": -26.0,
+  "y": -1.56,
+  "hello": "One spoon. We’ve only got one.",
+  "begin": [
+   "We used to take turns shooting. Now we take turns with this. It’s much the harder thing."
+  ],
+  "no": "Then we’ll go on taking turns. I’ve got practice in waiting.",
+  "task": "Find a second spoon in the ditch",
+  "spots": [
+   {
+    "x": -14,
+    "y": -3,
+    "does": "Dig beside the wheel",
+    "shows": "heap",
+    "says": [
+     "A buckle. A comb. Somebody’s lucky penny."
+    ]
+   },
+   {
+    "x": 8,
+    "y": 3,
+    "does": "Dig under the helmet",
+    "shows": "heap",
+    "says": [
+     "A letter that one can’t read any more. You put it back."
+    ]
+   },
+   {
+    "x": 30,
+    "y": -3,
+    "does": "Dig by the old fire",
+    "shows": "bowl",
+    "says": [
+     "A spoon. There’s a number scratched on it, and a small flower next to the number."
+    ]
+   }
+  ],
+  "back": "Is that a SPOON?",
+  "choices": [
+   {
+    "say": "It was lying by the old fire.",
+    "then": [
+     "“That’s a 7. That’s one of yours.” “No. It’s one of YOURS.”",
+     "(They look at the flower. They wash it, both of them, one holding and one rubbing.)",
+     "It’s for you. We’ve got used to the one."
+    ],
+    "gets": {
+     "Thing": "A spoon from the ditch"
+    }
+   },
+   {
+    "say": "Move up. First you, then you, then me.",
+    "then": [
+     "(They move up. The soup’s thin, and it’s very hot, and it goes round three times.)",
+     "“One more,” says the one. “And then the other one starts.” It’s the first time that they’ve laughed about it."
+    ]
+   }
+  ],
+  "later": "There’s barley in it today. He’s put barley in it. He knows that I like barley."
+ },
+ {
+  "id": "then-merrin-twain",
+  "after": true,
+  "road": "merrin-twain",
+  "who": "Milestone painter",
+  "x": -26.0,
+  "y": 7.41,
+  "hello": "It’ll say how far it is. Only that.",
+  "begin": [
+   "I don’t actually know how far it is. I’ve always just written “nearly there”."
+  ],
+  "no": "Then I’ll write: “far”. It’s more than they’ve had so far.",
+  "task": "Pace out the road from one stone to the next",
+  "spots": [
+   {
+    "x": -14,
+    "y": -3,
+    "does": "Start at the first stone",
+    "shows": "stone",
+    "says": [
+     "One, two, three. It’s strange how long a road is when one counts."
+    ]
+   },
+   {
+    "x": 8,
+    "y": 3,
+    "does": "Go on counting",
+    "shows": "stone",
+    "says": [
+     "Four hundred and eleven. Somebody waves. You nod and keep your number."
+    ]
+   },
+   {
+    "x": 30,
+    "y": -3,
+    "does": "Stop at the next stone",
+    "shows": "stone",
+    "says": [
+     "Nine hundred and six."
+    ]
+   }
+  ],
+  "back": "How many? Honestly.",
+  "choices": [
+   {
+    "say": "Nine hundred and six.",
+    "then": [
+     "(He paints it. A nine, a nought, a six. No eyes, no mouth.)",
+     "There. That’s the most beautiful thing that I’ve ever painted. Here, have the brush. It doesn’t know how to smile any more."
+    ],
+    "gets": {
+     "Thing": "A brush with plain paint"
+    }
+   },
+   {
+    "say": "Nearly there.",
+    "then": [
+     "(He looks at you. He looks at the brush. He throws it.)",
+     "…All right, I deserved that. Twenty years of “nearly there”. How did nobody ever throw anything at ME?"
+    ]
+   }
+  ],
+  "later": "Nine hundred and six. People stop, and read it, and say: “Oh.” And then they walk on. They simply walk on!"
+ },
+ {
+  "id": "then-ochrelle-tangle",
+  "after": true,
+  "road": "ochrelle-tangle",
+  "who": "Child with a flower",
+  "x": -27.59,
+  "y": 4.63,
+  "hello": "One coin. Or a word from outside. We haven’t got many of those.",
+  "begin": [
+   "Everybody gives a coin."
+  ],
+  "no": "(The child nods, and puts the flower back behind their ear.)",
+  "task": "Find a word that the child has never heard",
+  "spots": [
+   {
+    "x": -14,
+    "y": -3,
+    "does": "Think of something big",
+    "shows": "flower",
+    "says": [
+     "“Sea.” No, that’s known. Somebody’s grandfather said that once."
+    ]
+   },
+   {
+    "x": 8,
+    "y": 3,
+    "does": "Think of something small",
+    "shows": "flower",
+    "says": [
+     "“Button.” That’s known. There’s one. It’s shown on holidays."
+    ]
+   },
+   {
+    "x": 30,
+    "y": -3,
+    "does": "Think of something of your own",
+    "shows": "flower",
+    "says": [
+     "There’s a word that they only say where you come from. You’ve got it."
+    ]
+   }
+  ],
+  "back": "Have you got one? Is it a good one?",
+  "choices": [
+   {
+    "say": "(Whisper it. And explain it.)",
+    "then": [
+     "(The child says it. Carefully, as if it might break.)",
+     "…That’s for when one comes home and it smells of supper? There’s a WORD for that?",
+     "I’m taking that to everybody. At once! Here!"
+    ],
+    "gets": {
+     "Thing": "A flower that opens at night"
+    }
+   },
+   {
+    "say": "Here’s a coin.",
+    "then": [
+     "(The child takes it. They bite it. They look at it from both sides.)",
+     "Everybody gives a coin. …It doesn’t taste of anything."
+    ]
+   }
+  ],
+  "later": "We’re all saying it! Grandmother says it’s the best one since “umbrella”."
+ },
+ {
+  "id": "then-rootover-sift",
+  "after": true,
+  "road": "rootover-sift",
+  "who": "Shell collector",
+  "x": -26.0,
+  "y": 7.43,
+  "hello": "Shh. There. In this one it’s still running.",
+  "begin": [
+   "In this one it’s just stopping. I’ve put them in order, and I’ve got the last one missing."
+  ],
+  "no": "Then there’ll be a gap at the end. It’s like a story without the last page.",
+  "task": "Find the shell that heard the water last",
+  "spots": [
+   {
+    "x": -14,
+    "y": -3,
+    "does": "Listen to the big shell",
+    "shows": "shell",
+    "says": [
+     "It’s roaring. That’s from the time when there was plenty."
+    ]
+   },
+   {
+    "x": 8,
+    "y": 3,
+    "does": "Listen to the broken one",
+    "shows": "shell",
+    "says": [
+     "A trickle. And somebody calling somebody in for supper."
+    ]
+   },
+   {
+    "x": 30,
+    "y": -3,
+    "does": "Listen to the small one",
+    "shows": "shell",
+    "says": [
+     "One drop. Then a long nothing. And then, quite quietly, one more."
+    ]
+   }
+  ],
+  "back": "Is that the last one?",
+  "choices": [
+   {
+    "say": "That’s the last one. There are two drops in it.",
+    "then": [
+     "TWO?",
+     "(She holds it to her ear for a very long time.)",
+     "So it stopped, and then it did it once MORE. I’ve always wanted to know whether it was sudden. It wasn’t. Here. This one’s from the middle, when it was still loud."
+    ],
+    "gets": {
+     "Thing": "A shell with a river in it"
+    }
+   },
+   {
+    "say": "I hear somebody calling somebody in for supper.",
+    "then": [
+     "In which one? In THAT one? (She writes it down in quite small letters.)",
+     "I’ve only ever listened for the water. There were PEOPLE in there."
+    ]
+   }
+  ],
+  "later": "Shh. I’m listening to the people today."
  }
 ]

@@ -124,11 +124,15 @@ impl Lob {
 /// Where seeds grow along each safe road.
 static PATCHES: LazyLock<Vec<Vec<(Seed, V2)>>> = LazyLock::new(|| {
     let grow = |land: &Land| {
-        let Some(e) = ERRANDS.iter().find(|e| e.road == land.id) else { return vec![] };
+        let Some((e, seed)) =
+            ERRANDS.iter().find(|e| e.road == land.id).and_then(|e| e.seed.map(|seed| (e, seed)))
+        else {
+            return vec![];
+        };
         let spot = |n: usize| {
             let side = e.beside.unwrap_or(6.5) * if n.is_multiple_of(2) { 1.0 } else { -1.0 };
             let x = -50.0 + 20.0 * n as f32 + 3.0 * (n as f32 * 2.3 + land.mid.x).sin();
-            (e.seed, room(land, along(land, v2(x, side)), 0.6))
+            (seed, room(land, along(land, v2(x, side)), 0.6))
         };
         (0..6).map(spot).collect()
     };

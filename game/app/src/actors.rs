@@ -376,6 +376,13 @@ fn draw_people(
     let ease = 1.0 - (-5.0 * time.delta_secs()).exp();
     for (i, ((_, body), person)) in cast.people.iter().zip(&game.rules.land().people).enumerate() {
         let Ok(mut m) = transforms.get_mut(*body) else { continue };
+        if !game.rules.there(i) {
+            m.scale = Vec3::ZERO;
+            continue;
+        }
+        if m.scale.x == 0.0 {
+            m.scale = Vec3::ONE;
+        }
         let to = game.rules.body.at - person.at;
         let facing = if to.len() < 5.0 { to } else { V2 { x: person.at.x.sin() * 0.7, y: 1.0 } };
         m.rotation = m.rotation.slerp(yaw(facing), ease);
