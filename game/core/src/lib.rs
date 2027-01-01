@@ -8,6 +8,7 @@ pub mod errands;
 pub mod fish;
 pub mod forks;
 pub mod healer;
+pub mod hunter;
 pub mod items;
 pub mod land;
 pub mod laws;

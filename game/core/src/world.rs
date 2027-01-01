@@ -5,6 +5,7 @@ use crate::enemy::*;
 use crate::errands::Run;
 use crate::fish::{Line, Sign};
 use crate::healer::*;
+use crate::hunter::{Habit, Hunter, Order};
 use crate::items::*;
 use crate::land::{Land, MEADOW, NOONSTEAD, SHALLOW, go, hard, keep_out, lands};
 use crate::laws::{Must, Nailed, Slip, Whoever};
@@ -97,6 +98,13 @@ pub enum Command {
     /// Sets the journey aside for the test level, and comes back to it.
     Demo,
     Return,
+    /// Somebody comes across the test level, with an answer to one habit, or to two.
+    Hunt {
+        #[serde(default)]
+        wish: Option<Habit>,
+        #[serde(default)]
+        two: bool,
+    },
     /// A new journey from the very beginning.
     Begin {
         who: Who,
@@ -433,6 +441,12 @@ pub struct Heard {
     pub slips: BTreeSet<Slip>,
     #[serde(default)]
     pub nailed: Vec<Nailed>,
+    /// The last blows, dodges and parries that somebody wrote down.
+    #[serde(default)]
+    pub watched: Vec<Habit>,
+    /// How far whoever is after the player has come.
+    #[serde(default)]
+    pub order: Order,
 }
 
 pub struct World {
@@ -456,7 +470,7 @@ pub struct World {
     /// player cannot turn back.
     pub held: bool,
     /// Off to this place, where one will stand there, and by which end one comes in.
-    leaving: Option<(usize, V2, usize)>,
+    pub(crate) leaving: Option<(usize, V2, usize)>,
     /// Ends of roads count once the player has been away from them.
     armed: bool,
     /// Seeds in the air, and an errand that has to be done in time.
@@ -481,6 +495,10 @@ pub struct World {
     pub(crate) tip: Option<(&'static str, f32)>,
     /// The training yard, while the player is there.
     pub yard: Option<Yard>,
+    /// Whoever is after the player.
+    pub hunter: Option<Hunter>,
+    /// Seconds since somebody was delivered, while that is being told.
+    pub(crate) delivered: Option<f32>,
     /// The player has just rested here, and can close their eyes.
     rested: bool,
     /// What third blows left behind, and when the same blow lands again.
@@ -566,6 +584,8 @@ impl World {
             scared: 0.0,
             tip: None,
             yard: None,
+            hunter: None,
+            delivered: None,
             rested: false,
             ground: vec![],
             again: vec![],
@@ -668,6 +688,7 @@ impl World {
 
     /// Puts every enemy back that was not defeated yet. The test level starts anew.
     fn fill(&mut self) {
+        self.hunter = None;
         self.foes.clear();
         self.shots.clear();
         self.ground.clear();
@@ -697,6 +718,9 @@ impl World {
             } else {
                 "Pick a shadow by the fire, or open your eyes"
             };
+        }
+        if self.hunter.is_some() && self.in_demo() {
+            return "";
         }
         if let Some((goal, done)) = self.quest_goal().filter(|_| !self.body.spirit) {
             if done && self.held {
@@ -923,7 +947,8 @@ impl World {
         self.armed |= near(EXIT_FAR).is_none();
         if land.road && !self.body.spirit {
             let other = |f: &Enemy| f.foe == Foe::Bees && f.prey != Some(0);
-            let begun = |f: &Enemy| f.foe != Foe::Cart && f.in_fight() && !other(f);
+            let begun =
+                |f: &Enemy| !matches!(f.foe, Foe::Cart | Foe::Nadir) && f.in_fight() && !other(f);
             self.held =
                 self.foes.iter().any(begun) || self.held && self.foes.iter().any(Enemy::opposes);
         }
@@ -952,7 +977,7 @@ impl World {
         }
     }
 
-    fn back_to_town(&mut self) {
+    pub(crate) fn back_to_town(&mut self) {
         let land = self.land();
         let Some(town) = Land::named(&land.exits[self.side].to) else { return };
         let Some(side) = town.exits.iter().position(|e| e.to == land.id) else { return };
@@ -981,6 +1006,7 @@ impl World {
         (self.side, self.held, self.armed) = (side, false, false);
         if !lands()[place].road {
             self.heard.thrown.clear();
+            self.heard.order.due = true;
         }
         (self.hand, self.blow, self.quiet) = (0.0, None, false);
         self.drops.clear();
@@ -1086,6 +1112,16 @@ impl World {
                     None => World::demo(now),
                 };
             }
+            Command::Hunt { wish, two } => {
+                if !self.in_demo() {
+                    let watched = self.heard.watched.clone();
+                    self.command(Command::Demo);
+                    self.heard.watched = watched;
+                }
+                self.body.at = crate::land::keep_out(MEADOW.mid + v2(-9.0, 0.0), BODY);
+                self.body.facing = v2(1.0, 0.0);
+                self.hunt(wish, two);
+            }
             Command::Begin { who } => return self.begin_again(who),
             Command::ForgetAll => {
                 self.hero.known.clear();
@@ -1096,7 +1132,7 @@ impl World {
         self.events.push(Event::Saved);
     }
 
-    fn got(&mut self, text: String) {
+    pub(crate) fn got(&mut self, text: String) {
         self.events.push(Event::Got { text });
     }
 
@@ -1133,6 +1169,7 @@ impl World {
         }
         if !self.over() {
             self.watch_the_ways();
+            self.look_out();
         }
         self.listen();
         self.come_along();
@@ -1180,7 +1217,7 @@ impl World {
         let near = self
             .foes
             .iter()
-            .map(|f| (f.at.dist(self.body.at), f.at))
+            .map(|f| (f.at.dist(self.body.at), self.seems(f)))
             .filter(|f| f.0 < far)
             .min_by(|a, b| a.0.total_cmp(&b.0));
         match near {
@@ -1201,6 +1238,7 @@ impl World {
 
     fn move_player(&mut self, input: Input) {
         let input = self.fish(input);
+        let input = self.hunted(input);
         let m = self.hero.moves();
         // Beside somebody peaceful a press lowers the weapon. Only holding it strikes.
         let calm = matches!(self.body.act, Act::Free);
@@ -1225,6 +1263,7 @@ impl World {
         b.rests.iter_mut().for_each(|r| *r = (*r - STEP).max(0.0));
         b.parry_rest = (b.parry_rest - STEP).max(0.0);
         b.fight = (b.fight - STEP).max(0.0);
+        b.wrote &= b.fight > 0.0;
         b.after_dodge = (b.after_dodge - STEP).max(0.0);
         b.after_kill = (b.after_kill - STEP).max(0.0);
         b.chain_left = (b.chain_left - STEP).max(0.0);
@@ -1280,6 +1319,7 @@ impl World {
                 let dir = if input.mv.len() > 0.1 { input.mv.norm() } else { self.body.facing };
                 self.body.queued = false;
                 self.body.act = Act::Dodge { t: 0.0, dir };
+                self.noted(Habit::Dodging);
                 self.make_noise(3.0);
             }
         } else if raised && !locked {
@@ -1372,6 +1412,7 @@ impl World {
                 if !landed && !late && t >= m.light_time * 0.35 {
                     landed = true;
                     self.body.haste = 1.0;
+                    self.noted(if m.ranged { Habit::Far } else { Habit::Normal });
                     self.make_noise(if self.hero.weapon.kind == Kind::Bell { 12.0 } else { 4.0 });
                     if round {
                         self.goals.rounds += 1;
@@ -1458,6 +1499,7 @@ impl World {
                     self.nail_up();
                     let echo = !self.body.echoes.is_empty();
                     self.body.now = if echo { Move::Echo } else { Move::Charged };
+                    self.noted(if m.ranged { Habit::Far } else { Habit::Charged });
                     self.body.finisher = self.body.flow == FLOW;
                     let arc = self.charged_arc(&m);
                     // Two knives at once, or the edge, the flat and the ground.
@@ -1535,6 +1577,7 @@ impl World {
         self.body.moving = if push > 0.1 { speed * push } else { 0.0 };
         self.body.at = go(was, self.body.at, BODY);
         self.sink(wade);
+        self.trip();
     }
 
     /// Nobody can swim. Whoever gets out of the deep at once is only wet.
@@ -1601,6 +1644,9 @@ impl World {
             self.body.cut.clear();
             self.body.now = if dodged { Move::Dash } else { Move::Run };
             self.body.act = Act::Dash { t: 0.0, dir, run: !dodged };
+            if !dodged {
+                self.noted(Habit::Running);
+            }
             self.goals.dashes += dodged as u32;
             self.make_noise(4.0);
             self.events.push(Event::Dash);
@@ -1856,6 +1902,9 @@ impl World {
             self.events.push(Event::Blocked { at: self.foes[i].at });
             return;
         }
+        if self.answered(i, by) {
+            return;
+        }
         let (spread, before) = (0.95 + 0.1 * self.rng.unit(), self.past_blow(i));
         let f = &mut self.foes[i];
         if f.foe == Foe::Bees {
@@ -1970,6 +2019,9 @@ impl World {
     pub(crate) fn bury(&mut self) {
         let mut i = 0;
         while i < self.foes.len() {
+            if self.foes[i].health <= 0.0 && self.foes[i].foe == Foe::Nadir {
+                self.settle_hunt(true);
+            }
             if self.foes[i].health > 0.0 {
                 i += 1;
                 continue;
@@ -2295,6 +2347,7 @@ impl World {
             (Foe::Cart, _) => return self.foes[i].mood = Mood::Idle,
             (Foe::Bees, Mood::Idle | Mood::Chase) => return self.swarm(i, taken),
             (Foe::Giftbearer, Mood::Idle) => self.offer(i),
+            (Foe::Nadir, _) if self.stalk(i) => return,
             _ => {}
         }
         if self.foes[i].bound.sent > 0.0 {
@@ -2581,6 +2634,9 @@ impl World {
         let more = if self.foes[i].gift == Gift::Taken { 1.5 } else { 1.0 };
         let damage = self.foes[i].damage() * more;
         self.seen = Some(shape);
+        if foe == Foe::Nadir {
+            self.followed(shape);
+        }
         self.foes[i].mood = Mood::Recover { t: if enraged { 0.6 } else { 1.0 } };
         self.foes[i].wait = match foe {
             Foe::Crow => 1.5,
@@ -2654,7 +2710,13 @@ impl World {
     /// An enemy attack reaches the player, `off` the way from its middle to
     /// its edge. Parries work from every side, and stop the attack for everyone:
     /// then this is true.
-    fn hit_player(&mut self, damage: f32, off: f32, shape: Shape, by: Option<usize>) -> bool {
+    pub(crate) fn hit_player(
+        &mut self,
+        damage: f32,
+        off: f32,
+        shape: Shape,
+        by: Option<usize>,
+    ) -> bool {
         let damage = damage * self.tuning.middle * strength(off);
         // The outermost edge is as good as a miss.
         if self.body.spirit || damage < 0.5 {
@@ -2689,6 +2751,7 @@ impl World {
                 self.body.ward = 0.0;
                 self.met_blow(true, window);
                 self.goals.parries += 1;
+                self.noted(Habit::Parrying);
                 self.store_echo(shape);
                 self.body.primed = PRIMED;
                 self.body.parry_rest = 0.0;
@@ -2723,6 +2786,12 @@ impl World {
         }
         let amount = (damage * through).round().max(1.0);
         self.body.health -= amount;
+        if self.hero.has(Trait::Notebook) && !std::mem::replace(&mut self.body.wrote, true) {
+            self.store_echo(shape);
+            if let Some(e) = self.body.echoes.last_mut() {
+                e.left = 10.0;
+            }
+        }
         self.body.healing = 0.0;
         (self.body.flow, self.body.last, self.body.combo) = (0, None, 0);
         self.events.push(Event::Hurt { at, amount: amount as u32 });
@@ -2730,7 +2799,9 @@ impl World {
             self.copy_blow(None, amount);
         }
         if self.body.health <= 0.0 {
-            self.fall();
+            if !self.settle_hunt(false) {
+                self.fall();
+            }
         } else {
             self.slip();
         }
@@ -2765,10 +2836,11 @@ impl World {
                     .iter()
                     .filter(|f| !s.already_hit.contains(&f.id))
                     .min_by(|a, b| a.at.dist(s.at).total_cmp(&b.at.dist(s.at)))
-                    .filter(|f| f.at.dist(s.at) < 9.0);
-                if let Some(f) = near {
+                    .map(|f| self.seems(f))
+                    .filter(|at| at.dist(s.at) < 9.0);
+                if let Some(at) = near {
                     let speed = s.vel.len();
-                    s.vel = (s.vel + (f.at - s.at).norm() * (speed * 6.0 * STEP)).norm() * speed;
+                    s.vel = (s.vel + (at - s.at).norm() * (speed * 6.0 * STEP)).norm() * speed;
                 }
             }
             s.at += s.vel * STEP;
@@ -2814,6 +2886,12 @@ impl World {
             }
             for i in 0..self.foes.len() {
                 let f = &self.foes[i];
+                let seems = self.seems(f);
+                if seems.dist(f.at) > 0.9 && seems.dist(s.at) < s.radius + f.size() {
+                    // Only the cloak.
+                    self.events.push(Event::Puff { at: seems });
+                    return false;
+                }
                 if f.health <= 0.0
                     || s.already_hit.contains(&f.id)
                     || f.at.dist(s.at) > s.radius + f.size()

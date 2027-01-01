@@ -14,6 +14,7 @@ mod filter;
 mod fishing;
 mod flame;
 mod garden;
+mod hunter;
 mod look;
 mod loot;
 mod papers;
@@ -29,6 +30,7 @@ use bevy::window::WindowResolution;
 use bridge::with;
 use look::{Look, smooth};
 use rpg_core::abilities::{ABILITIES, LEVELS};
+use rpg_core::hunter::HABITS;
 use rpg_core::items::{FIRST, RARITIES};
 use rpg_core::math::V2;
 use rpg_core::skills::{SKILLS, open};
@@ -78,7 +80,7 @@ fn run() {
             air::AirPlugin,
             far::FarPlugin,
             ripples::RipplesPlugin,
-            (actors::ActorsPlugin, fishing::FishingPlugin),
+            (actors::ActorsPlugin, fishing::FishingPlugin, hunter::HunterPlugin),
             (garden::GardenPlugin, papers::PapersPlugin),
         ))
         .add_systems(PreUpdate, advance)
@@ -346,6 +348,11 @@ fn picture(w: &Rules) -> Value {
         "demo": w.in_demo(),
         "yard": w.yard.as_ref().map(|y| yard(w, y)),
         "laws": laws(w),
+        // Only the test level shows what somebody has written down.
+        "hunt": w.hunter.as_ref().filter(|_| w.in_demo()).map(|h| json!({
+            "log": HABITS.map(|a| json!([a, w.heard.watched.iter().filter(|b| a == **b).count()])),
+            "brings": h.brings, "seen": h.seen,
+        })),
         "abilities": ABILITIES.iter().zip(b.rests).enumerate().map(|(i, (a, left))| json!({
             "can": w.can(i), "from": LEVELS[i],
             "keys": a.keys, "name": a.name, "text": a.text, "rest": a.rest, "left": left.ceil(),

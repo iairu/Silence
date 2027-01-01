@@ -124,6 +124,8 @@ pub enum Trait {
     Feast,
     Magnet,
     SecondWind,
+    /// Never found. Somebody hands it over.
+    Notebook,
 }
 pub const TRAITS: [Trait; 7] = [
     Trait::LongMemory,
@@ -145,6 +147,7 @@ impl Trait {
             Trait::Feast => "Feast",
             Trait::Magnet => "Magnet",
             Trait::SecondWind => "Second wind",
+            Trait::Notebook => "Notebook",
         }
     }
     pub fn text(self) -> &'static str {
@@ -156,6 +159,9 @@ impl Trait {
             Trait::Feast => "Food also refills your stamina and heals half again.",
             Trait::Magnet => "Loot flies to you from far away.",
             Trait::SecondWind => "A parry gives back 35 stamina.",
+            Trait::Notebook => {
+                "Once in every fight, the blow that hits you becomes an echo for ten seconds."
+            }
         }
     }
 }
@@ -196,6 +202,7 @@ impl Item {
             return p.story.name().into();
         }
         match self.special {
+            Some(Trait::Notebook) => "Notebook".into(),
             Some(t) => format!("{} of {}", self.kind.name(), t.name().to_lowercase()),
             None if self.kind.fishes() => self.kind.name().into(),
             None if self.junk => format!("Junk {}", self.kind.name().to_lowercase()),

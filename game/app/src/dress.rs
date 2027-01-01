@@ -165,6 +165,11 @@ pub fn hero(who: Who) -> &'static Person {
     &LOOKS.heroes[key(who)]
 }
 
+/// Somebody with a part in the story, whom nobody can play.
+pub fn named(name: &str) -> &'static Person {
+    &LOOKS.heroes[name]
+}
+
 pub fn heroes() -> impl Iterator<Item = (&'static str, &'static Person)> {
     LOOKS.heroes.iter().map(|(who, d)| (who.as_str(), d))
 }

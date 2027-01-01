@@ -32,6 +32,8 @@ pub enum Foe {
     Stook,
     Shock,
     Sheaf,
+    /// Knows how you fight. See `hunter.rs`.
+    Nadir,
 }
 
 /// What became of a Giftbearer's coin.
@@ -219,12 +221,22 @@ impl Foe {
                 xp: 0,
                 pattern: &[Rush],
             },
+            Foe::Nadir => FoeStats {
+                name: "Nadir",
+                health: 300.0,
+                damage: 15.0,
+                speed: 3.8,
+                size: 0.45,
+                sight: 60.0,
+                xp: 120,
+                pattern: &[Rush, Slam, Bolt, Slam],
+            },
         }
     }
 
-    /// Too big for anybody to push, throw or stun. Only a parry stops these.
+    /// Too big for anybody to push, throw or stun, or too quick for it. Only a parry stops these.
     pub fn heavy(self) -> bool {
-        matches!(self, Foe::Warden | Foe::Stook)
+        matches!(self, Foe::Warden | Foe::Stook | Foe::Nadir)
     }
 
     pub fn slam_radius(self) -> f32 {
@@ -478,7 +490,7 @@ impl Enemy {
     /// Whether it has to be beaten before the fight on a road is over. Some never begin one.
     pub fn opposes(&self) -> bool {
         match self.foe {
-            Foe::Cart => false,
+            Foe::Cart | Foe::Nadir => false,
             _ if self.pack > 0 => true,
             // Bees calm down when one stands still.
             Foe::Bees | Foe::Giftbearer | Foe::Notekeeper | Foe::Stook => self.in_fight(),

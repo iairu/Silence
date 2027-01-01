@@ -289,6 +289,10 @@ pub struct Body {
     pub sunk: f32,
     /// Seconds since the feet left the ground, or 0 on it.
     pub air: f32,
+    /// Seconds left in a net.
+    pub netted: f32,
+    /// The notebook has already learned something in this fight.
+    pub wrote: bool,
 }
 
 impl Body {
@@ -329,6 +333,8 @@ impl Body {
             combo: 0,
             tally: 0,
             bound: Bound::default(),
+            netted: 0.0,
+            wrote: false,
             haste: 1.0,
             hot: 0,
             push: V2::default(),

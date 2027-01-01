@@ -15,7 +15,7 @@ use std::collections::BTreeSet;
 pub const BETS: u8 = 3;
 pub const STAKE: u32 = 50;
 /// Not worth a shadow: parts of others, and those one cannot fight.
-const NEVER: [Foe; 4] = [Foe::Shock, Foe::Sheaf, Foe::Bees, Foe::Cart];
+const NEVER: [Foe; 5] = [Foe::Shock, Foe::Sheaf, Foe::Bees, Foe::Cart, Foe::Nadir];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Bet {

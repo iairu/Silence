@@ -5,6 +5,7 @@ use crate::brushwork;
 use crate::dress;
 use crate::face;
 use crate::fishing;
+use crate::hunter;
 use crate::look::{BlobMaterial, Look, Paint};
 use crate::look::{Plain, Put};
 use crate::props;
@@ -19,6 +20,7 @@ use rpg_core::abilities::{CAST_TIME, LEAP_TIME, MEND, SPIN, SPIN_REACH, SPIN_TIM
 use rpg_core::combat::{Shape, Zone, moves, strength};
 use rpg_core::enemy::{Enemy, Foe, Gift, LEADER_SIZE, Mood};
 use rpg_core::fish::Sign;
+use rpg_core::hunter::Habit;
 use rpg_core::items::{FIRST, Kind};
 use rpg_core::land::Prop;
 use rpg_core::math::V2;
@@ -92,7 +94,7 @@ pub struct Kit {
     paint: HashMap<&'static str, Handle<BlobMaterial>>,
 }
 
-const FOES: [Foe; 15] = [
+const FOES: [Foe; 16] = [
     Foe::Boar,
     Foe::Spitter,
     Foe::Mauler,
@@ -108,6 +110,7 @@ const FOES: [Foe; 15] = [
     Foe::Stook,
     Foe::Shock,
     Foe::Sheaf,
+    Foe::Nadir,
 ];
 
 #[derive(Clone)]
@@ -1038,7 +1041,7 @@ fn draw_healers(
 
 // ---- enemies ----------------------------------------------------------------
 
-fn spawn_foe(commands: &mut Commands, kit: &Kit, f: &Enemy) -> Rig {
+fn spawn_foe(commands: &mut Commands, kit: &Kit, f: &Enemy, brings: &[Habit]) -> Rig {
     let mut body = Entity::PLACEHOLDER;
     let mut arm = Entity::PLACEHOLDER;
     let mut bar = Entity::PLACEHOLDER;
@@ -1059,6 +1062,7 @@ fn spawn_foe(commands: &mut Commands, kit: &Kit, f: &Enemy) -> Rig {
             Foe::Bees | Foe::Giftbearer => 2.2,
             Foe::Notekeeper => 2.6,
             Foe::Stook | Foe::Shock | Foe::Sheaf => 3.0,
+            Foe::Nadir => 2.2,
         };
     let root = commands
         .spawn((Stands(f.at), Secret))
@@ -1085,6 +1089,7 @@ fn spawn_foe(commands: &mut Commands, kit: &Kit, f: &Enemy) -> Rig {
                             Foe::Stook => stook(p, kit, 1.0),
                             Foe::Shock => stook(p, kit, 0.64),
                             Foe::Sheaf => stook(p, kit, 0.36),
+                            Foe::Nadir => hunter::nadir(p, kit, brings),
                         };
                     })
                     .id();
@@ -1522,12 +1527,13 @@ fn draw_foes(
     let ease = 1.0 - (-22.0 * time.delta_secs()).exp();
     for f in foes {
         let Some(rig) = cast.foes.get(&f.id) else {
-            let rig = spawn_foe(&mut commands, &kit, f);
+            let brings = game.rules.hunter.as_ref().map_or(&[][..], |h| &h.brings);
+            let rig = spawn_foe(&mut commands, &kit, f, brings);
             cast.foes.insert(f.id, rig);
             continue;
         };
         if let Ok(mut s) = stands.get_mut(rig.root) {
-            s.0 = f.at;
+            s.0 = game.rules.seems(f);
         }
         let beat = now * 7.0 + f.id as f32;
         let mut squash = Vec3::ONE;
@@ -1582,6 +1588,19 @@ fn draw_foes(
             // In step with the others.
             Foe::Even if f.mood == Mood::Chase && !f.loose => {
                 lift = (now * 7.0).sin().abs() * 0.12;
+            }
+            Foe::Nadir => {
+                // Flat on their back and laughing, or with the hat in their hand.
+                if game.rules.hunter.as_ref().is_some_and(|h| !h.aware) {
+                    // Sitting, with their back to everything.
+                    (lift, squash.y) = (-0.28, 0.86);
+                }
+                let over = game.rules.hunter.as_ref().and_then(|h| Some((h.over?, h.beaten)));
+                (lean, arm) = match over {
+                    Some((t, true)) if t < 3.0 => (-1.45, 0.0),
+                    Some((t, false)) if t < 3.0 => (0.4, -1.6),
+                    _ => (lean, arm),
+                };
             }
             Foe::Even if f.loose && f.mood == Mood::Chase => {
                 arm = (now * 20.0).sin();

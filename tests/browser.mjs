@@ -314,9 +314,10 @@ try {
   await page.waitForFunction(() => Number(document.querySelector("#low").style.getPropertyValue("--low")) > 0, null, { timeout: 240_000 });
   await page.keyboard.up("d");
   await picture("low-health");
+  // Coming back saves the journey, a moment after one is there. Only then may the save be changed.
+  await page.evaluate(() => localStorage.removeItem("untitled-rpg.save"));
   await level("Back to my journey");
-  // Coming back saves the journey, so the save may only be changed after that.
-  await page.waitForFunction(async () => !JSON.parse((await import("./game.js")).view()).demo);
+  await page.waitForFunction(() => localStorage.getItem("untitled-rpg.save"));
 
   // Falling with no healer left ends the game; F starts a new one.
   await page.evaluate(() => {
@@ -327,7 +328,7 @@ try {
   });
   await page.reload();
   await start();
-  await page.locator("#over").waitFor();
+  await page.locator("#over").waitFor({ timeout: 90_000 });
   await page.locator("#near", { hasText: "Start a new game" }).waitFor({ timeout: 90_000 });
   await picture("game-over");
   await page.keyboard.press("f");

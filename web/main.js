@@ -253,11 +253,15 @@ function feel(v) {
 
 /// The training yard: only here do numbers say how it goes.
 let counted = false;
-function practice(y) {
+function practice(y, hunt) {
   const on = Boolean(y?.on && settings.yardNumbers);
   if (on !== counted) { counted = on; root.classList.toggle("counted", on); }
   if (pacedFor !== y?.on) { pacedFor = y?.on; pace(); }
   const left = y?.bet?.id === "Ten" ? `${Math.max(0, y.limit - y.time).toFixed(0)} s of tea left` : "";
+  if (hunt) {
+    setText($("#yard"), ["Written down", ...hunt.log.map(([id, n]) => `${menu.habit(id)}: ${n}`), "", "Brings an answer to", ...hunt.brings.map(menu.habit)].join("\n"));
+    return;
+  }
   setText($("#yard"), !y?.on ? "" : [
     y.bet ? `${y.bet.name}: ${y.bet.stake} coins` : "", left,
     ...(on ? [`${y.time.toFixed(0)} s`, `${y.dealt} damage`, y.beat ? `Last guard: ${y.beat}` : ""] : []),
@@ -323,7 +327,7 @@ function hud() {
   const v = view;
   count(v.combo);
   feel(v);
-  practice(v.yard);
+  practice(v.yard, v.hunt);
   spells(v);
   if (meals !== null && v.meals < meals) say(v.meals ? `Meals left: ${v.meals}` : "That was your last meal");
   meals = v.meals;
@@ -661,7 +665,7 @@ function begin() {
 let waiting = false;
 menu.setup({
   view: () => view,
-  command: (c) => { if (["demo", "return", "yard", "face"].includes(c.do)) resume(); game.command(JSON.stringify(c)); waiting = true; },
+  command: (c) => { if (["demo", "return", "yard", "face", "hunt"].includes(c.do)) resume(); game.command(JSON.stringify(c)); waiting = true; },
   closed: () => back(),
   debug: () => { resume(); menu.close(); openDebug(); },
   tones: () => { resume(); menu.close(); openTones(); },

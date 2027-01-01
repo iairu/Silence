@@ -58,6 +58,8 @@ HEROES = {
     "mender": dict(male=0, weight=.3, muscle=.3, skin="fair", hair="long", hc="white", top="#3f9a4a", skirt="#3f9a4a", gown=1, belt=2, eye="#4a9a7a", gaze=[0, -.2], mouth="calm"),
     "hearthkeeper": dict(toon=1, male=0, weight=.5, muscle=.5, skin="rosy", hair="long", hc="mint", top="#b83a3a", skirt="#f5eddd", trousers="#5a4a4a", apron="#f5eddd", scarf="#e0b048", belt=1, mouth="grin"),
     "bellringer": dict(male=0, weight=.35, muscle=.5, skin="fair", hair="long", hc="dark", top="#f5eddd", skirt="#4a7a84", gown=1, scarf="#e0b048", cape="#a83a3a", hat=["helmet", "#4fae98"], belt=1, eye="#3f9ab0", brow=[.1, .2], mouth="oh"),
+    # Nobody to play: thin, sunburnt and under a hat too large for them.
+    "nadir": dict(weight=.1, muscle=.35, wide=.9, skin="tan", hair="short", hc="straw", top="#e0cc9b", skirt="#ceae91", trousers="#a56a40", scarf="#c07696", vest="#8b3b4b", hat=["brim", "#f6eedf"], belt=1, eye="#85acb9", brow=[.3, .3], mouth="smile"),
     "storyteller": dict(male=0, weight=.4, muscle=.3, skin="tan", hair="long", hc="red", top="#f0e0c4", skirt="#b83a3a", gown=1, scarf="#e0b048", cape="#2f8a7a", hat=["witch", "#6a3f9a"], belt=1, eye="#a8702c", brow=[.1, .3], mouth="smirk"),
     "courier": dict(toon=1, male=0, weight=.35, muscle=.5, skin="brown", hair="bob", hc="straw", top="#c8402c", skirt="#c8402c", trousers="#3a4470", scarf="#e0a83c", hat=["brim", "#e8e4d4"], belt=1, mouth="grin"),
 }

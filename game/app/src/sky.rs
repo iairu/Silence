@@ -199,7 +199,15 @@ fn fly(
             let gone = way * t + side - here;
             let wrap = |v: f32, wide: f32| (v + wide).rem_euclid(2.0 * wide) - wide;
             let (x, z) = (wrap(gone.x, 34.0), wrap(gone.z, 26.0));
-            (here + Vec3::new(x, 7.0 + 0.3 * k, z), way.normalize(), 0.42)
+            // Somebody has walked through the grass, and up they go.
+            let up = game.rules.hunter.as_ref().filter(|h| h.seen < 5.0 && h.over.is_none());
+            match (up, game.rules.foes.first()) {
+                (Some(h), Some(f)) => {
+                    let way = Vec3::new((n * 2.4).cos(), 0.9, (n * 2.4).sin());
+                    (ground(f.at) + way * (0.5 + 3.4 * h.seen + 0.4 * k), way.normalize(), 0.42)
+                }
+                _ => (here + Vec3::new(x, 7.0 + 0.3 * k, z), way.normalize(), 0.42),
+            }
         };
         *at = Transform::from_translation(spot).looking_to(ahead, Vec3::Y).with_scale(Vec3::new(
             size,

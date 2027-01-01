@@ -197,6 +197,21 @@ function skills() {
   ];
 }
 
+/// Nadir, in the test level: what they have written down, and what they should bring.
+const HABITS = { normal: "Normal blows", charged: "Charged blows", running: "Sprinting attacks", far: "Shots from far away", dodging: "Dodging", parrying: "Parrying" };
+export const habit = (id) => HABITS[id];
+const hunt = { wish: null, two: false };
+function nadir() {
+  const choose = (label, key, items) => el("div", { className: "setting", role: "group", "aria-label": label }, el("span", {}, label),
+    el("div", { className: "row" }, ...items.map(([id, name]) => button(name, () => { hunt[key] = id; draw(); }, { "aria-pressed": hunt[key] === id }))));
+  return [
+    choose("Nadir has an answer to", "wish", [[null, "What I use most"], ...Object.entries(HABITS)]),
+    choose("How many answers", "two", [[false, "One"], [true, "Two"]]),
+    el("div", { className: "setting" }, el("span", {}, "They learn from how you fight, and come back with an answer to it. Nothing here counts."),
+      button("Meet Nadir", () => { send({ do: "hunt", ...hunt }); close(); })),
+  ];
+}
+
 // What is chosen in the yard, as long as the page is open.
 const pick = { foe: null, other: null, bet: null, stake: 5 };
 
@@ -285,6 +300,7 @@ function options() {
     game.playing() && !game.view().yard ? el("div", { className: "setting" },
       el("span", {}, game.view().demo ? "You are in the Warden's meadow. Nothing here counts." : "The Warden's meadow, with every ability. Nothing in it counts."),
       button(game.view().demo ? "Back to my journey" : "Play the test level", () => { send({ do: game.view().demo ? "return" : "demo" }); close(); })) : null,
+    ...(game.playing() && !game.view().yard ? nadir() : []),
     el("h2", {}, "Progress"),
     el("div", { className: "setting" }, el("span", {}, "Progress is saved on this device."),
       game.playing() ? button("Save and leave", () => game.leave()) : null),
