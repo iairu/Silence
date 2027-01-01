@@ -2,6 +2,7 @@ use crate::STEP;
 use crate::abilities::{CAST_TIME, SPIN_TIME};
 use crate::combat::*;
 use crate::enemy::*;
+use crate::errands::Run;
 use crate::healer::*;
 use crate::items::*;
 use crate::land::{Land, MEADOW, NOONSTEAD, SHALLOW, go, hard, keep_out, lands};
@@ -9,6 +10,7 @@ use crate::leaving::Clue;
 use crate::math::*;
 use crate::player::*;
 use crate::quest::{Progress, Step};
+use crate::seeds::{Lob, Plant, Seed};
 use crate::skills;
 use crate::talk::{Anger, Blow};
 use crate::thirds;
@@ -38,6 +40,8 @@ pub struct Input {
     pub dodge: bool,
     pub interact: bool,
     pub eat: bool,
+    /// Throws the seed in hand.
+    pub throw: bool,
     /// Which ability button went down on this step.
     pub ability: Option<usize>,
 }
@@ -84,6 +88,16 @@ pub enum Command {
     /// A setting of the page: blows pass townsfolk by, even held ones.
     Gentle {
         on: bool,
+    },
+    /// Takes a seed to hand, eats it by a fire, or puts it into the ground.
+    Hold {
+        seed: Seed,
+    },
+    Taste {
+        seed: Seed,
+    },
+    Plant {
+        seed: Seed,
     },
     /// One of the answers in a conversation.
     Answer {
@@ -192,6 +206,17 @@ pub enum Event {
         place: usize,
     },
     Arrived,
+    /// Something small to read.
+    Say {
+        text: &'static str,
+    },
+    /// A seed has landed.
+    Burst {
+        at: V2,
+        seed: Seed,
+    },
+    /// An errand was not done in time.
+    TooLate,
     /// The player has found something out about a road, and that may be enough.
     Clue {
         opens: bool,
@@ -315,6 +340,12 @@ pub struct Heard {
     /// The town that has just done so, until the player has come through somewhere else.
     #[serde(default)]
     pub thrown: String,
+    /// Where seeds were picked since the player slept last, as "road/number".
+    #[serde(default)]
+    pub picked: BTreeSet<String>,
+    /// What the player planted.
+    #[serde(default)]
+    pub garden: Vec<Plant>,
     /// Who was defeated where. Nobody has to be beaten twice.
     #[serde(default)]
     pub beaten: BTreeMap<String, BTreeSet<String>>,
@@ -344,6 +375,9 @@ pub struct World {
     leaving: Option<(usize, V2, usize)>,
     /// Ends of roads count once the player has been away from them.
     armed: bool,
+    /// Seeds in the air, and an errand that has to be done in time.
+    pub lobs: Vec<Lob>,
+    pub(crate) run: Run,
     /// How long the player has stood still without a word.
     pub(crate) still: f32,
     /// Where a town is about to throw the player out to.
@@ -360,7 +394,7 @@ pub struct World {
     /// The last attack an enemy used.
     pub(crate) seen: Option<Shape>,
     /// The loudest thing the player did in this step: where, and how far it carries.
-    noise: (V2, f32),
+    pub(crate) noise: (V2, f32),
     /// How long the attack is held beside somebody peaceful, and the last blow on one.
     pub(crate) hand: f32,
     pub(crate) blow: Option<Blow>,
@@ -413,6 +447,8 @@ impl World {
             leaving: None,
             armed: false,
             hush: 0.0,
+            lobs: vec![],
+            run: None,
             still: 0.0,
             expelled: None,
             notice: None,
@@ -658,6 +694,9 @@ impl World {
         if let Some((_, spot)) = self.spot() {
             return Some(&spot.does);
         }
+        if let Some(pick) = self.pickable() {
+            return Some(pick);
+        }
         self.chests()
             .any(|(at, open)| !open && self.body.at.dist(at) < 1.8)
             .then_some("Open the chest")
@@ -670,7 +709,7 @@ impl World {
         (0..healers.len()).filter(near).find(|who| self.unseen.lives(*who))
     }
 
-    fn by_the_fire(&self) -> bool {
+    pub fn by_the_fire(&self) -> bool {
         self.land().fire && self.body.at.dist(self.land().camp) < 2.4
     }
 
@@ -829,6 +868,9 @@ impl World {
                 }
             }
             Command::Save => {}
+            Command::Hold { seed } => self.hold_seed(seed),
+            Command::Taste { seed } => self.eat_seed(seed),
+            Command::Plant { seed } => self.plant(seed),
             Command::Gentle { on } => {
                 self.gentle = on;
                 return;
@@ -892,6 +934,7 @@ impl World {
         } else {
             self.move_player(input);
         }
+        self.move_lobs();
         self.move_foes();
         self.after_thirds();
         self.noise.1 = 0.0;
@@ -911,6 +954,7 @@ impl World {
         }
         self.listen();
         self.expel();
+        self.time_runs();
         self.notice = self.notice.or(self.hand_notice());
         self.blow_passes();
         self.guard_was = input.guard;
@@ -1011,8 +1055,12 @@ impl World {
             b.healing -= h;
             b.health = (b.health + h).min(max_health);
         }
+        if self.hero.supper == Some(Seed::WaterNut) && b.health < 0.4 * max_health {
+            b.health += 2.5 * STEP;
+        }
         if b.stamina_rest == 0.0 {
             let rate = if self.hero.knows("deep_breath") { 31.0 } else { 24.0 };
+            let rate = if self.hero.supper == Some(Seed::Turnhead) { rate * 1.5 } else { rate };
             b.stamina = (b.stamina + rate * STEP).min(100.0);
         }
 
@@ -1024,6 +1072,9 @@ impl World {
                 self.body.stamina = 100.0;
             }
             self.events.push(Event::Ate);
+        }
+        if input.throw {
+            self.throw_seed(self.aim(&input));
         }
         if input.interact {
             self.interact();
@@ -1189,7 +1240,8 @@ impl World {
             }
             Act::Dodge { t, dir } => {
                 slow = 0.0;
-                self.body.at += dir * (11.5 * (1.0 - 0.6 * t / DODGE_TIME) * STEP);
+                let far = if self.tastes(Seed::DrumBean) { 14.0 } else { 11.5 };
+                self.body.at += dir * (far * (1.0 - 0.6 * t / DODGE_TIME) * STEP);
                 let t = t + STEP;
                 self.body.act = if t < DODGE_TIME { Act::Dodge { t, dir } } else { Act::Free };
                 if t >= DODGE_TIME {
@@ -1545,6 +1597,9 @@ impl World {
         if f.health >= f.max_health && self.hero.has(Trait::FirstBlood) {
             d *= 2.0;
         }
+        if f.health >= f.max_health && self.hero.supper == Some(Seed::Pepperpod) {
+            d += 12.0;
+        }
         if self.hero.has(Trait::Finisher) {
             d *= 1.0 + 0.4 * (1.0 - (f.health / f.max_health).max(0.0));
         }
@@ -1756,6 +1811,10 @@ impl World {
             self.talk = Some(self.look_at(i, spot));
             return;
         }
+        if let Some((n, seed)) = self.patch() {
+            self.pick(n, seed);
+            return;
+        }
         if let Some(t) = self.remains() {
             self.talk = Some(t);
             return;
@@ -1817,6 +1876,7 @@ impl World {
         self.hero.meals = self.hero.max_meals();
         self.unseen.mend();
         self.sleep_on_it();
+        self.grow();
         self.fill();
         self.events.push(Event::Saved);
     }
@@ -1859,6 +1919,12 @@ impl World {
         while i < self.foes.len() {
             let was = self.foes[i].at;
             self.move_foe(i);
+            if self.foes[i].stuck > 0.0 {
+                // A burr holds on to everything it touches.
+                let f = &mut self.foes[i];
+                f.stuck -= STEP;
+                f.at = was + (f.at - was) * 0.45;
+            }
             self.foes[i].pace = self.foes[i].at.dist(was) / STEP;
             i += 1;
         }

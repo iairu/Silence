@@ -5,6 +5,7 @@
 //! reads the maps and writes `data/`. Only the test level is made by hand.
 
 use crate::enemy::Foe;
+use crate::errands::waiting;
 use crate::healer::HEALER_SIZE;
 use crate::items::{Kind, Rarity};
 use crate::math::{V2, v2};
@@ -221,6 +222,7 @@ struct Raw {
 impl Raw {
     fn place(mut self, i: usize, grids: &'static [u8]) -> Land {
         let mid = middle(i);
+        self.people.extend(waiting(&self.id));
         self.people.iter_mut().for_each(|p| p.at += mid);
         self.drawn.things.iter_mut().for_each(|t| t.at += mid);
         let (high, rest) = grids.split_at(COLS * ROWS);

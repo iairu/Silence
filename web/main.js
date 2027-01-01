@@ -187,6 +187,8 @@ function happened(n) {
       say("The way could not be loaded. Try again");
     });
     case "arrived": return arrived?.();
+    case "say": return say(n.text);
+    case "late": return say("Too late. Ask once more, and you can try again");
     case "clue": return say(n.n ? "Now you know a way out of here" : "You found something out about a road");
     case "rest": return say("Rested");
     case "stole": return say("A crow took a meal. Hit it to get it back");
@@ -289,8 +291,9 @@ function hud() {
   meals = v.meals;
   $("#menuButton").classList.toggle("news", v.points > 0);
   $("#menuButton").setAttribute("aria-label", v.points ? "Menu, skill points to spend" : "Menu");
-  const goal = withKeys(v.goal, input.device);
-  if (goalWas !== v.goal) { goalWas = v.goal; showGoal(); }
+  const goal = withKeys(v.goal, input.device) + (v.hurry ? ` (${v.hurry})` : "");
+  if (goalWas !== v.goal || v.hurry) { goalWas = v.goal; showGoal(); }
+  $("#throw").hidden = !v.seeds.length;
   $(".health i").style.transform = `scaleX(${Math.max(0, v.health / v.maxHealth)})`;
   setText($("#healthText"), `${Math.max(0, v.health)} / ${v.maxHealth}`);
   $(".stamina i").style.transform = `scaleX(${Math.max(0, v.stamina / 100)})`;

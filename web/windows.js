@@ -67,8 +67,8 @@ const SHORT = { Space: "Space", ShiftLeft: "Shift", ShiftRight: "Right Shift", C
 export const keyName = (code) => SHORT[code] ?? code.replace(/^Key|^Digit/, "").replace(/([a-z])([A-Z0-9])/g, "$1 $2");
 
 const BUTTONS = {
-  touch: { dodge: "the Dodge button", guard: "the Guard button", attack: "the Attack button", eat: "the Eat button", interact: "the button in the middle" },
-  pad: { dodge: "B", guard: "the left shoulder button", attack: "X", eat: "Y", interact: "A" },
+  touch: { dodge: "the Dodge button", guard: "the Guard button", attack: "the Attack button", eat: "the Eat button", throw: "the Throw button", interact: "the button in the middle" },
+  pad: { dodge: "B", guard: "the left shoulder button", attack: "X", eat: "Y", throw: "the right trigger", interact: "A" },
 };
 const MOUSE = { attack: "left click or ", guard: "right click or " };
 

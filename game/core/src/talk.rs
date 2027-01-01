@@ -142,8 +142,9 @@ impl World {
             true => ("What’s that over there?", "Tell me about that place again."),
             false => ("Where does that road go?", "Tell me about that road again."),
         };
+        let knows = !(p.road.is_empty() && p.part.is_empty());
         if self.wary(&p.who) {
-            add(Topic::Way, if told { again } else { way }, true);
+            add(Topic::Way, if told { again } else { way }, knows);
             return all;
         }
         if let Some((words, over)) = self.quest_topic(&p.who) {
@@ -154,9 +155,9 @@ impl World {
                 all.push((topic, words, self.heard.said.contains(&self.said(i, topic))));
             }
         };
-        add(Topic::Way, way, !told);
+        add(Topic::Way, way, knows && !told);
         let Some(c) = c else {
-            add(Topic::Way, again, told);
+            add(Topic::Way, again, knows && told);
             return all;
         };
         for (n, s) in c.says.iter().enumerate() {
@@ -168,7 +169,7 @@ impl World {
         add(Topic::Where, "Where am I?", c.here.is_some());
         add(Topic::Arch, "What are the arches for?", c.arch.is_some());
         add(Topic::Edge, "Who keeps the edge of town like that?", c.edge.is_some());
-        add(Topic::Way, again, told);
+        add(Topic::Way, again, knows && told);
         all
     }
 
@@ -226,7 +227,11 @@ impl World {
             self.heard.talks.insert(self.key(&p.who), 1);
             return self.chat(i, vec![&p.talk[0]], 0);
         }
-        let usual = if p.talk.len() > 1 { p.talk[0].as_str() } else { "Yes?" };
+        let usual = if p.talk.len() > 1 || p.road.is_empty() && p.part.is_empty() {
+            p.talk[0].as_str()
+        } else {
+            "Yes?"
+        };
         self.chat(i, vec![greet.unwrap_or(usual)], 0)
     }
 

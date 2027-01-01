@@ -118,6 +118,15 @@ impl World {
         self.events.push(Event::Saved);
     }
 
+    /// People on a road know what the next one asks of whoever walks it.
+    pub(crate) fn hear_of_a_road(&mut self) {
+        let towns = self.land().exits.iter().filter_map(|e| Land::named(&e.to));
+        let mut next = towns.flat_map(|t| &t.exits).filter(|e| !self.knows(&e.to));
+        if let Some(e) = next.next() {
+            self.find_out(&e.to, self.told_of(&e.to));
+        }
+    }
+
     /// The name of the road, or what it asks, whichever is missing.
     fn told_of(&self, road: &str) -> Clue {
         let named = self.heard.clues.get(road).is_some_and(|c| c.contains(&Clue::Name));

@@ -376,6 +376,130 @@ fn pieces(id: &str, i: usize, lit: bool) -> Vec<Piece> {
                 out.push(("dot", "crimson", [at[0], 0.815, at[2]], [0.035, 0.012, 0.035]));
             }
         }
+        // ---- what people on the safe roads ask about
+        ("odo", _) => {
+            out = vec![post(1.1, "wood"), ("dot", "flour", [0.0, 1.14, 0.0], [0.2, 0.03, 0.2])]
+        }
+        ("tilly", _) => {
+            for n in 0..1 + usize::from(i == 3) {
+                let n = n as f32;
+                out.push(("slab", "flour", [0.3 * n, 0.5 + 0.2 * n, 0.1 * n], [0.34, 0.02, 0.44]));
+                out.push(("slab", "navy", [0.3 * n, 0.515 + 0.2 * n, 0.1 * n], [0.22, 0.01, 0.2]));
+            }
+        }
+        ("gregor", _) => out.extend([
+            ("stick", "wood", [0.0, 0.45, 0.0], [0.72, 0.45, 0.72]),
+            ("stick", "steel", [0.0, 0.2, 0.0], [0.76, 0.04, 0.76]),
+            ("stick", "steel", [0.0, 0.7, 0.0], [0.76, 0.04, 0.76]),
+        ]),
+        ("amelie", 3) => {
+            out = table("navy");
+            out.extend(bowl(0.0, 0.86, 0.0, "flour"));
+        }
+        ("lucien", 2) => {
+            out = table("crimson");
+            for x in [-0.5, -0.17, 0.17, 0.5] {
+                out.extend(bowl(x, 0.85, 0.0, "gold"));
+            }
+        }
+        ("hilda", 0) => out.push(("dot", "dark", [0.0, 0.0, 0.0], [0.3, 0.03, 0.24])),
+        ("hilda" | "jorunn" | "mikkel", _) => {
+            let big = if id == "mikkel" { 1.6 } else { 0.8 + 0.25 * i as f32 };
+            out.push((
+                "ball",
+                "stone",
+                [0.0, 0.18 * big, 0.0],
+                [0.36 * big, 0.22 * big, 0.3 * big],
+            ));
+        }
+        ("pavel", _) => out.extend([
+            ("slab", "stone", [0.0, 0.1, 0.0], [1.2, 0.2, 0.7]),
+            (
+                "slab",
+                ["crimson", "teal", "navy", "gold"][i % 4],
+                [0.0, 1.15, -0.2],
+                [0.95, 1.9, 0.12],
+            ),
+            ("dot", "steel", [0.32, 1.1, -0.1], [0.05, 0.05, 0.05]),
+        ]),
+        ("greta", _) => out.extend([
+            ("stick", "straw", [0.0, 0.2, 0.0], [0.5, 0.2, 0.5]),
+            ("dot", ["boot", "steel", "cream"][i % 3], [0.0, 0.38, 0.0], [0.2, 0.08, 0.2]),
+            ("slab", "straw", [0.0, 0.62, 0.0], [0.46, 0.04, 0.05]),
+        ]),
+        ("quentin", _) => {
+            for x in [-0.6, 0.6] {
+                out.push(("dot", "boot", [x, 0.02, 0.0], [0.2, 0.05, 0.16]));
+            }
+            out.push(("slab", "cream", [0.0, 0.25, 0.0], [2.6, 0.015, 0.015]));
+            out.push(("slab", "wood", [-1.3, 0.2, 0.0], [0.06, 0.4, 0.06]));
+            out.push(("slab", "wood", [1.3, 0.2, 0.0], [0.06, 0.4, 0.06]));
+        }
+        ("beata", 1) => out.extend([
+            ("dot", "boot", [0.0, 0.04, 0.0], [0.3, 0.03, 0.26]),
+            ("dot", "boot", [0.05, 0.13, 0.0], [0.15, 0.1, 0.14]),
+        ]),
+        ("beata", _) => {
+            for x in [-1.0, 1.0] {
+                out.push(("slab", "wood", [x, 0.7, 0.0], [0.14, 1.4, 0.14]));
+            }
+            out.push(("slab", "crimson", [0.0, 0.95, 0.0], [2.0, 0.1, 0.08]));
+        }
+        ("ottokar", 2) => out.extend([
+            ("slab", "stone", [0.0, 1.2, -0.1], [2.0, 2.4, 0.2]),
+            ("slab", "green", [0.0, 1.0, 0.01], [0.9, 1.9, 0.03]),
+            ("dot", "stone", [0.3, 1.0, 0.03], [0.06, 0.06, 0.02]),
+        ]),
+        ("ottokar", _) => out.extend([
+            ("slab", "wood", [0.0, 0.45, 0.0], [0.5, 0.06, 0.45]),
+            ("slab", "wood", [0.0, 0.75, -0.22], [0.5, 0.5, 0.05]),
+            ("slab", "wood", [-0.2, 0.22, 0.0], [0.05, 0.44, 0.4]),
+            ("slab", "wood", [0.2, 0.22, 0.0], [0.05, 0.44, 0.4]),
+        ]),
+        ("merete", _) => out.extend([
+            ("dot", ["crimson", "green", "teal"][i % 3], [0.0, 0.02, 0.0], [0.34, 0.014, 0.13]),
+            ("dot", ["crimson", "green", "teal"][i % 3], [-0.38, 0.02, 0.0], [0.09, 0.014, 0.14]),
+            ("dot", "flour", [0.2, 0.036, 0.03], [0.03, 0.008, 0.03]),
+        ]),
+        ("ambrose", _) => out.push(("dot", "gold", [0.0, 0.1, 0.0], [0.1, 0.1, 0.02])),
+        ("ilona", _) => {
+            for n in 0..6 {
+                let (s, c) = (n as f32 * 2.4).sin_cos();
+                let at = [s * 0.5, 0.4 + 0.13 * (n % 4) as f32, c * 0.5];
+                out.push(("dot", "fire", at, [0.035, 0.035, 0.035]));
+            }
+        }
+        ("kesi", _) => {
+            out.extend(drum(0.0, 0.0, 0.9, ["crimson", "teal", "violet"][i % 3]));
+        }
+        ("dario", _) => out.extend([
+            ("slab", "wood", [0.0, 0.4, 0.0], [1.2, 0.08, 0.4]),
+            ("slab", "wood", [-0.45, 0.2, 0.0], [0.1, 0.4, 0.34]),
+            ("slab", "wood", [0.45, 0.2, 0.0], [0.1, 0.4, 0.34]),
+        ]),
+        ("irma", _) => {
+            for n in 0..3 {
+                let (s, c) = (n as f32 * 2.1).sin_cos();
+                let tall = 0.05 + 0.02 * n as f32;
+                out.push(("stick", "cream", [s * 0.22, tall, c * 0.22], [0.09, tall, 0.09]));
+                out.push(("dot", "dark", [s * 0.22, tall * 2.0, c * 0.22], [0.008, 0.03, 0.008]));
+            }
+        }
+        ("coralie", _) => {
+            out.push(post(1.5, "trunk"));
+            for (n, paint) in ["crimson", "gold", "teal", "violet"].into_iter().enumerate() {
+                let (s, c) = (n as f32 * 1.57).sin_cos();
+                let y = 1.2 - 0.12 * n as f32;
+                out.push(("slab", paint, [s * 0.12, y, c * 0.12], [0.05, 0.44, 0.05]));
+            }
+        }
+        ("barend", _) => out = tracks(3 + i, 0.4),
+        ("estelle", _) => {
+            for n in 0..3 {
+                let n = n as f32;
+                out.push(("slab", "stone", [0.0, 0.06 + 0.1 * n, -0.36 * n], [1.3, 0.2, 0.4]));
+            }
+        }
         _ => {}
     }
     out

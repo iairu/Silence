@@ -1,8 +1,10 @@
 use crate::combat::{Moves, Shape, moves};
 use crate::items::{FIRST, Item, Rarity, Slot, Trait};
 use crate::math::{V2, v2};
+use crate::seeds::Seed;
 use crate::who::Who;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// What the player keeps between visits.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -23,6 +25,13 @@ pub struct Hero {
     /// Abilities somebody taught, before their level.
     #[serde(default)]
     pub taught: Vec<usize>,
+    /// Seeds in the bag, which of them comes to hand, and what was eaten before the last sleep.
+    #[serde(default)]
+    pub seeds: BTreeMap<Seed, u32>,
+    #[serde(default)]
+    pub hand: Option<Seed>,
+    #[serde(default)]
+    pub supper: Option<Seed>,
 }
 
 impl Hero {
@@ -47,6 +56,9 @@ impl Hero {
             scrap: [0; 4],
             meals: 3,
             taught: vec![],
+            seeds: BTreeMap::new(),
+            hand: None,
+            supper: None,
         }
     }
 

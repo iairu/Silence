@@ -669,6 +669,7 @@ const WALK: Input = Input {
     dodge: false,
     interact: false,
     eat: false,
+    throw: false,
     ability: None,
 };
 
@@ -1790,4 +1791,115 @@ fn groups_on_a_dangerous_road_come_one_after_another() {
     }
     assert!(met.len() >= 2, "only {met:?}");
     assert!((2..=3).contains(&together), "{together} at once");
+}
+
+// ---- errands and seeds --------------------------------------------------------
+
+/// Every metre of a place one can walk to from here.
+fn reached(land: &Land, from: V2) -> std::collections::BTreeSet<(i32, i32)> {
+    let (mut seen, mut open) = (std::collections::BTreeSet::new(), vec![metre(land, from)]);
+    while let Some(c) = open.pop() {
+        for d in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+            let next = (c.0 + d.0, c.1 + d.1);
+            let p = land.mid + v2(next.0 as f32, next.1 as f32);
+            let fits = || land.holds(p) && rpg_core::land::keep_out(p, 0.4).dist(p) < 0.5;
+            if !seen.contains(&next) && fits() {
+                seen.insert(next);
+                open.push(next);
+            }
+        }
+    }
+    seen
+}
+
+fn metre(land: &Land, p: V2) -> (i32, i32) {
+    ((p.x - land.mid.x).round() as i32, (p.y - land.mid.y).round() as i32)
+}
+
+#[test]
+fn every_safe_road_has_somebody_with_an_errand_and_seeds_within_reach() {
+    let roads = rpg_core::land::lands().iter().filter(|l| l.road && l.danger == 0);
+    let (mut met, mut lost) = (0, vec![]);
+    for land in roads {
+        let [p] = &land.people[..] else { panic!("{}: {:?}", land.id, land.people) };
+        let q = QUESTS.iter().find(|q| q.town == land.id && q.giver == p.who).unwrap();
+        let seeds = rpg_core::seeds::patches(land);
+        assert_eq!(seeds.len(), 6, "{}", land.id);
+        let all = reached(land, land.exits[0].come);
+        let places = q.spots.iter().map(|s| s.at).chain(seeds.iter().map(|s| s.1));
+        for (n, to) in places.chain([p.at]).enumerate() {
+            let (x, y) = metre(land, to);
+            if !(-1..=1).any(|dx| (-1..=1).any(|dy| all.contains(&(x + dx, y + dy)))) {
+                lost.push(format!("{} {n} {:?}", land.id, to - land.mid));
+            }
+        }
+        met += 1;
+    }
+    assert!(met == 25 && lost.is_empty(), "nobody gets to {lost:#?}");
+}
+
+#[test]
+fn whoever_is_too_late_can_begin_an_errand_again() {
+    let i = QUESTS.iter().position(|q| q.id == "hugo").unwrap();
+    let mut w = take_on(i);
+    let time = w.hurry().unwrap();
+    for _ in 0..(time * 60.0) as usize + 2 {
+        w.step(WALK);
+    }
+    assert!(w.events.contains(&Event::TooLate) && w.heard.quests.is_empty());
+    hear(&mut w, "Hugo");
+
+    // Somebody who runs without stopping makes it, with a little to spare.
+    w.command(Command::Answer { n: 0 });
+    let far: f32 = {
+        let all = || std::iter::once(w.body.at).chain(QUESTS[i].spots.iter().map(|s| s.at));
+        all().zip(all().skip(1)).map(|(a, b)| a.dist(b)).sum()
+    };
+    assert!(far / 5.0 < w.hurry().unwrap(), "{far} metres in {:?} s", w.hurry());
+}
+
+#[test]
+fn seeds_are_picked_thrown_eaten_and_planted() {
+    use rpg_core::seeds::Seed;
+    let mut w = World::new(1);
+    go_to(&mut w, "highbrook-honeyfold");
+    let (_, seed, at) = w.ripe().next().unwrap();
+    w.body.at = at;
+    w.step(Input { interact: true, ..WALK });
+    assert!(seed == Seed::Pepperpod && w.hero.seeds[&seed] == 2 && w.ripe().count() == 5);
+
+    // Thrown: whoever stands there jumps back.
+    w.foes = vec![Enemy::new(900, Foe::Boar, at + v2(4.0, 0.0), 1.0)];
+    w.step(Input { throw: true, aim: Some(v2(1.0, 0.0)), ..WALK });
+    for _ in 0..30 {
+        w.step(WALK);
+    }
+    assert!(matches!(w.foes[0].mood, Mood::Staggered { .. }) && w.foes[0].at.x > at.x + 4.3);
+
+    // Eaten: only by a fire, and until the next sleep.
+    w.foes.clear();
+    w.body.fight = 0.0;
+    w.command(Command::Taste { seed });
+    assert!(w.hero.supper.is_none() && w.hero.seeds[&seed] == 1);
+    go_to(&mut w, "noonstead");
+    w.body.at = w.land().camp;
+    w.command(Command::Taste { seed });
+    assert!(w.hero.supper == Some(seed) && w.hero.seeds.is_empty() && w.hero.hand.is_none());
+
+    // Planted: it stays, grows overnight, and is in the save.
+    w.hero.seeds.insert(Seed::Turnhead, 1);
+    w.body.facing = v2(0.0, 1.0);
+    let camp = w.land().camp;
+    for turn in 0..12 {
+        w.body.at = camp + V2::from_angle(turn as f32) * (4.0 + turn as f32);
+        w.command(Command::Plant { seed: Seed::Turnhead });
+    }
+    assert_eq!(w.garden().count(), 1);
+    w.body.at = camp;
+    w.talk = None;
+    w.step(Input { interact: true, ..WALK });
+    let save = serde_json::to_string(&w.save()).unwrap();
+    let again = World::from_save(serde_json::from_str(&save).unwrap());
+    assert!(again.garden().next().unwrap().nights == 1 && again.hero.supper.is_none());
+    assert!(again.heard.picked.is_empty(), "they have grown back");
 }

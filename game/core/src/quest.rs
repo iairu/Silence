@@ -5,11 +5,13 @@
 //! pay the same, some bring something of their own, and the choice is kept. `scripts/quests.py` writes them all to `data/quests.json`.
 
 use crate::enemy::{Foe, Mood};
+use crate::errands;
 use crate::healer::{Speaker, Talk};
 use crate::items::{Kind, Rarity};
 use crate::land::{Land, keep_out};
 use crate::leaving::Clue;
 use crate::math::{V2, v2};
+use crate::seeds::Seed;
 use crate::world::{Event, World};
 use serde::{Deserialize, Serialize};
 use std::sync::LazyLock;
@@ -52,6 +54,11 @@ pub struct Quest {
     pub teaches: Option<usize>,
     /// The part of the town whose name one learns.
     pub part: String,
+    /// On the safe roads people pay with seeds, and some things have to be done in time.
+    #[serde(default)]
+    pub seed: Option<Seed>,
+    #[serde(default)]
+    pub swift: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -67,6 +74,7 @@ pub struct Choice {
     pub say: String,
     pub then: Vec<String>,
     /// How much one must have found to say this.
+    #[serde(default)]
     pub needs: usize,
     /// What it brings instead of the usual.
     pub gets: Option<Gets>,
@@ -108,7 +116,7 @@ pub enum Step {
 const OFFER: [&str; 2] = ["I’ll do that.", "No."];
 
 /// The nearest place from here where somebody of this size can stand.
-fn room(land: &Land, at: V2, size: f32) -> V2 {
+pub(crate) fn room(land: &Land, at: V2, size: f32) -> V2 {
     let fits = |p: &V2| land.holds(*p) && keep_out(*p, size).dist(*p) < 0.01;
     (0..400)
         .map(|i| land.mid + at + V2::from_angle(i as f32 * 2.4) * (0.25 * (i as f32).sqrt() * 1.6))
@@ -132,6 +140,7 @@ pub static RUMOURS: LazyLock<Vec<Rumour>> = LazyLock::new(|| {
 pub static QUESTS: LazyLock<Vec<Quest>> = LazyLock::new(|| {
     let mut all: Vec<Quest> = serde_json::from_str(include_str!("../data/quests.json"))
         .expect("the quests are part of the game");
+    all.extend(errands::quests());
     for q in &mut all {
         let land = Land::named(&q.place).expect("every quest has a place");
         q.spots.iter_mut().for_each(|s| s.at = room(land, s.at, 0.7));
@@ -331,6 +340,7 @@ impl World {
         match step {
             Step::Offer(i) if n == 0 => {
                 self.heard.quests.entry(QUESTS[i].id.clone()).or_default();
+                self.set_off(i);
                 // Whoever is sent along a road has heard what it asks.
                 if Land::named(&QUESTS[i].place).is_some_and(|l| l.road) {
                     self.find_out(&QUESTS[i].place, Clue::Need);
@@ -370,6 +380,7 @@ impl World {
     fn pay(&mut self, q: &'static Quest, said: usize) {
         let at = self.body.at + v2(0.0, 1.0);
         match q.choices[said].gets {
+            None if q.seed.is_some() => {}
             None => self.drop_item(at, q.gift, q.rarity),
             Some(Gets::Item(kind, rarity)) => self.drop_item(at, kind, rarity),
             Some(Gets::Scrap(n)) => {
@@ -381,6 +392,10 @@ impl World {
                 self.events.push(Event::Got { text: format!("{n} meals") });
             }
             Some(Gets::Nothing) => {}
+        }
+        if let Some(seed) = q.seed {
+            self.give(seed, 3);
+            self.hear_of_a_road();
         }
         self.time_heals();
         self.gates_open();

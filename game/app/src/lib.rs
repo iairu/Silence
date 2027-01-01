@@ -11,6 +11,7 @@ mod face;
 mod far;
 mod filter;
 mod flame;
+mod garden;
 mod look;
 mod places;
 mod props;
@@ -72,6 +73,7 @@ fn run() {
             far::FarPlugin,
             ripples::RipplesPlugin,
             actors::ActorsPlugin,
+            garden::GardenPlugin,
         ))
         .add_systems(PreUpdate, advance)
         .add_systems(Update, rest_eyes)
@@ -178,6 +180,9 @@ fn note(event: &Event, screen: &dyn Fn(V2) -> Value) -> Option<Value> {
         Event::Ate => json!({"k": "eat"}),
         Event::Leave { place } => json!({"k": "leave", "n": place}),
         Event::Arrived => json!({"k": "arrived"}),
+        Event::Say { text } => json!({"k": "say", "text": text}),
+        Event::Burst { .. } => json!({"k": "burst"}),
+        Event::TooLate => json!({"k": "late"}),
         Event::Clue { opens } => json!({"k": "clue", "n": *opens as u32}),
         Event::Learned => json!({"k": "learned"}),
         Event::Taught { ability } => json!({"k": "taught", "n": ability}),
@@ -287,6 +292,13 @@ fn picture(w: &Rules) -> Value {
         "charm": h.charm.as_ref().map(item),
         "bag": h.bag.iter().map(item).collect::<Vec<_>>(),
         "scrap": h.scrap,
+        "hurry": w.hurry().map(f32::ceil),
+        "fire": w.by_the_fire(),
+        "seeds": h.seeds.iter().map(|(s, n)| json!({
+            "id": s, "name": s.name(), "count": n, "hand": h.hand == Some(*s),
+            "thrown": s.thrown(), "eaten": s.eaten(),
+        })).collect::<Vec<_>>(),
+        "supper": h.supper.and_then(|s| s.eaten()),
         "forgeCost": rpg_core::items::FORGE_COST,
         "rarities": RARITIES.map(|r| format!("{r:?}")),
         "kinds": KINDS.map(|k| k.name()),

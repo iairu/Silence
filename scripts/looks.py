@@ -201,6 +201,38 @@ for _ in range(12):
     rolls = ["#%02x%02x%02x" % tuple(sum(int(c[i:i + 2], 16) for c in h) // len(h) for i in (1, 3, 5)) if h else r for h, r in zip(heaps, rolls)]
 dye = lambda c: min(range(CLOTHS), key=lambda i: near(c, rolls[i]))
 
+# Who waits with an errand on a safe road. They wear what is dyed already, so nobody in a town changes.
+M = dict(male=1)
+ROADSIDE = {
+    "ashmere-noonstead": ("Odo", dict(M, weight=0.35, muscle=0.3, skin="fair", hair="short", hc="grey", old=1, top="#5c988c", skirt="#4f4c5a", trousers="#4f4c5a", scarf="#d8dfe9", mouth="calm", glasses=1)),
+    "ashmere-quayle": ("Tilly", dict(toon=1, weight=0.4, muscle=0.5, skin="tan", hair="braid", hc="copper", top="#f6eedf", vest="#4467a2", skirt="#7d5e4b", trousers="#7d5e4b", mouth="oh", hold="paper")),
+    "cupfall-quayle": ("Gregor", dict(M, toon=1, weight=0.85, muscle=0.8, wide=1.1, skin="rosy", hair="short", hc="red", beard="short", top="#dc9a3c", skirt="#784c37", trousers="#784c37", brace="#3a395c", mouth="oh")),
+    "goldmere-larkspire": ("Amelie", dict(weight=0.35, muscle=0.3, skin="fair", hair="bun", hc="straw", top="#3a395c", skirt="#3a395c", gown=1, apron="#f6eedf", bib=1, hat=["cap", "#f6eedf"], eye="#5a7a9a", mouth="worry", hold="bucket")),
+    "goldmere-merrin": ("Lucien", dict(M, weight=0.25, muscle=0.3, skin="olive", hair="crop", hc="black", beard="moustache", top="#f6eedf", vest="#8b3b4b", skirt="#3a395c", trousers="#3a395c", brow=[0.5, 0.2], mouth="smirk", hold="tray")),
+    "highbrook-honeyfold": ("Hilda", dict(weight=0.55, muscle=0.5, skin="old", hair="bun", hc="white", old=1, top="#829b5c", skirt="#56605e", gown=1, scarf="#dc9a3c", hat=["kerchief", "#dc9a3c"], eye="#6a8a4a", mouth="calm", hold="staff")),
+    "highbrook-mendwell": ("Pavel", dict(M, toon=1, weight=0.3, muscle=0.4, skin="fair", hair="wild", hc="straw", top="#ebdec6", skirt="#a56a40", trousers="#a56a40", apron="#f6eedf", bib=1, mouth="grin", hold="sack")),
+    "honeyfold-mendwell": ("Greta", dict(toon=1, weight=0.65, muscle=0.5, skin="rosy", hair="curl", hc="brown", top="#e8607e", skirt="#54815e", gown=1, apron="#e0cc9b", mouth="wobble", hold="basket")),
+    "honeyfold-plumb": ("Quentin", dict(M, weight=0.12, muscle=0.25, skin="fair", hair="short", hc="dark", top="#a5a2a6", skirt="#606987", trousers="#606987", brace="#3a395c", glasses=1, brow=[-0.3, -0.3], mouth="calm", hold="rope")),
+    "honeyfold-twain": ("Beata", dict(weight=0.6, muscle=0.6, skin="tan", hair="long", hc="red", top="#cc543d", skirt="#7d5e4b", gown=1, vest="#54815e", hat=["brim", "#e9b94f"], mouth="smirk", hold="staff")),
+    "kingsrest-plumb": ("Ottokar", dict(M, weight=0.5, muscle=0.3, skin="old", hair="long", hc="grey", beard="long", old=1, top="#805a8f", skirt="#4f4c5a", trousers="#4f4c5a", brow=[0.5, 0.5], hold="paper")),
+    "sevenbridge-tangle": ("Merete", dict(toon=1, weight=0.4, muscle=0.45, skin="fair", hair="short", hc="copper", top="#3f828a", skirt="#4467a2", trousers="#4467a2", apron="#a5a2a6", bib=1, mouth="smirk", hold="brush")),
+    "larkspire-highcrown": ("Ambrose", dict(M, weight=0.35, muscle=0.35, skin="brown", hair="crop", hc="black", beard="short", top="#793d6e", skirt="#3a395c", trousers="#3a395c", cape="#793d6e", hat=["brim", "#3a395c"], brow=[0.5, 0.1], mouth="smirk")),
+    "lowbrook-tenley": ("Ilona", dict(weight=0.35, muscle=0.3, skin="olive", hair="long", hc="dark", top="#49577e", skirt="#49577e", gown=1, scarf="#e9b94f", eye="#8a6a3a", mouth="calm", hold="lantern")),
+    "noonstead-plumb": ("Hugo", dict(M, toon=1, weight=0.2, muscle=0.5, skin="deep", hair="crop", hc="black", top="#e9b94f", skirt="#598bb6", trousers="#598bb6", mouth="grin")),
+    "ochrelle-quayle": ("Kesi", dict(weight=0.55, muscle=0.5, skin="deep", hair="up", hc="black", top="#ca7e46", skirt="#3f828a", gown=1, scarf="#e8607e", eye="#6a4a3a", mouth="smile")),
+    "quayle-tangle": ("Dario", dict(M, weight=0.4, muscle=0.6, skin="olive", hair="wild", hc="dark", beard="short", top="#f6eedf", vest="#bc3b33", skirt="#56605e", trousers="#56605e", belt=1, mouth="smirk")),
+    "ashmere-marrowby": ("Irma", dict(toon=1, weight=0.6, muscle=0.35, skin="old", hair="curl", hc="white", old=1, top="#c07696", skirt="#8b3b4b", gown=1, apron="#e0cc9b", mouth="smile", hold="basket")),
+    "highbrook-noonstead": ("Anders", dict(M, weight=0.5, muscle=0.6, skin="tan", hair="short", hc="grey", beard="short", old=1, top="#7f859b", skirt="#7d5e4b", trousers="#7d5e4b", vest="#7d5e4b", brow=[0.3, 0.3], mouth="calm")),
+    "honeyfold-merrin": ("Coralie", dict(weight=0.45, muscle=0.3, skin="rosy", hair="bun", hc="grey", old=1, glasses=1, top="#c0add2", skirt="#805a8f", gown=1, cape="#f6eedf", mouth="calm")),
+    "kingsrest-sevenbridge": ("Barend", dict(M, weight=0.45, muscle=0.35, skin="fair", hair="wild", hc="white", beard="moustache", glasses=1, old=1, top="#a56a40", skirt="#56605e", trousers="#56605e", hat=["brim", "#784c37"], brow=[-0.2, -0.2])),
+    "larkspire-mendwell": ("Estelle", dict(weight=0.3, muscle=0.6, skin="brown", hair="bob", hc="black", top="#d8dfe9", skirt="#5c988c", trousers="#5c988c", scarf="#cc543d", brow=[0.6, 0.6], mouth="worry", hold="paper")),
+    "marrowby-tenley": ("Jorunn", dict(weight=0.55, muscle=0.85, wide=1.06, skin="tan", hair="braid", hc="straw", top="#ae5347", skirt="#928064", trousers="#928064", belt=1, mouth="calm", hold="hammer")),
+    "oldthanks-rootover": ("Tadeo", dict(M, toon=1, weight=0.6, muscle=0.4, skin="olive", hair="curl", hc="dark", beard="moustache", top="#829b5c", skirt="#ceae91", trousers="#ceae91", hat=["brim", "#e8607e"], mouth="smile", hold="flowers")),
+    "rootover-tenley": ("Mikkel", dict(M, weight=0.6, muscle=1.0, wide=1.13, skin="tan", hair="crop", hc="copper", beard="long", top="#4467a2", skirt="#784c37", trousers="#784c37", brace="#784c37", mouth="smile")),
+}
+for road, (who, d) in ROADSIDE.items():
+    towns[road] = {who: dict(d)}
+
 for town, folk in [*towns.items(), ("", HEROES)]:
     seen = {}
     for role, d in folk.items():

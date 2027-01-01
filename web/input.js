@@ -4,6 +4,7 @@ import { settings, FIXED } from "./settings.js";
 // The same bits as in bridge.rs.
 const BIT = { attack: 1, guard: 2, sprint: 4, dodge: 8, interact: 16, eat: 32 };
 for (let i = 0; i < 7; i++) BIT["ability" + i] = 64 << i;
+BIT.throw = 64 << 7;
 const ARROWS = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
 
 const down = new Set();
@@ -221,7 +222,7 @@ function gamepad() {
   if (!p) return null;
   const is = (i) => p.buttons[i]?.pressed ?? false;
   const held = (is(2) || is(7) ? BIT.attack : 0) | (is(4) || is(6) ? BIT.guard : 0) | (is(5) || is(10) ? BIT.sprint : 0);
-  const taps = (is(1) ? BIT.dodge : 0) | (is(0) ? BIT.interact : 0) | (is(3) ? BIT.eat : 0);
+  const taps = (is(1) ? BIT.dodge : 0) | (is(0) ? BIT.interact : 0) | (is(3) ? BIT.eat : 0) | (is(7) ? BIT.throw : 0);
   const extra = (is(9) ? 1 << 20 : 0) | (is(8) ? 1 << 21 : 0);
   // Directional pad: four abilities, and three more with the right shoulder held.
   const pad = [12, 15, 13, 14].findIndex(is);

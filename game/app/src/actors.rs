@@ -1750,6 +1750,10 @@ fn start_effects(mut commands: Commands, kit: Res<Kit>, game: Res<Game>) {
             Event::Struck { at } => put(&kit.ring, &kit.glow, *at, 0.0, 0.3, 1.2, 0.25),
             Event::Dash => put(&kit.fan, &kit.glow, b.at, angle + PI, 0.5, 2.0, 0.3),
             Event::Flow => put(&kit.ring, &kit.glow, b.at, 0.0, 2.4, 0.5, 0.35),
+            Event::Burst { at, .. } => {
+                put(&kit.ring, &kit.glow, *at, 0.0, 0.3, 2.6, 0.35);
+                put(&kit.disc, &kit.glow, *at, 0.0, 0.5, 1.1, 0.2);
+            }
             Event::Puff { at } => put(&kit.ring, &kit.glow, *at, 0.0, 0.4, 2.4, 0.4),
             Event::Crash { at } => {
                 put(&kit.ring, &kit.glow, *at, 0.0, 0.5, 2.2, 0.35);

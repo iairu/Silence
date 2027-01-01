@@ -1,0 +1,1524 @@
+[
+ {
+  "road": "ashmere-noonstead",
+  "who": "Odo",
+  "x": -3.14,
+  "y": 10.46,
+  "hello": "Shh. …Sorry. Habit.",
+  "seed": "BellPea",
+  "begin": [
+   "There’s one sentence that has to get to the far arch. I can’t say it. I’d never stop.",
+   "Say it at the arch, softly. And not a word to anyone on the way."
+  ],
+  "no": "That’s all right. It has waited this long.",
+  "task": "Carry the sentence to the arch, without a word",
+  "spots": [
+   {
+    "x": -54,
+    "y": 3,
+    "does": "Say the sentence at the arch",
+    "says": [
+     "“The soup was good.” That’s the whole sentence. Somewhere past the mist somebody puts a spoon down."
+    ]
+   }
+  ],
+  "back": "Did you say it?",
+  "choices": [
+   {
+    "say": "I said it. Softly.",
+    "then": [
+     "…Thank you. I never told her. Forty years of soup.",
+     "(He walks a few steps. You can’t hear them.)"
+    ]
+   },
+   {
+    "say": "I shouted it. They’ll have heard it at both ends.",
+    "then": [
+     "You…! …What did it sound like? Shouted?",
+     "Huh. Good. It should be louder than I am."
+    ]
+   }
+  ],
+  "later": "Shh. I’m listening to whether she answers."
+ },
+ {
+  "road": "ashmere-quayle",
+  "who": "Tilly",
+  "x": -0.01,
+  "y": 6.13,
+  "hello": "Seven pages. In THIS wind.",
+  "seed": "WaterNut",
+  "begin": [
+   "Seven pages. In THIS wind. The captain thinks they’re in the crate.",
+   "Run along the bank with me, will you? They don’t stay put for long."
+  ],
+  "no": "Then I’ll just tell him that the book’s shorter now.",
+  "task": "Catch the seven pages before they’re in the water",
+  "swift": true,
+  "spots": [
+   {
+    "x": 8,
+    "y": 5,
+    "does": "Catch a page",
+    "says": [
+     "One. It’s about a boat."
+    ]
+   },
+   {
+    "x": 18,
+    "y": -4,
+    "does": "Catch a page",
+    "says": [
+     "Two. The boat has a name now."
+    ]
+   },
+   {
+    "x": 28,
+    "y": 6,
+    "does": "Catch a page",
+    "says": [
+     "Three. Somebody is waiting for it."
+    ]
+   },
+   {
+    "x": 38,
+    "y": -5,
+    "does": "Catch two pages",
+    "says": [
+     "Four and five, stuck together."
+    ]
+   },
+   {
+    "x": 48,
+    "y": 4,
+    "does": "Catch a page",
+    "says": [
+     "Six. It’s raining in this one."
+    ]
+   },
+   {
+    "x": 36,
+    "y": 0,
+    "does": "Catch the last page",
+    "says": [
+     "Seven. It’s the last one. It ends in the middle of a"
+    ]
+   }
+  ],
+  "back": "Tell me you’ve got all of them.",
+  "choices": [
+   {
+    "say": "All seven. Here.",
+    "then": [
+     "You’re faster than the wind. Don’t tell it.",
+     "I’ll put a stone on them. That’s what I should have done. A stone!"
+    ]
+   },
+   {
+    "say": "Six. I read the seventh, and I’m keeping it.",
+    "then": [
+     "…Does he get there?",
+     "No, don’t tell me. All right. The captain never reads the ends anyway."
+    ]
+   }
+  ],
+  "later": "They’re under a stone now. Look at that. A stone!"
+ },
+ {
+  "road": "cupfall-quayle",
+  "who": "Gregor",
+  "x": 0.01,
+  "y": 3.93,
+  "hello": "It’s not lost. I know exactly where it’s going.",
+  "seed": "WaterNut",
+  "begin": [
+   "It’s not lost. I know exactly where it’s going. Downhill!",
+   "Three bends. If you run, you’ll get ahead of it. I would, but look at me."
+  ],
+  "no": "Then we’ll stand here and listen to where it stops.",
+  "task": "Overtake the barrel before the last bend",
+  "swift": true,
+  "spots": [
+   {
+    "x": -14,
+    "y": 2,
+    "does": "Run past the first bend",
+    "says": [
+     "It rumbles by, half a metre from your toes."
+    ]
+   },
+   {
+    "x": -34,
+    "y": -3,
+    "does": "Cut the corner",
+    "says": [
+     "Now it’s behind you. That isn’t a better place for it."
+    ]
+   },
+   {
+    "x": -54,
+    "y": 3,
+    "does": "Put your shoulder against it",
+    "says": [
+     "It pushes. You push. It gives up first."
+    ]
+   }
+  ],
+  "back": "I heard nothing break! That’s good, isn’t it?",
+  "choices": [
+   {
+    "say": "It’s standing at the last bend, full.",
+    "then": [
+     "Ha! Forty litres, and not a drop gone!",
+     "Well. A drop. I can smell your sleeve."
+    ]
+   },
+   {
+    "say": "Somebody was waiting at the bottom, with a cart.",
+    "then": [
+     "With a… Brown hat? Every week! EVERY week I lose one there!",
+     "I thought it was the hill."
+    ]
+   }
+  ],
+  "later": "One barrel, two barrels… I’m counting them now."
+ },
+ {
+  "road": "goldmere-larkspire",
+  "who": "Amelie",
+  "x": -5.7,
+  "y": -0.03,
+  "hello": "Madam wants snow. Madam lives at the bottom.",
+  "seed": "GlassThistle",
+  "begin": [
+   "Madam wants snow. Madam lives at the bottom.",
+   "I’ve packed a ball of it. It only lasts in the shade, so go from shadow to shadow, and don’t stop to look at things."
+  ],
+  "no": "Then she’ll get a cold bath, and I’ll get a lecture.",
+  "task": "Bring the snowball down before it melts",
+  "swift": true,
+  "spots": [
+   {
+    "x": 8,
+    "y": 4,
+    "does": "Rest in the first shadow",
+    "says": [
+     "It drips, but it’s round."
+    ]
+   },
+   {
+    "x": 22,
+    "y": -5,
+    "does": "Rest in the next shadow",
+    "says": [
+     "It’s the size of an apple now."
+    ]
+   },
+   {
+    "x": 38,
+    "y": 4,
+    "does": "Rest in the last shadow",
+    "says": [
+     "A plum. A cold plum."
+    ]
+   },
+   {
+    "x": 54,
+    "y": 0,
+    "does": "Put it in the silver bowl",
+    "says": [
+     "It lies there like a pearl. Then a bell rings upstairs."
+    ]
+   }
+  ],
+  "back": "And? What did Madam say?",
+  "choices": [
+   {
+    "say": "She looked at it until it was gone.",
+    "then": [
+     "Yes. That’s what she wants it for.",
+     "Nobody’s allowed to talk while it melts. It’s the best part of the day."
+    ]
+   },
+   {
+    "say": "I handed over a wet glove and a good explanation.",
+    "then": [
+     "WHAT explanation?",
+     "…“It was shy.” I’ll use that. I’ll use that for everything."
+    ]
+   }
+  ],
+  "later": "She’s asked for an icicle. I said I’d ask you."
+ },
+ {
+  "road": "goldmere-merrin",
+  "who": "Lucien",
+  "x": 0.02,
+  "y": -3.71,
+  "hello": "The soup is for the other inn. Don’t ask.",
+  "seed": "Turnhead",
+  "begin": [
+   "The soup is for the other inn. Don’t ask.",
+   "A full tray. Don’t stop on the way, it gets a skin."
+  ],
+  "no": "Then I’ll have to go myself, and they know me there.",
+  "task": "Take the tray to the other inn",
+  "swift": true,
+  "spots": [
+   {
+    "x": 16,
+    "y": -3,
+    "does": "Balance around the corner",
+    "says": [
+     "A wave runs through four bowls. It comes back."
+    ]
+   },
+   {
+    "x": 34,
+    "y": 3,
+    "does": "Let a cart pass",
+    "says": [
+     "The cart lets you pass. Nobody argues with soup."
+    ]
+   },
+   {
+    "x": 54,
+    "y": 0,
+    "does": "Put the tray down",
+    "says": [
+     "“From him? Every day he sends us his soup. Every day we send him ours.”"
+    ]
+   }
+  ],
+  "back": "Did they say anything?",
+  "choices": [
+   {
+    "say": "They send you theirs every day.",
+    "then": [
+     "They… THAT’S theirs? I’ve been praising our cook for a year!",
+     "Don’t tell the cook. Don’t tell either cook."
+    ]
+   },
+   {
+    "say": "I ate it on the way. It was very good.",
+    "then": [
+     "All four?",
+     "…Was there enough salt? They always say there isn’t enough salt."
+    ],
+    "gets": {
+     "Meals": 2
+    }
+   }
+  ],
+  "later": "Today it’s dumplings. Don’t ask."
+ },
+ {
+  "road": "highbrook-honeyfold",
+  "who": "Hilda",
+  "x": -0.16,
+  "y": -5.98,
+  "hello": "Four thousand and eleven. Yesterday it was twelve.",
+  "seed": "Pepperpod",
+  "begin": [
+   "Four thousand and eleven. Yesterday it was twelve.",
+   "One stone’s gone from the edge of the road. Somebody takes them. They’re good stones. Would you look?"
+  ],
+  "no": "Then I’ll count again. I’ll count again anyway.",
+  "task": "Look for the missing stone along the road",
+  "spots": [
+   {
+    "x": -20,
+    "y": -5,
+    "does": "Look at the gap",
+    "says": [
+     "A clean hole, and a footprint. Somebody carried it with both hands."
+    ]
+   },
+   {
+    "x": -40,
+    "y": 4,
+    "does": "Look under the cart",
+    "says": [
+     "Three stones hold the wheels. None of them has a number."
+    ]
+   },
+   {
+    "x": -55,
+    "y": -2,
+    "does": "Look at the doorstop",
+    "says": [
+     "Number 4012. It holds a shed door open. Behind it sleep nine piglets."
+    ]
+   }
+  ],
+  "back": "You’ve got a face like somebody who’s found it.",
+  "choices": [
+   {
+    "say": "It holds a door open, for nine piglets.",
+    "then": [
+     "Nine! …Then it isn’t missing. Then it’s working.",
+     "Four thousand and twelve. One of them abroad. I’ll write it like that."
+    ]
+   },
+   {
+    "say": "Here. It’s back in its place.",
+    "then": [
+     "(She runs her thumb over it.) This isn’t the same one.",
+     "It fits, though. All right. Nobody but me will ever know. And you."
+    ],
+    "gets": {
+     "Scrap": 12
+    }
+   }
+  ],
+  "later": "Four thousand and twelve. One abroad."
+ },
+ {
+  "road": "highbrook-mendwell",
+  "who": "Pavel",
+  "x": -2.0,
+  "y": -2.11,
+  "hello": "Still warm! Feel it! Keep it that way!",
+  "seed": "Turnhead",
+  "begin": [
+   "Still warm! Feel it! Keep it that way!",
+   "Four loaves, four doors. I’ve got the other twelve. Go, go, go!"
+  ],
+  "no": "No? Then take one. It’s no use to anyone cold.",
+  "task": "Take the loaves to four doors before they’re cold",
+  "swift": true,
+  "spots": [
+   {
+    "x": -16,
+    "y": 4,
+    "does": "Knock at the first door",
+    "says": [
+     "A hand comes out, takes it, and waves."
+    ]
+   },
+   {
+    "x": -32,
+    "y": -4,
+    "does": "Knock at the second door",
+    "says": [
+     "“You’re new! You’re faster!”"
+    ]
+   },
+   {
+    "x": -46,
+    "y": 4,
+    "does": "Knock at the third door",
+    "says": [
+     "Nobody’s in, but the cat signs for it."
+    ]
+   },
+   {
+    "x": -56,
+    "y": -3,
+    "does": "Knock at the fourth door",
+    "says": [
+     "“Warm! It’s never been warm before. We’re the last house.”"
+    ]
+   }
+  ],
+  "back": "Warm? Were they all warm?",
+  "choices": [
+   {
+    "say": "All four. The last house was surprised.",
+    "then": [
+     "The last house! They’ve never complained. Not once!",
+     "That’s the thing about last houses."
+    ]
+   },
+   {
+    "say": "Three doors. Lunch.",
+    "then": [
+     "(He jogs on the spot a little faster.)",
+     "…Which door? No. I’ll know tomorrow, by the face."
+    ],
+    "gets": {
+     "Meals": 2
+    }
+   }
+  ],
+  "later": "Still warm! Always warm! Feel it!"
+ },
+ {
+  "road": "honeyfold-mendwell",
+  "who": "Greta",
+  "x": -0.06,
+  "y": -7.01,
+  "hello": "They all look the same to everyone but their owners.",
+  "seed": "Pepperpod",
+  "begin": [
+   "They all look the same to everyone but their owners.",
+   "Three are left over. Use your nose. I’ve only got a cold."
+  ],
+  "no": "Then they’ll stay here. I’ve got two arms and no lap.",
+  "task": "Find out by the smell whose basket is whose",
+  "spots": [
+   {
+    "x": 14,
+    "y": -4,
+    "does": "Smell the first basket",
+    "says": [
+     "Smoke and apples. Somebody who sits by the fire too long. You put it by the chimney house."
+    ]
+   },
+   {
+    "x": 30,
+    "y": 4,
+    "does": "Smell the second basket",
+    "says": [
+     "Fish, and under the fish, roses. You put it by the boat with the curtains."
+    ]
+   },
+   {
+    "x": 48,
+    "y": -4,
+    "does": "Smell the third basket",
+    "says": [
+     "Nothing at all. You wait beside it until somebody comes who smells of nothing either. “Oh,” they say. “You noticed.”"
+    ]
+   }
+  ],
+  "back": "All three? Who was the last one?",
+  "choices": [
+   {
+    "say": "They smell of nothing. They were glad.",
+    "then": [
+     "I thought that was my cold!",
+     "I’ll put a bit of lavender in theirs. No. I won’t. It’s theirs."
+    ]
+   },
+   {
+    "say": "I gave everybody the wrong one.",
+    "then": [
+     "You… Then they’ll have to go and swap them. And knock. And talk.",
+     "…Do you have time next week, too?"
+    ]
+   }
+  ],
+  "later": "Eleven baskets, eleven noses. It’s quite simple."
+ },
+ {
+  "road": "honeyfold-plumb",
+  "who": "Quentin",
+  "x": -0.16,
+  "y": 1.82,
+  "hello": "Left a bit. No. You’ve left now.",
+  "seed": "Turnhead",
+  "begin": [
+   "Left a bit. No. You’ve left now.",
+   "Six turnheads, in one exact line. I’ve pegged the string. I only need somebody who can walk straight."
+  ],
+  "no": "Most people can’t. At least you know it.",
+  "task": "Plant the turnheads along the string",
+  "spots": [
+   {
+    "x": 10,
+    "y": 4,
+    "does": "Plant the first two",
+    "says": [
+     "They stand. A hand’s width to the post, as he said."
+    ]
+   },
+   {
+    "x": 24,
+    "y": 4,
+    "does": "Plant the next two",
+    "says": [
+     "The string hums a little. It’s very tight."
+    ]
+   },
+   {
+    "x": 38,
+    "y": 4,
+    "does": "Plant the last two",
+    "says": [
+     "All six turn their heads. All six the same way. It isn’t where the sun is."
+    ]
+   }
+  ],
+  "back": "I’ve been looking along the string. Don’t say anything yet.",
+  "choices": [
+   {
+    "say": "One exact line.",
+    "then": [
+     "(He kneels down and closes one eye for a long time.)",
+     "It is. Do you know how seldom that happens? I need to sit down."
+    ]
+   },
+   {
+    "say": "I planted them crooked. All of them.",
+    "then": [
+     "(His eye twitches.) That one’s nearly… And that one…",
+     "…It looks like somebody’s dancing. Get me away from here before I like it."
+    ]
+   }
+  ],
+  "later": "Don’t touch the string. Or do. I’ve got more string."
+ },
+ {
+  "road": "honeyfold-twain",
+  "who": "Beata",
+  "x": -0.07,
+  "y": -9.44,
+  "hello": "The goat counts as a person. Twice. I’ve asked.",
+  "seed": "Burr",
+  "begin": [
+   "The goat counts as a person. Twice. I’ve asked.",
+   "So we don’t go through the gates. We go round. She’ll follow you. She follows everybody."
+  ],
+  "no": "Then I’ll pay for three people, and only two of us can count.",
+  "task": "Get the goat past both gates, over the fields",
+  "spots": [
+   {
+    "x": -18,
+    "y": -8,
+    "does": "Go round the first gate",
+    "says": [
+     "The gatekeeper looks at you. The goat looks at the gatekeeper. He looks away first."
+    ]
+   },
+   {
+    "x": 4,
+    "y": 9,
+    "does": "Wait for the goat",
+    "says": [
+     "She’s eaten a hat. Nobody’s in it."
+    ]
+   },
+   {
+    "x": 34,
+    "y": -8,
+    "does": "Go round the second gate",
+    "says": [
+     "“One person?” – “One person.” The goat says nothing. Good goat."
+    ]
+   }
+  ],
+  "back": "Where is she? Did she count?",
+  "choices": [
+   {
+    "say": "She’s through, for nothing.",
+    "then": [
+     "Ha! Two pennies! That’s a whole other goat’s leg!",
+     "Well. You can’t buy a leg. You know what I mean."
+    ]
+   },
+   {
+    "say": "I paid, and asked who gets the money.",
+    "then": [
+     "And?",
+     "“The gate.” They said that? The gate gets it? Then what does it EAT?"
+    ],
+    "gets": {
+     "Scrap": 12
+    }
+   }
+  ],
+  "later": "She likes you. She’s got your button."
+ },
+ {
+  "road": "kingsrest-plumb",
+  "who": "Ottokar",
+  "x": -0.11,
+  "y": 10.1,
+  "hello": "Would you run to the front and see if there IS a front?",
+  "seed": "BellPea",
+  "begin": [
+   "Would you run to the front and see if there IS a front?",
+   "I’d go myself, but then I’d be number four hundred."
+  ],
+  "no": "No. Nobody does. That’s why we’re all still here.",
+  "task": "Run past the whole queue, and look",
+  "swift": true,
+  "spots": [
+   {
+    "x": -16,
+    "y": 4,
+    "does": "Ask number 140",
+    "says": [
+     "“I’m holding the place for my uncle. He was holding it for his.”"
+    ]
+   },
+   {
+    "x": -34,
+    "y": -3,
+    "does": "Ask number 38",
+    "says": [
+     "“I’m not queueing. I’m leaning. They queued up behind me.”"
+    ]
+   },
+   {
+    "x": -54,
+    "y": 2,
+    "does": "Look at the front",
+    "says": [
+     "A door, painted on a wall. It’s a good door. The paint on the handle is worn off."
+    ]
+   }
+  ],
+  "back": "Well? Is there one?",
+  "choices": [
+   {
+    "say": "There’s a door. It’s painted on.",
+    "then": [
+     "…Painted. Hm. In which colour?",
+     "Green. They told me it was green! Then it’s the right queue. I’m staying."
+    ]
+   },
+   {
+    "say": "I told them all. Half of them are going home.",
+    "then": [
+     "Half! Then I’m number 106!",
+     "I’ve never moved so far in one day. Thank you, thank you!"
+    ]
+   }
+  ],
+  "later": "It moved! Did you see that? It moved!"
+ },
+ {
+  "road": "sevenbridge-tangle",
+  "who": "Merete",
+  "x": -7.95,
+  "y": 8.17,
+  "hello": "I’ve hidden three fish. Nobody has ever noticed.",
+  "seed": "WaterNut",
+  "begin": [
+   "I’ve hidden three fish. Nobody has ever noticed.",
+   "Painted ones. In the planks. Go on, I want to see somebody look down for once."
+  ],
+  "no": "See? Nobody.",
+  "task": "Find the three painted fish",
+  "spots": [
+   {
+    "x": 10,
+    "y": 3,
+    "does": "Look at the knot in the wood",
+    "says": [
+     "It has a fin. It’s red."
+    ]
+   },
+   {
+    "x": -22,
+    "y": -3,
+    "does": "Look at the green stripe",
+    "says": [
+     "It isn’t a stripe. It’s a very long fish."
+    ]
+   },
+   {
+    "x": -44,
+    "y": 2,
+    "does": "Look between two planks",
+    "says": [
+     "Half a fish on this one and half on that one. They don’t quite meet."
+    ]
+   }
+  ],
+  "back": "You’ve been walking like a heron. How many?",
+  "choices": [
+   {
+    "say": "Three. The last one is in two halves.",
+    "then": [
+     "YES. They moved that plank eleven years ago. I’ve been waiting.",
+     "Somebody will say it to somebody now, and they’ll have to put it back."
+    ]
+   },
+   {
+    "say": "Four.",
+    "then": [
+     "Four? I only painted… (She looks along the planks, slowly.)",
+     "Don’t tell me where."
+    ]
+   }
+  ],
+  "later": "Green on this hand, red on that one. Don’t shake either.",
+  "beside": 1.5
+ },
+ {
+  "road": "larkspire-highcrown",
+  "who": "Ambrose",
+  "x": -0.24,
+  "y": 10.73,
+  "hello": "Best of five? It’s only a penny. It’s always only a penny.",
+  "seed": "GlassThistle",
+  "begin": [
+   "Best of five? It’s only a penny. It’s always only a penny.",
+   "It rolls. You run beside it. Before it falls you say how it’ll fall."
+  ],
+  "no": "Wise. Dull, but wise.",
+  "task": "Run beside the penny until it falls",
+  "swift": true,
+  "spots": [
+   {
+    "x": 12,
+    "y": 4,
+    "does": "Say “heads”",
+    "says": [
+     "Heads. “Beginner’s luck,” he calls from behind."
+    ]
+   },
+   {
+    "x": 26,
+    "y": -3,
+    "does": "Say “heads” again",
+    "says": [
+     "Heads. It rolls on as if it knew the way."
+    ]
+   },
+   {
+    "x": 40,
+    "y": 3,
+    "does": "Pick the penny up",
+    "says": [
+     "Heads. You turn it over. Heads."
+    ]
+   }
+  ],
+  "back": "Three for three! Nobody’s ever beaten me before. Another?",
+  "choices": [
+   {
+    "say": "It has two heads.",
+    "then": [
+     "(He pulls his good coat a little tighter.)",
+     "Not so loud. Do you know how long I had to look for somebody who’d only ever say “tails”?"
+    ],
+    "gets": {
+     "Scrap": 12
+    }
+   },
+   {
+    "say": "No. I stop while I’m winning.",
+    "then": [
+     "…You noticed, didn’t you? And you’re not going to say it.",
+     "That’s worse. That’s much worse. Here, take these."
+    ]
+   }
+  ],
+  "later": "Best of seven? It’s only a penny."
+ },
+ {
+  "road": "lowbrook-tenley",
+  "who": "Ilona",
+  "x": -0.1,
+  "y": 11.43,
+  "hello": "Ten. I need ten. Nine doesn’t look right.",
+  "seed": "Burr",
+  "begin": [
+   "Ten. I need ten. Nine doesn’t look right.",
+   "Fireflies. They’re in the grass along the bank. Hold the jar low, and wait for them."
+  ],
+  "no": "Then I’ll hang up nine and stand in the gap myself.",
+  "task": "Catch ten fireflies",
+  "spots": [
+   {
+    "x": 12,
+    "y": 6,
+    "does": "Catch fireflies",
+    "says": [
+     "Three. They blink at each other through the glass."
+    ]
+   },
+   {
+    "x": 28,
+    "y": -5,
+    "does": "Catch fireflies",
+    "says": [
+     "Seven. They’ve agreed on a rhythm."
+    ]
+   },
+   {
+    "x": 44,
+    "y": 6,
+    "does": "Catch fireflies",
+    "says": [
+     "Nine. The tenth sits on the lid, outside. It doesn’t want to go in. It doesn’t want to go away either."
+    ]
+   }
+  ],
+  "back": "Count them for me. I can’t look.",
+  "choices": [
+   {
+    "say": "Ten. One of them’s on the outside.",
+    "then": [
+     "On the outside? …It came on its own?",
+     "Then I’ll leave the lid off. If they stay, they stay."
+    ]
+   },
+   {
+    "say": "I opened the jar where the tenth lantern would be.",
+    "then": [
+     "(She looks along the bank for a while.)",
+     "Oh. That’s what it’s supposed to look like."
+    ]
+   }
+  ],
+  "later": "Ten tonight. I don’t count any more, I just look."
+ },
+ {
+  "road": "noonstead-plumb",
+  "who": "Hugo",
+  "x": -0.13,
+  "y": 4.2,
+  "hello": "At noon they all stand still. That’s when I train.",
+  "seed": "BellPea",
+  "begin": [
+   "At noon they all stand still. That’s when I train.",
+   "You and me, to the far arch. I’ll count to three. I always start at two."
+  ],
+  "no": "Shame. I’ve never lost. I’ve never run against anybody either.",
+  "task": "Race Hugo to the arch",
+  "swift": true,
+  "spots": [
+   {
+    "x": 14,
+    "y": 3,
+    "does": "Run",
+    "says": [
+     "He’s ahead. His number is upside down."
+    ]
+   },
+   {
+    "x": 32,
+    "y": -3,
+    "does": "Run faster",
+    "says": [
+     "You’re level. “People usually stop here!” he shouts. “I don’t know what comes now!”"
+    ]
+   },
+   {
+    "x": 54,
+    "y": 2,
+    "does": "Touch the arch",
+    "says": [
+     "First. He comes in behind you, laughing, with his shoe in his hand."
+    ]
+   }
+  ],
+  "back": "Again? No. Yes. No. My shoe.",
+  "choices": [
+   {
+    "say": "You run well. Who are you training for?",
+    "then": [
+     "Nobody. It’s just that it’s so quiet at noon.",
+     "If I run, I can hear myself. That’s something, isn’t it?"
+    ]
+   },
+   {
+    "say": "What are you running away from?",
+    "then": [
+     "(He stops. It looks as if he doesn’t do that often.)",
+     "The bell. When it rings, everybody knows where they belong. I’ve never known, so I run."
+    ]
+   }
+  ],
+  "later": "One, two… you’re supposed to go at two!"
+ },
+ {
+  "road": "ochrelle-quayle",
+  "who": "Kesi",
+  "x": 0.11,
+  "y": 0.59,
+  "hello": "Shh, it’s a question. …Oh, a rude one.",
+  "seed": "DrumBean",
+  "begin": [
+   "Shh, it’s a question. …Oh, a rude one.",
+   "My daughter drums on the next boat. I’ve only got two hands. Take the answer along the water, drum by drum."
+  ],
+  "no": "Then she’ll think I’m angry. Maybe I am.",
+  "task": "Drum the answer from post to post",
+  "spots": [
+   {
+    "x": -14,
+    "y": 4,
+    "does": "Drum on the first post",
+    "says": [
+     "Dum, dum-dum. Something answers, quite far away."
+    ]
+   },
+   {
+    "x": -32,
+    "y": -4,
+    "does": "Drum on the second post",
+    "says": [
+     "Dum, dum-dum. A frog joins in. It’s late every time."
+    ]
+   },
+   {
+    "x": -52,
+    "y": 4,
+    "does": "Drum on the last post",
+    "says": [
+     "Dum, dum-dum. A long silence. Then, very fast, something that sounds like laughing."
+    ]
+   }
+  ],
+  "back": "I heard her! What did you drum?",
+  "choices": [
+   {
+    "say": "Just what you gave me.",
+    "then": [
+     "I said “put a scarf on”. And she laughed? She LAUGHED?",
+     "…Then she’s got one on. She only laughs if she’s got one on."
+    ]
+   },
+   {
+    "say": "I changed the last beat.",
+    "then": [
+     "To what? Dum, dum-… That means “come home”.",
+     "(She puts her ear to the water.) …She says: “For supper?” Look what you’ve done. I have to cook."
+    ]
+   }
+  ],
+  "later": "Shh. She’s telling me about a frog."
+ },
+ {
+  "road": "quayle-tangle",
+  "who": "Dario",
+  "x": -0.0,
+  "y": 14.37,
+  "hello": "It’s you! You’re shorter than they say.",
+  "seed": "DrumBean",
+  "begin": [
+   "It’s you! You’re shorter than they say.",
+   "There are three stories about you on this road already. I want all three. Go and ask what you’ve done!"
+  ],
+  "no": "They say you’d say that. That’s the second story.",
+  "task": "Collect three stories about yourself",
+  "spots": [
+   {
+    "x": -16,
+    "y": 5,
+    "does": "Listen to the fisher",
+    "says": [
+     "“…and then they swam right across, with the bell on their back!”"
+    ]
+   },
+   {
+    "x": -34,
+    "y": -4,
+    "does": "Listen to the net mender",
+    "says": [
+     "“Nobody’s ever seen them eat. That’s all I’m saying.”"
+    ]
+   },
+   {
+    "x": -52,
+    "y": 4,
+    "does": "Listen to the child",
+    "says": [
+     "“They got lost. And then they asked somebody. And then they went home.”"
+    ]
+   }
+  ],
+  "back": "Three? Tell me, tell me. Which one’s true?",
+  "choices": [
+   {
+    "say": "The child’s. Nearly.",
+    "then": [
+     "Lost? …I can’t sell that one. It’s too good.",
+     "I’ll keep it for myself, if that’s all right."
+    ]
+   },
+   {
+    "say": "Here’s a fourth one. I can fly, but I don’t like it.",
+    "then": [
+     "(He’s already writing.) “…but doesn’t like it.” Oh, that’s lovely. It’s the second half that does it.",
+     "By tonight you’ll have wings, and a grudge."
+    ],
+    "gets": {
+     "Scrap": 12
+    }
+   }
+  ],
+  "later": "They say you flew here. Did you? Don’t tell me."
+ },
+ {
+  "road": "ashmere-marrowby",
+  "who": "Irma",
+  "x": -5.55,
+  "y": 6.16,
+  "hello": "A hundred little ends make one long evening.",
+  "seed": "LateCrocus",
+  "begin": [
+   "A hundred little ends make one long evening.",
+   "The lamps are changed every night, and the stubs fall in the grass. My back’s no good for it. Ten would do."
+  ],
+  "no": "Then it’ll be a shorter evening.",
+  "task": "Pick up the candle ends between the lamps",
+  "spots": [
+   {
+    "x": -20,
+    "y": 4,
+    "does": "Pick up candle ends",
+    "says": [
+     "Three. One still has somebody’s thumb in it."
+    ]
+   },
+   {
+    "x": -4,
+    "y": -4,
+    "does": "Pick up candle ends",
+    "says": [
+     "Six. They smell of honey."
+    ]
+   },
+   {
+    "x": 14,
+    "y": 5,
+    "does": "Pick up candle ends",
+    "says": [
+     "Eight. A beetle had moved into one. It’s moving out now."
+    ]
+   },
+   {
+    "x": 34,
+    "y": -4,
+    "does": "Pick up candle ends",
+    "says": [
+     "Ten. This last one hasn’t been lit at all."
+    ]
+   }
+  ],
+  "back": "Let me see. Oh, they’re good ones.",
+  "choices": [
+   {
+    "say": "Ten. One was never lit.",
+    "then": [
+     "(She turns it between her fingers.) I know this one. I put it there.",
+     "Somebody has to be the one that’s left over, I thought. …I’ll light it tonight."
+    ]
+   },
+   {
+    "say": "I’m keeping them. Ten ends give a good light.",
+    "then": [
+     "Do they? They do. I’ve never kept any. Isn’t that funny?",
+     "Then burn them all at once. Just the one evening. Promise me that."
+    ],
+    "gets": {
+     "Meals": 2
+    }
+   }
+  ],
+  "later": "Come by in the evening. It’ll be a long one."
+ },
+ {
+  "road": "highbrook-noonstead",
+  "who": "Anders",
+  "x": -0.19,
+  "y": 9.49,
+  "hello": "There’s room.",
+  "seed": "BellPea",
+  "begin": [
+   "There’s room.",
+   "If you like, pick a few bell peas and put them in the ground around the stone. They rattle when somebody walks past. I’d like to know when somebody does."
+  ],
+  "no": "Then just sit. That’s all right, too.",
+  "task": "Plant bell peas around the halfway stone",
+  "spots": [
+   {
+    "x": 6,
+    "y": 8,
+    "does": "Pick bell peas",
+    "says": [
+     "Dry pods. They rattle at you."
+    ]
+   },
+   {
+    "x": 4,
+    "y": -3,
+    "does": "Plant them beside the stone",
+    "says": [
+     "Three in the ground, one in your pocket."
+    ]
+   },
+   {
+    "x": -4,
+    "y": 4,
+    "does": "Plant the rest",
+    "says": [
+     "The wind comes along the road. They rattle before it’s here."
+    ]
+   }
+  ],
+  "back": "I heard that. That was the wind, wasn’t it?",
+  "choices": [
+   {
+    "say": "It was the wind.",
+    "then": [
+     "Yes. It’s good to know which is which.",
+     "I’m not waiting for anybody, you know. I only want to hear it if they come."
+    ]
+   },
+   {
+    "say": "(Sit beside him for a minute.)",
+    "then": [
+     "(You both look at the road. A beetle crosses it. It takes its time.)",
+     "…Well. That was a good one."
+    ]
+   }
+  ],
+  "later": "There’s room."
+ },
+ {
+  "road": "honeyfold-merrin",
+  "who": "Coralie",
+  "x": 0.02,
+  "y": 11.32,
+  "hello": "This tree’s all Annas. I’m looking for an Otto.",
+  "seed": "LateCrocus",
+  "begin": [
+   "This tree’s all Annas. I’m looking for an Otto.",
+   "Both names on one ribbon. I read them with my glasses down. I’m only on the first tree."
+  ],
+  "no": "It’s only a ribbon. That’s what he said, too.",
+  "task": "Find the ribbon with both names",
+  "spots": [
+   {
+    "x": 12,
+    "y": -4,
+    "does": "Read the ribbons",
+    "says": [
+     "Anna and Emil. Anna and Karl. Anna and Karl again, in another hand."
+    ]
+   },
+   {
+    "x": 28,
+    "y": 5,
+    "does": "Read the ribbons",
+    "says": [
+     "Otto and Otto. They look happy, both of them."
+    ]
+   },
+   {
+    "x": 46,
+    "y": -4,
+    "does": "Read the faded ribbon",
+    "says": [
+     "Coralie and Otto. The knot has been tied twice. The second time, somebody had cold hands."
+    ]
+   }
+  ],
+  "back": "You’re walking slowly. You’ve found one.",
+  "choices": [
+   {
+    "say": "Coralie and Otto. It’s been tied twice.",
+    "then": [
+     "Twice? I only tied it once.",
+     "…Then he came back here. He never said. He never said that!"
+    ]
+   },
+   {
+    "say": "I tied one of my own beside it.",
+    "then": [
+     "What does it say?",
+     "(You tell her. She pushes her glasses up, which she doesn’t do for ribbons.) That’s a good one. That’ll hold."
+    ]
+   }
+  ],
+  "later": "I know where to look now. I look every day."
+ },
+ {
+  "road": "kingsrest-sevenbridge",
+  "who": "Barend",
+  "x": 0.13,
+  "y": 0.15,
+  "hello": "Mind the evidence.",
+  "seed": "WaterNut",
+  "begin": [
+   "Mind the evidence.",
+   "A horse went this way without its king. Or the king without his horse. Follow the tracks to the water, and tell me which way the last one points."
+  ],
+  "no": "Then don’t step on anything.",
+  "task": "Follow the tracks to the water",
+  "spots": [
+   {
+    "x": -14,
+    "y": -3,
+    "does": "Measure a track",
+    "says": [
+     "Deep at the front. It was in a hurry, or it was sad."
+    ]
+   },
+   {
+    "x": -32,
+    "y": 4,
+    "does": "Measure the next track",
+    "says": [
+     "Here it stood still for a long time. The grass has grown around it."
+    ]
+   },
+   {
+    "x": -50,
+    "y": -3,
+    "does": "Look at the last track",
+    "says": [
+     "It points back. The horse turned round at the water, alone, and went home."
+    ]
+   }
+  ],
+  "back": "Well? Towards the water or away?",
+  "choices": [
+   {
+    "say": "Away. It went home alone.",
+    "then": [
+     "Nineteen years I’ve said so! Nineteen years on my knees!",
+     "…I’d rather have been wrong, you know."
+    ]
+   },
+   {
+    "say": "Towards the water, side by side.",
+    "then": [
+     "Side by side. Yes. That’s what it says in the song.",
+     "(He writes it down, and then he looks at his ruler as if it had told him something.) You’re a kind liar. Thank you."
+    ],
+    "gets": {
+     "Meals": 2
+    }
+   }
+  ],
+  "later": "Mind the evidence. There isn’t much left of it."
+ },
+ {
+  "road": "larkspire-mendwell",
+  "who": "Estelle",
+  "x": 0.03,
+  "y": 10.55,
+  "hello": "Ninety-nine. It can’t be. Once more.",
+  "seed": "GlassThistle",
+  "begin": [
+   "Ninety-nine. It can’t be. Once more.",
+   "Run down and count with me. Out loud. I’ll count from up here."
+  ],
+  "no": "Then I’ll start again. I’m used to it.",
+  "task": "Count the steps with her",
+  "swift": true,
+  "spots": [
+   {
+    "x": 12,
+    "y": 3,
+    "does": "Count to thirty",
+    "says": [
+     "“Thirty!” – “Thirty!” So far you agree."
+    ]
+   },
+   {
+    "x": 30,
+    "y": -3,
+    "does": "Count to seventy",
+    "says": [
+     "“Seventy!” – “Seventy-one!” One of you breathed at the wrong moment."
+    ]
+   },
+   {
+    "x": 50,
+    "y": 3,
+    "does": "Count the last one",
+    "says": [
+     "Ninety-nine. And then there’s a flat stone in the grass, a bit too low. It could be one. It’s hard to say when something begins to be a step."
+    ]
+   }
+  ],
+  "back": "How many? Say it. No. Say it.",
+  "choices": [
+   {
+    "say": "Ninety-nine, and something that could be one.",
+    "then": [
+     "“Could be one.” (She lets go of her chalk.)",
+     "That’s it. That’s exactly it! It’s been driving me mad, and it’s just one that couldn’t decide!"
+    ]
+   },
+   {
+    "say": "A hundred.",
+    "then": [
+     "A hundred! (She sits down, on the top one.)",
+     "…You didn’t count, did you? Never mind. I can go home."
+    ]
+   }
+  ],
+  "later": "Ninety-nine and a half. I’ve had it carved."
+ },
+ {
+  "road": "marrowby-tenley",
+  "who": "Jorunn",
+  "x": 0.15,
+  "y": 0.76,
+  "hello": "It keeps shutting. It knows that it mustn’t.",
+  "seed": "Burr",
+  "begin": [
+   "It keeps shutting. It knows that it mustn’t.",
+   "The gate. Edda wanted it open. I need a stone that’s exactly heavy enough. Not more. It’s a proud gate."
+  ],
+  "no": "Then I’ll hold it with my foot. I’ve got two.",
+  "task": "Find a stone that’s exactly heavy enough",
+  "spots": [
+   {
+    "x": -10,
+    "y": -5,
+    "does": "Lift a stone",
+    "says": [
+     "Too light. The gate pushes it along the ground like a cat with a shoe."
+    ]
+   },
+   {
+    "x": -26,
+    "y": 4,
+    "does": "Lift a stone",
+    "says": [
+     "Too heavy. Nobody would ever shut it again, not even if they had to."
+    ]
+   },
+   {
+    "x": -42,
+    "y": -5,
+    "does": "Lift a stone",
+    "says": [
+     "This one. Somebody has painted a small E on its underside."
+    ]
+   }
+  ],
+  "back": "You’ve got one. Show me the bottom of it.",
+  "choices": [
+   {
+    "say": "There’s an E on it.",
+    "then": [
+     "(She says nothing for a moment.) Then it was hers. Then it was always this one.",
+     "Somebody must have borrowed it. People borrow things and forget what they held."
+    ]
+   },
+   {
+    "say": "I’ve mended the latch. It stays where you leave it.",
+    "then": [
+     "Open and shut? Both?",
+     "Hm. She’d have said that’s cheating. …She’d have used it, though."
+    ],
+    "gets": {
+     "Scrap": 12
+    }
+   }
+  ],
+  "later": "Still open. Look at that. Still open."
+ },
+ {
+  "road": "oldthanks-rootover",
+  "who": "Tadeo",
+  "x": 0.18,
+  "y": 2.25,
+  "hello": "Something honest, they said. So, no lilies.",
+  "seed": "LateCrocus",
+  "begin": [
+   "Something honest, they said. So, no lilies.",
+   "Late crocuses. Six. They grow up on the slope, where nothing else wants to. That’s honest, isn’t it?"
+  ],
+  "no": "Then it’ll be lilies. Lilies never tell you anything.",
+  "task": "Pick six late crocuses above the road",
+  "spots": [
+   {
+    "x": 12,
+    "y": -7,
+    "does": "Pick two crocuses",
+    "says": [
+     "They come out easily, as if they’d only been waiting."
+    ]
+   },
+   {
+    "x": 28,
+    "y": -6,
+    "does": "Pick two crocuses",
+    "says": [
+     "One’s yellow. Nobody knows why."
+    ]
+   },
+   {
+    "x": 44,
+    "y": -7,
+    "does": "Pick two crocuses",
+    "says": [
+     "There are seven here. You leave one. It looks better with one left."
+    ]
+   }
+  ],
+  "back": "Six? And all the right colour?",
+  "choices": [
+   {
+    "say": "One’s yellow.",
+    "then": [
+     "One’s yellow. (He puts it right at the front.)",
+     "Number nine was like that, they say. The one who didn’t quite go with the others."
+    ]
+   },
+   {
+    "say": "Heroes should have stayed at home.",
+    "then": [
+     "(He goes on tying.) That’s what it says on the back of every wreath I make. In pencil.",
+     "Nobody’s ever turned one round. Here. You’ve earned the pencil."
+    ],
+    "gets": {
+     "Scrap": 12
+    }
+   }
+  ],
+  "later": "No lilies today. I’ve put up a sign."
+ },
+ {
+  "road": "rootover-tenley",
+  "who": "Mikkel",
+  "x": -0.04,
+  "y": 7.84,
+  "hello": "One at a time. That’s how you do a hill.",
+  "seed": "Burr",
+  "begin": [
+   "One at a time. That’s how you do a hill.",
+   "This one’s the heavy one. I’ve been walking round it since Tuesday. It’s slow, and there’s a view."
+  ],
+  "no": "It’ll still be here. That’s the thing with that one.",
+  "task": "Carry the heavy stone up the hill",
+  "spots": [
+   {
+    "x": -12,
+    "y": 4,
+    "does": "Put it down for a moment",
+    "says": [
+     "Your arms feel as if they were somebody else’s."
+    ]
+   },
+   {
+    "x": -28,
+    "y": -3,
+    "does": "Put it down again",
+    "says": [
+     "There’s a hollow here. Everybody who ever carried one put it down right here."
+    ]
+   },
+   {
+    "x": -46,
+    "y": 3,
+    "does": "Set it on top",
+    "says": [
+     "It sits. And there is a view. You can see the whole road, and how small it is."
+    ]
+   }
+  ],
+  "back": "Did you look? You have to look, or it’s only carrying.",
+  "choices": [
+   {
+    "say": "I looked. It’s a small road.",
+    "then": [
+     "Isn’t it? And yet it takes all day.",
+     "I like that. It means you can have a whole day out of something small."
+    ]
+   },
+   {
+    "say": "I rolled it up with the long pole.",
+    "then": [
+     "With the… (He looks at the pole. He looks at thirty years of stones.)",
+     "…Don’t tell the others. I’ll tell them. I’ll tell them slowly."
+    ]
+   }
+  ],
+  "later": "One at a time. Next one’s only heavy."
+ }
+]

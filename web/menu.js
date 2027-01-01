@@ -1,6 +1,7 @@
 // The menu: gear, skills, settings, controls.
 import { settings, change, KEYS, FIXED } from "./settings.js";
-import { keyName } from "./windows.js";
+import { keyName, withKeys } from "./windows.js";
+import { device } from "./input.js";
 
 const TABS = ["Inventory", "Skills", "Settings", "Controls"];
 const dialog = document.querySelector("#menu");
@@ -106,6 +107,15 @@ function gear() {
     el("div", { className: "items" }, ...v.bag.map((i) => card(i, v,
       button("Wear", () => send({ do: "equip", id: i.id }), { "aria-label": "Wear " + i.name }),
       button("Salvage", () => send({ do: "salvage", id: i.id }), { "aria-label": "Salvage " + i.name })))),
+    v.seeds.length ? el("h2", {}, "Seeds") : null,
+    v.seeds.length ? el("p", {}, `${withKeys("Throw the one in hand {throw}.", device)} ${v.supper ? `From the last fire: ${v.supper.toLowerCase()}, until you sleep.` : ""}`) : null,
+    el("div", { className: "items seeds" }, ...v.seeds.map((s) => el("div", { className: "item" + (s.hand ? " known" : "") },
+      el("strong", {}, `${s.name} (${s.count})`),
+      el("small", {}, `Thrown: ${s.thrown}.`), el("small", {}, s.eaten ? `Eaten: ${s.eaten}.` : "Nobody eats these."),
+      el("div", { className: "row" },
+        s.hand ? null : button("To hand", () => send({ do: "hold", seed: s.id }), { "aria-label": "Take to hand: " + s.name }),
+        s.eaten ? button("Eat", () => send({ do: "taste", seed: s.id }), { disabled: !v.fire, "aria-label": "Eat " + s.name }) : null,
+        button("Plant", () => send({ do: "plant", seed: s.id }), { "aria-label": "Plant " + s.name }))))),
     el("h2", {}, "Forge"),
     el("p", {}, `${v.forgeCost} scrap of one rarity make a new item of that rarity. Salvaged gear sometimes gives better scrap than it was.`),
     ...v.rarities.map((name, r) => el("div", { className: "setting" },
@@ -199,7 +209,7 @@ function options() {
 const NAMES = {
   up: "Up", down: "Down", left: "Left", right: "Right", attack: "Attack, hold for a heavy one",
   guard: "Guard, just in time to parry", dodge: "Dodge", sprint: "Sprint",
-  eat: "Eat", map: "Map", menu: "Inventory and the other pages", skills: "Skills", settings: "Settings", controls: "Controls",
+  eat: "Eat", throw: "Throw the seed in hand", map: "Map", menu: "Inventory and the other pages", skills: "Skills", settings: "Settings", controls: "Controls",
   chat: "Chat", pause: "Pause, as Escape does",
   view: "Switch between 2.5D and 3D", lookLeft: "Turn left in 3D", lookRight: "Turn right in 3D",
 };

@@ -3,7 +3,7 @@ const KEY = "untitled-rpg.settings";
 
 export const KEYS = {
   up: "KeyW", down: "KeyS", left: "KeyA", right: "KeyD", attack: "KeyJ", guard: "KeyK",
-  dodge: "Space", sprint: "ShiftLeft", eat: "KeyC", map: "KeyM", menu: "Tab",
+  dodge: "Space", sprint: "ShiftLeft", eat: "KeyC", throw: "Digit1", map: "KeyM", menu: "Tab",
   skills: "KeyN", settings: "KeyO", controls: "KeyH", chat: "Enter", pause: "KeyP",
   view: "KeyV", lookLeft: "Comma", lookRight: "Period",
 };

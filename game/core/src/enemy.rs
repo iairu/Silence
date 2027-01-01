@@ -321,6 +321,8 @@ pub struct Enemy {
     pub veiled: bool,
     /// Seconds in which it flies, and takes others down.
     pub thrown: f32,
+    /// Seconds in which a burr slows it down.
+    pub stuck: f32,
     /// How fast it moved in the last step.
     pub pace: f32,
     /// How long a piece of the stook has stood beside another, and whether it grew back once.
@@ -356,6 +358,7 @@ impl Enemy {
             loose: false,
             veiled: false,
             thrown: 0.0,
+            stuck: 0.0,
             pace: 0.0,
             knit: 0.0,
             sewn: false,

@@ -4,6 +4,7 @@
 pub mod abilities;
 pub mod combat;
 pub mod enemy;
+pub mod errands;
 pub mod healer;
 pub mod items;
 pub mod land;
@@ -11,6 +12,7 @@ pub mod leaving;
 pub mod math;
 pub mod player;
 pub mod quest;
+pub mod seeds;
 pub mod skills;
 pub mod stook;
 pub mod swarm;

@@ -59,6 +59,7 @@ const INTERACT: u32 = 16;
 const EAT: u32 = 32;
 /// The first of seven bits, one per ability.
 const ABILITY: u32 = 64;
+const THROW: u32 = ABILITY << 7;
 
 /// `pressed` holds buttons that went down since the last call; they stay set
 /// until the rules have seen them, so a quick tap is never lost.
@@ -76,6 +77,7 @@ pub fn set_input(mx: f32, my: f32, aim_x: f32, aim_y: f32, held: u32, pressed: u
         i.dodge |= pressed & DODGE != 0;
         i.interact |= pressed & INTERACT != 0;
         i.eat |= pressed & EAT != 0;
+        i.throw |= pressed & THROW != 0;
         i.ability =
             (0..rpg_core::abilities::COUNT).find(|n| pressed & (ABILITY << n) != 0).or(i.ability);
     });
